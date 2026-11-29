@@ -997,4 +997,4 @@ function renderIconCreator(el) {
   buildGrid(); syncTools(); upgradeSelects(el); nameState();
 }
 
-const TOOL_RENDER = { contrast: renderContrast, randomizer: renderRandomizer, cvd: renderCvd, lorem: renderLorem, persona: renderPersona, convert: renderConvert, bgremove: renderBgRemove, units: renderUnits, iconcreator: renderIconCreator };
+const TOOL_RENDER = { contrast: renderContrast, randomizer: renderRandomizer, cvd: renderCvd, lorem: renderLorem, persona: renderPersona, convert: renderConvert, bgremove: renderBgRemove, units: renderUnits, iconcreator: renderIconCreator, chatbot: renderChatbot };
