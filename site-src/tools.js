@@ -7,7 +7,7 @@ const TOOLS = [
   ['persona', 'Persona generator', 'Random names with profile pictures from Browse, by style.', 'Content'],
   ['convert', 'Image Converter', 'Convert images between formats, many at once.', 'Images'],
   ['bgremove', 'Background remover', 'Remove a background from an image, with an optional on-device AI cut-out for busy photos.', 'Images'],
-  ['chatbot', 'ChatBot', 'Chat with an open model to transcribe and condense research on your own computer.', 'Research'],
+  ['chatbot', 'Mambo Chatbot', 'Chat with an open model to transcribe and condense research on your own computer.', 'Research'],
   ['units', 'Unit converter', 'px, rem, em, pt, vw and more for CSS and handoff.', 'Measure'],
   ['iconcreator', 'Icon creator', 'Draw an icon on a grid, name it, then export it or add it to a design system.', 'Icons']
 ];
