@@ -225,7 +225,10 @@ function renderDays() {
       el('p', { class: 'note', text: 'The biggest things from the last 7 days for your filters.' }),
       el('ul', { class: 'items' }, ...top.map((it) => itemCard(it)))));
   }
-  nodes.push(list);
+  nodes.push(el('section', { class: 'posts', 'aria-labelledby': 'posts-h' },
+    el('h2', { id: 'posts-h', text: 'Posts' }),
+    el('p', { class: 'note', text: 'One post for each day, based on your filters. Open a day to read it.' }),
+    list));
   const end = el('div', { class: 'endmark', 'aria-hidden': 'true' });
   nodes.push(end);
   out.replaceChildren(...nodes);
