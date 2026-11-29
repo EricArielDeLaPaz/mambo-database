@@ -49,6 +49,8 @@ jobs:
           mkdir -p _site/feed
           cp feed/index.html feed/feed.js feed/feed.css _site/feed/
           cp -r feed/lib feed/data _site/feed/
+          # stamp the build into the script, style and module addresses so browsers never keep an old copy
+          sed -i "s/__BUILD__/${GITHUB_SHA::10}/g" _site/feed/index.html _site/feed/feed.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

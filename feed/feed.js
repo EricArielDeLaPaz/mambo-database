@@ -1,4 +1,4 @@
-import { calendar, filterOrder, highlights } from './lib/compose.mjs';
+import { calendar, filterOrder, highlights } from './lib/compose.mjs?v=__BUILD__';
 
 const STORE = 'mambo-feed-filters-v1';
 const ACCESS_STORE = 'mambo-feed-access-v1';
