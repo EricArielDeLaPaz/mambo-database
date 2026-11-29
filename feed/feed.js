@@ -146,7 +146,9 @@ function buildSide() {
 }
 
 function syncChecks() {
-  for (const i of document.querySelectorAll('#side input[type=checkbox]')) i.checked = selected.has(i.value);
+  for (const i of document.querySelectorAll('#side input[type=checkbox]')) {
+    i.checked = i.dataset.access ? access[i.dataset.access] : selected.has(i.value);
+  }
 }
 
 function setBanner() {
