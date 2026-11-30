@@ -342,7 +342,24 @@ function fromHash() {
   else if (openDate) { openDate = null; showPost(); }
 }
 
+// On narrow screens the tabs scroll sideways: show the current one, and any tab that gets keyboard focus.
+function initNav() {
+  const here = $('.nav .tab[aria-current]');
+  const nav = $('.nav');
+  const edges = () => {
+    nav.classList.toggle('more-l', nav.scrollLeft > 1);
+    nav.classList.toggle('more-r', nav.scrollLeft < nav.scrollWidth - nav.clientWidth - 1);
+  };
+  const show = () => { if (here) here.scrollIntoView({ inline: 'center', block: 'nearest' }); edges(); };
+  nav.addEventListener('scroll', edges, { passive: true });
+  window.addEventListener('resize', edges);
+  show();
+  document.fonts.ready.then(show);
+  nav.addEventListener('focusin', (e) => e.target.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
+}
+
 async function init() {
+  initNav();
   try {
     data = await getData();
   } catch {
@@ -355,8 +372,6 @@ async function init() {
   selected = saved === null ? suggested() : new Set(saved.filter((id) => ready.has(id)));
 
   initPanes($('#lay'));
-  const here = $('.nav .tab[aria-current]');
-  if (here) here.scrollIntoView({ inline: 'center', block: 'nearest' });
   buildSide();
   setBanner();
   renderDays();

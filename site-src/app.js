@@ -1,8 +1,26 @@
 /* ===== app shell ===== */
+/* On narrow screens the tabs scroll sideways: centre the current one without moving the page. */
+function showTab() {
+  const n = $('.nav'), t = $('.tab[aria-selected=true]'); if (!t) return;
+  const a = n.getBoundingClientRect(), b = t.getBoundingClientRect();
+  n.scrollLeft += b.left - a.left - (a.width - b.width) / 2;
+  navEdges();
+}
+function navEdges() {
+  const n = $('.nav');
+  n.classList.toggle('more-l', n.scrollLeft > 1);
+  n.classList.toggle('more-r', n.scrollLeft < n.scrollWidth - n.clientWidth - 1);
+}
+$('.nav').addEventListener('scroll', navEdges, { passive: true });
+window.addEventListener('resize', navEdges);
+document.fonts.ready.then(showTab); /* tab widths change when the web font arrives */
+/* keyboard focus on a half-hidden tab brings all of it, and its outline, into view */
+$('.nav').addEventListener('focusin', e => e.target.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
 function render() {
   closeCtx(); tip.hidden = true; if (ddOpen) ddOpen.close();
   const r = route();
   $$('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.view === r.view));
+  showTab();
   if (r.view === 'systems') renderSystems();
   else if (r.view === 'guides') renderGuides();
   else if (r.view === 'tools') renderTools();

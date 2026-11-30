@@ -9,8 +9,11 @@ a{color:inherit}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .skip{position:absolute;left:-999px;top:8px;background:var(--text);color:var(--bg);padding:8px 14px;border-radius:999px;z-index:30}.skip:focus{left:8px}
 .nav-wrap{position:fixed;top:14px;left:0;right:0;z-index:20;display:flex;justify-content:center;padding:0 12px;pointer-events:none}
-.nav{pointer-events:auto;display:flex;align-items:center;gap:4px;padding:6px;border:1px solid var(--border);border-radius:999px;background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);box-shadow:0 10px 30px -10px rgba(0,0,0,.12)}
-.tab{border:0;border-radius:999px;background:none;padding:7px 16px;font:600 13.5px var(--font-body);cursor:pointer;color:var(--text-2);white-space:nowrap}
+.nav{pointer-events:auto;display:flex;align-items:center;gap:4px;padding:6px;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;scroll-padding-inline:4px;border:1px solid var(--border);border-radius:999px;background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);--nav-shadow:0 10px 30px -10px rgba(0,0,0,.12);box-shadow:var(--nav-shadow)}
+.tab{flex:none;border:0;border-radius:999px;background:none;padding:7px 16px;font:600 13.5px var(--font-body);cursor:pointer;color:var(--text-2);white-space:nowrap}
+.nav::-webkit-scrollbar{display:none}
+/* a soft edge shadow says there are more tabs that way */
+.nav.more-l{box-shadow:inset 24px 0 16px -16px rgba(0,0,0,.16),var(--nav-shadow)}.nav.more-r{box-shadow:inset -24px 0 16px -16px rgba(0,0,0,.16),var(--nav-shadow)}.nav.more-l.more-r{box-shadow:inset 24px 0 16px -16px rgba(0,0,0,.16),inset -24px 0 16px -16px rgba(0,0,0,.16),var(--nav-shadow)}
 .tab:hover{color:var(--text);background:rgba(0,0,0,.05)}
 .tab[aria-selected=true]{background:var(--text);color:var(--bg)}
 .layout{display:grid;grid-template-columns:290px minmax(0,1fr);min-height:calc(100vh - 76px)}
@@ -127,7 +130,9 @@ input[type=color]{width:46px;height:46px;padding:2px;border:1px solid var(--bord
   .layout,.sys-layout{grid-template-columns:1fr}
   #side,#gside,#tside,.sys-side{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--border)}
   .colortop,.fontrow{grid-template-columns:1fr 1fr}
-  .nav-wrap{padding:0 20px}
+  .nav-wrap{top:12px;padding:0 20px}
+  .nav{padding:4px}
+  .tab{display:inline-flex;align-items:center;min-height:44px;padding:0 16px}
   table.db thead{display:none}
   table.db,table.db tbody,table.db tr,table.db td{display:block;width:100%}
   table.db tr{border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:10px}
