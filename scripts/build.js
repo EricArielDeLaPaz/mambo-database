@@ -122,7 +122,9 @@ w(path.join(out, 'data/library.json'), JSON.stringify(entries.map(({ md: _m, ...
 // ---------- third-party notices (font credits) ----------
 const tf = entries.filter(e => e.type === 'typeface').sort((a, b) => a.name.localeCompare(b.name));
 const notices = `# Third-party notices\n\nMambo Database lists and links to open source typefaces. Every typeface below is licensed under the SIL Open Font License, Version 1.1 (see licenses/OFL-1.1.txt and https://openfontlicense.org/). The font files are not stored in this repository; previews load from Google Fonts (https://fonts.google.com).\n\nCopyright notices are taken from each font's OFL.txt in https://github.com/google/fonts. Designers are from the Google Fonts METADATA.\n\n${tf.map(f => `## ${f.name}\n- Copyright: ${f.copyright}\n- Designer: ${f.designer}\n- Version: ${f.fontVersion || 'n/a'} (Google Fonts file version ${f.apiVersion})\n- License: SIL OFL 1.1${f.reserved ? ' (has a Reserved Font Name)' : ''}\n- Source: ${f.source}\n`).join('\n')}`;
-w(path.join(root, 'THIRD_PARTY_NOTICES.md'), notices); w(path.join(out, 'THIRD_PARTY_NOTICES.md'), notices);
+/* Notices for the optional on-device models are written by hand and added after the font credits. */
+const allNotices = notices.trimEnd() + '\n\n' + fs.readFileSync(path.join(root, 'licenses/on-device-models.md'), 'utf8');
+w(path.join(root, 'THIRD_PARTY_NOTICES.md'), allNotices); w(path.join(out, 'THIRD_PARTY_NOTICES.md'), allNotices);
 fs.mkdirSync(path.join(out, 'site/licenses'), { recursive: true }); fs.copyFileSync(path.join(root, 'licenses/OFL-1.1.txt'), path.join(out, 'site/licenses/OFL-1.1.txt'));
 
 // ---------- skills: create-design-system, design, code, design-system-audit, token-sync and icon-set-creator ----------
