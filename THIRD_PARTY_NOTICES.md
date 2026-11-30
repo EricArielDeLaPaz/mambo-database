@@ -1024,6 +1024,7 @@ Mambo Chatbot can run AI models in the visitor's own browser. Files and messages
 - **Whisper base and Whisper small**, by OpenAI (`openai/whisper-base` and `openai/whisper-small` on Hugging Face), listed there under the Apache License 2.0. The browser builds are ONNX conversions (`onnx-community/whisper-base_timestamped` and `onnx-community/whisper-small`).
 - **WebLLM 0.2.89**, Apache License 2.0, by the MLC project. Loaded from the jsDelivr CDN. It also downloads each chat model's compiled WebGPU library from `mlc-ai/binary-mlc-llm-libs` on GitHub.
 - **Transformers.js 4.3.2**, Apache License 2.0, by Hugging Face, with **ONNX Runtime Web**, MIT License, Copyright (c) Microsoft Corporation. Loaded from the jsDelivr CDN.
+- **Sample recording** used by "Use/Create sample Data": an invented script read by a computer voice made with CMU Flite 2.2 (voices `rms` and `slt`), Copyright (c) Carnegie Mellon University, distributed under a permissive BSD-style license. Only the generated audio is included; Flite itself is not.
 
 License texts: https://www.apache.org/licenses/LICENSE-2.0 and the upstream repositories.
 
