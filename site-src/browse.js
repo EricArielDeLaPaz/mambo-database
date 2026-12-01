@@ -37,7 +37,11 @@ function renderBrowse() {
   $('#app').innerHTML = `<div class="layout3" id="lay"><aside id="side" aria-label="Filters"></aside><div class="rz" data-rz="left" role="separator" aria-orientation="vertical" aria-label="Resize filters panel. Use left and right arrow keys." tabindex="0"></div><main id="main" tabindex="-1"></main><div class="rz rz-r" data-rz="right" role="separator" aria-orientation="vertical" aria-label="Resize details panel. Use left and right arrow keys." tabindex="0" hidden></div><aside id="detail" class="dpanel" aria-label="Details" hidden></aside></div><div class="sheet-bd" id="dbd" hidden></div>`;
   /* One listener for the whole table instead of one per row (thousands of rows). */
   const main = $('#main');
-  main.addEventListener('click', e => { const open = e.target.closest('[data-open]'); if (open) { go('#/entry/' + open.dataset.open); return } const srt = e.target.closest('[data-sort]'); if (srt) { const k = srt.dataset.sort; if (B.sort === k) B.dir *= -1; else { B.sort = k; B.dir = 1 } renderResults() } });
+  main.addEventListener('click', e => {
+    /* The whole row or card opens its details. The name stays the control for keyboards and screen readers, and other controls keep their own job. */
+    const row = e.target.closest('tr[data-eid]');
+    if (row && !e.target.closest('a, button, input, label, select, summary, .selc') && !String(getSelection())) { go('#/entry/' + row.dataset.eid); return }
+    const open = e.target.closest('[data-open]'); if (open) { go('#/entry/' + open.dataset.open); return } const srt = e.target.closest('[data-sort]'); if (srt) { const k = srt.dataset.sort; if (B.sort === k) B.dir *= -1; else { B.sort = k; B.dir = 1 } renderResults() } });
   main.addEventListener('change', e => { const cb = e.target.closest('input[data-sel]'); if (cb && onRowSel) onRowSel(cb) });
   renderFilters(); renderResults(); initPanes($('#lay')); showDetail();
 }

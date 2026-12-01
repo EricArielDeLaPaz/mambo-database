@@ -17,14 +17,67 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 const inkOn = bg => ratio('#000000', bg) >= ratio('#ffffff', bg) ? '#000000' : '#ffffff';
 const TICK = '<span aria-hidden="true">✓</span>', CROSS = '<span aria-hidden="true">✕</span>';
 
+/* One icon per tool. A name is an icon from the site's Lucide set (ISC, credited in the footer); the others are simple shapes drawn here. */
+const toolSvg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const TOOL_ICONS = {
+  contrast: toolSvg('<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>'),
+  randomizer: 'shuffle', cvd: 'eye',
+  lorem: toolSvg('<path d="M4 6h16M4 10h16M4 14h16M4 18h10"/>'),
+  persona: 'user', convert: 'repeat',
+  bgremove: toolSvg('<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.8 20 17M8.5 16.2 20 7"/>'),
+  chatbot: 'message',
+  units: toolSvg('<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 7v4M10 7v6M14 7v4M18 7v6"/>'),
+  iconcreator: 'grid'
+};
+function toolIcon(id) {
+  const icon = TOOL_ICONS[id] || 'grid', e = !icon.startsWith('<') && BY_ID.get('icon-lucide-' + icon);
+  return `<span class="ticon" aria-hidden="true">${e ? e.svg : icon.startsWith('<') ? icon : ''}</span>`;
+}
+const MENU_ICON = toolSvg('<path d="M4 6h16M4 12h16M4 18h16"/>').replace('<svg ', '<svg width="20" height="20" aria-hidden="true" ');
+/* On phones the tool list is a menu behind a button; on wider screens it is the side panel. */
+const toolsNarrow = matchMedia('(max-width:820px)');
+let toolPicked = false;
+function openToolMenu() {
+  const side = $('#tside'), button = $('#tmenu'); if (!side || !button) return;
+  side.classList.add('open'); side.setAttribute('role', 'dialog'); side.setAttribute('aria-modal', 'true'); side.setAttribute('aria-label', 'Tools menu');
+  $('#tback').hidden = false; button.setAttribute('aria-expanded', 'true'); document.body.classList.add('tmenu-open');
+  /* Everything behind the menu is out of reach until it closes. */
+  [$('#main'), ...document.body.children].filter(el => el.id !== 'app' && el.tagName !== 'SCRIPT' && !el.inert).forEach(el => { el.inert = true; el.dataset.behind = '1' });
+  const current = $('.ttab[aria-current]', side); current.focus({ preventScroll: true }); current.scrollIntoView({ block: 'nearest' });
+}
+function closeToolMenu(refocus) {
+  $$('[data-behind]').forEach(el => { el.inert = false; delete el.dataset.behind });
+  document.body.classList.remove('tmenu-open');
+  const side = $('#tside'); if (!side || !side.classList.contains('open')) return;
+  side.classList.remove('open'); side.removeAttribute('role'); side.removeAttribute('aria-modal'); side.removeAttribute('aria-label');
+  $('#tback').hidden = true; $('#tmenu').setAttribute('aria-expanded', 'false'); if (refocus) $('#tmenu').focus();
+}
+toolsNarrow.addEventListener('change', e => { if (!e.matches) closeToolMenu() });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('tmenu-open')) { e.preventDefault(); closeToolMenu(true) } });
+
 function renderTools() {
-  const id = TOOLS.some(t => t[0] === route().id) ? route().id : 'contrast', cur = TOOLS.find(t => t[0] === id), groups = [...new Set(TOOLS.map(t => t[3]))];
-  $('#app').innerHTML = `<div class="layout" id="tlay"><aside id="tside" aria-label="Tools"><p class="wordmark"><img src="mambo.png" alt="" decoding="async">Mambo Database</p>
-  ${groups.map(g => `<fieldset><legend class="eyebrow">${g}</legend>${TOOLS.filter(t => t[3] === g).map(t => `<label class="chk radio"><input type="radio" name="tool" value="${t[0]}" ${t[0] === id ? 'checked' : ''}><span><b>${t[1]}</b><small>${t[2]}</small></span></label>`).join('')}</fieldset>`).join('')}</aside>
-  <main id="main" tabindex="-1" class="toolwrap"><div class="dbhead"><div><p class="eyebrow">${cur[3]}</p><h1>${cur[1]}</h1></div></div><div id="toolbody"></div></main></div>`;
+  /* Phones open on Mambo Chatbot, wider screens on the contrast checker. */
+  const home = toolsNarrow.matches ? 'chatbot' : 'contrast';
+  const id = TOOLS.some(t => t[0] === route().id) ? route().id : home, cur = TOOLS.find(t => t[0] === id), groups = [...new Set(TOOLS.map(t => t[3]))];
+  const scrolled = $('#tside') ? $('#tside').scrollTop : 0;
+  $('#app').innerHTML = `<div class="layout" id="tlay"><aside id="tside"><div class="thead"><p class="wordmark"><img src="mambo.png" alt="" decoding="async">Mambo Database</p><button type="button" class="tclose" id="tclose" aria-label="Close tools menu">${X_ICON}</button></div>
+  <nav class="tnav" aria-label="Tools">${groups.map((g, i) => `<p class="eyebrow" id="tg${i}">${g}</p><ul aria-labelledby="tg${i}">${TOOLS.filter(t => t[3] === g).map(t => `<li><a class="ttab" href="#/tools/${t[0]}"${t[0] === id ? ' aria-current="page"' : ''}>${toolIcon(t[0])}<span>${t[1]}</span></a></li>`).join('')}</ul>`).join('')}</nav></aside><div class="tback" id="tback" hidden></div>
+  <main id="main" tabindex="-1" class="toolwrap"><div class="dbhead"><button type="button" class="tmenu" id="tmenu" aria-haspopup="dialog" aria-expanded="false" aria-controls="tside" aria-label="Open tools menu">${MENU_ICON}</button><div><p class="eyebrow">${cur[3]}</p><h1>${cur[1]}</h1></div></div><div id="toolbody"></div></main></div>`;
   document.title = cur[1] + ' · Mambo Database';
-  $$('input[name=tool]', $('#tside')).forEach(r => r.onchange = () => go('#/tools/' + r.value));
+  const side = $('#tside'); side.scrollTop = scrolled;
+  $('#tmenu').onclick = openToolMenu;
+  $('#tclose').onclick = $('#tback').onclick = () => closeToolMenu(true);
+  side.onclick = e => {
+    const a = e.target.closest('a.ttab'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (a.hasAttribute('aria-current')) { e.preventDefault(); closeToolMenu(true) } else toolPicked = true;
+  };
   stopCam(); TOOL_RENDER[id]($('#toolbody'));
+  /* After a choice, the keyboard stays with the menu: its button on phones, the chosen tab otherwise. */
+  if (toolPicked) {
+    toolPicked = false;
+    if (toolsNarrow.matches) window.scrollTo(0, 0);
+    (toolsNarrow.matches ? $('#tmenu') : $('.ttab[aria-current]', side)).focus({ preventScroll: true });
+  }
 }
 
 /* ---------- contrast checker (same math as WebAIM) ---------- */

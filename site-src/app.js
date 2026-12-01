@@ -17,7 +17,7 @@ document.fonts.ready.then(showTab); /* tab widths change when the web font arriv
 /* keyboard focus on a half-hidden tab brings all of it, and its outline, into view */
 $('.nav').addEventListener('focusin', e => e.target.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
 function render() {
-  closeCtx(); tip.hidden = true; if (ddOpen) ddOpen.close();
+  closeCtx(); tip.hidden = true; if (ddOpen) ddOpen.close(); closeToolMenu();
   const r = route();
   $$('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.view === r.view));
   showTab();

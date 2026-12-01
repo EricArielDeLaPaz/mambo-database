@@ -643,7 +643,7 @@ const CB_SAVE = cbSvg('<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>');
 const CB_AVATAR = '<img class="cb-avatar" src="mambo.png" alt="" decoding="async">';
 function renderChatbot(el) {
   /* The chat fills the page, so it replaces the usual tool heading with its own bar. */
-  const main = el.closest('main'), head = $('.dbhead', main); main.classList.add('cb-main'); if (head) head.remove();
+  const main = el.closest('main'), head = $('.dbhead', main), menu = head && $('.tmenu', head); main.classList.add('cb-main'); if (head) head.remove();
   el.innerHTML = `<div class="cb-chat">
   <header class="cb-bar">${CB_AVATAR}<h1>Mambo Chatbot</h1><div id="cb-link" class="cb-link"></div><button type="button" id="cb-new" class="cb-icon" aria-label="New chat" title="New chat">${CB_NEW}</button></header>
   <div id="cb-log" class="cb-log" tabindex="0" role="region" aria-label="Conversation"></div>
@@ -661,6 +661,7 @@ function renderChatbot(el) {
   <p id="cb-status" class="cb-hint" role="status"></p>
   <p class="cb-notice">${CB_NOTICE}</p></div></div>`;
   $('#cb-new', el).onclick = () => { if (CB.busy) CB.busy.abort(); CB.busy = null; CB.msgs = []; CB.files = []; CB.task = ''; CB.draft = ''; CB.make = ''; CB.brief = ''; CB.suggested = ''; CB.view = 'chat'; CB.waiting = false; cbPaintComposer(); cbPaintLink(); cbPaintLog(true); $('#cb-input', el).focus() };
+  if (menu) $('.cb-bar', el).prepend(menu);
   CB.waiting = false; CB.view = 'chat';
   cbWire(el);
   cbPaintLog(true); cbPaintComposer(); cbPaintLink();
