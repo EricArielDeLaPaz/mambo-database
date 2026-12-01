@@ -1,5 +1,7 @@
 /* ===== Tools: contrast checker and color randomizer ===== */
+/* The order here is the order of the menu, and the first tool is the one Tools opens on. */
 const TOOLS = [
+  ['chatbot', 'Mambo Chatbot', 'Chat with an open model to transcribe and condense research on your own computer.', 'Research'],
   ['contrast', 'Contrast checker', 'Check two colors against WCAG, same math as WebAIM.', 'Color'],
   ['randomizer', 'Color randomizer', 'Random palettes and hues for light and dark themes.', 'Color'],
   ['cvd', 'Colorblind simulator', 'See colors and images the way color-blind people do.', 'Color'],
@@ -7,7 +9,6 @@ const TOOLS = [
   ['persona', 'Persona generator', 'Random names with profile pictures from Browse, by style.', 'Content'],
   ['convert', 'Image Converter', 'Convert images between formats, many at once.', 'Images'],
   ['bgremove', 'Background remover', 'Remove a background from an image, with an optional on-device AI cut-out for busy photos.', 'Images'],
-  ['chatbot', 'Mambo Chatbot', 'Chat with an open model to transcribe and condense research on your own computer.', 'Research'],
   ['units', 'Unit converter', 'px, rem, em, pt, vw and more for CSS and handoff.', 'Measure'],
   ['iconcreator', 'Icon creator', 'Draw an icon on a grid, name it, then export it or add it to a design system.', 'Icons']
 ];
@@ -56,9 +57,7 @@ toolsNarrow.addEventListener('change', e => { if (!e.matches) closeToolMenu() })
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('tmenu-open')) { e.preventDefault(); closeToolMenu(true) } });
 
 function renderTools() {
-  /* Phones open on Mambo Chatbot, wider screens on the contrast checker. */
-  const home = toolsNarrow.matches ? 'chatbot' : 'contrast';
-  const id = TOOLS.some(t => t[0] === route().id) ? route().id : home, cur = TOOLS.find(t => t[0] === id), groups = [...new Set(TOOLS.map(t => t[3]))];
+  const id = TOOLS.some(t => t[0] === route().id) ? route().id : TOOLS[0][0], cur = TOOLS.find(t => t[0] === id), groups = [...new Set(TOOLS.map(t => t[3]))];
   const scrolled = $('#tside') ? $('#tside').scrollTop : 0;
   $('#app').innerHTML = `<div class="layout" id="tlay"><aside id="tside"><div class="thead"><p class="wordmark"><img src="mambo.png" alt="" decoding="async">Mambo Database</p><button type="button" class="tclose" id="tclose" aria-label="Close tools menu">${X_ICON}</button></div>
   <nav class="tnav" aria-label="Tools">${groups.map((g, i) => `<p class="eyebrow" id="tg${i}">${g}</p><ul aria-labelledby="tg${i}">${TOOLS.filter(t => t[3] === g).map(t => `<li><a class="ttab" href="#/tools/${t[0]}"${t[0] === id ? ' aria-current="page"' : ''}>${toolIcon(t[0])}<span>${t[1]}</span></a></li>`).join('')}</ul>`).join('')}</nav></aside><div class="tback" id="tback" hidden></div>
