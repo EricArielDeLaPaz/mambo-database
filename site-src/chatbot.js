@@ -8,6 +8,7 @@ const CB_TASKS = [
   { id: 'clean', name: 'Clean up a transcript', about: 'Remove filler words and false starts', mode: 'each', quotes: false, prompt: 'Clean up this transcript. Remove filler words, stutters and false starts without changing the meaning. Keep every timestamp and speaker label that is present, and do not add speaker labels that are not there. Do not summarize or leave out content. Return only the cleaned transcript.' },
   { id: 'summary', name: 'Usability test summary', about: 'Outcome, observations and a quote per task', mode: 'merge', quotes: true, prompt: 'Summarize this usability test. For each task the participant attempted, give: the outcome (success, partial, fail or unclear), the key observations, and one supporting quote with its timestamp. End with the three most important findings.' },
   { id: 'pain', name: 'Find pain points', about: 'Problems with evidence and severity', mode: 'merge', quotes: true, prompt: 'List the usability problems as a table with the columns Issue, Evidence quote, Timestamp, Severity and Suggested fix. Severity: 1 cosmetic, 2 minor, 3 major, 4 blocks the task. Every row needs a quote from the material. Suggested fixes are your suggestions, not something the participant said. Put the most severe first.' },
+  { id: 'persona', name: 'Generate personas', about: 'One persona per transcript, with a name and picture', mode: 'merge', quotes: true, persona: true, prompt: 'Write a user persona from this research material, in Markdown, with these headings: Summary (two sentences), Goals, Frustrations, Behaviors, Needs and Quote. Back every point with something the material shows, and put a short word-for-word quote with its timestamp under Frustrations. Never invent age, job, location, family or other details: if the material does not say, leave that out. A persona drawn from one person is a draft, so do not claim it represents a whole group.' },
   { id: 'quotes', name: 'Find quotes', about: 'Word-for-word quotes about your topic', mode: 'each', quotes: true, ask: true, prompt: 'List the word-for-word quotes about the topic below, each with its speaker and timestamp when present. If there are none, say "No quotes found".', anyTopic: 'whatever stands out most: problems, confusion and strong reactions' },
   { id: 'synthesis', name: 'Compare sessions', about: 'Themes across two or more sessions', mode: 'merge', min: 2, quotes: true, prompt: 'Group the findings from these sessions into themes. For each theme, name which sessions support it, give a quote from each, and note any sessions that disagree. Do not count a session as support without evidence from it.' },
   { id: 'notes', name: 'Condense notes', about: 'Short overview, decisions and next steps', mode: 'merge', quotes: true, prompt: 'Condense this material into: a short overview, key points, decisions made, open questions and next steps. Leave out any section that has nothing in it.' }
@@ -51,6 +52,13 @@ const CB_SAMPLES = {
 [00:01:15] Participant A: Saving to a list was easy.` }, { name: 'Sample session B.txt', text: `[00:00:09] Participant B: Search is where I expected it.
 [00:00:52] Participant B: Is there any way to sort these? I give up, I'll just scroll.
 [00:01:30] Participant B: I saved something, but I have no idea where it went.` }],
+  persona: [{ name: 'Sample interview Dana.txt', text: `[00:00:06] Interviewer: Tell me about how you plan your week.
+[00:00:15] Dana: I run a small bakery, so I plan around deliveries. I use a paper calendar because the apps are too slow when my hands are covered in flour.
+[00:00:41] Dana: I tried an ordering app once. It asked me to create three accounts before I could see prices.
+[00:01:02] Dana: What I want is to reorder last week's flour in one tap and be done.` }, { name: 'Sample interview Luis.txt', text: `[00:00:08] Interviewer: How do you keep track of your team's tasks?
+[00:00:19] Luis: I manage six people. I check the board every morning, but half of the cards are out of date.
+[00:00:44] Luis: I hate chasing people for updates. I would rather the board tell me what is stuck.
+[00:01:10] Luis: If it could warn me before a deadline slips, that would save me a lot of stress.` }],
   notes: [{ name: 'Sample meeting notes.txt', text: `Design sync, made-up team
 - Onboarding: five steps is too many. Priya suggests cutting the profile photo step.
 - Marco says people in the last test skipped the tour. We agreed to remove it.
@@ -98,7 +106,7 @@ const CB_LANGS = ['English', 'Spanish', 'French', 'German', 'Portuguese', 'Itali
 /* A model is closed after this long without use, which frees its memory. */
 const CB_IDLE = { chat: 600000, speech: 60000 };
 const cbSlot = () => ({ phase: 'idle', msg: '', pct: 0, gen: 0, partial: false, abort: null });
-const CB = { cfg: { ctx: 4096, temp: 0.3 }, pick: { chat: 'standard', speech: 'base' }, lang: 'english', agreed: {}, got: {}, m: { chat: cbSlot(), speech: cbSlot() }, run: { chat: {}, speech: {} }, inline: false, gpuOff: false, view: 'chat', waiting: false, open: {}, task: '', files: [], msgs: [], draft: '', busy: null, reading: false, make: '', suggested: '', queue: [], held: '', next: null, now: null };
+const CB = { cfg: { ctx: 4096, temp: 0.3 }, pick: { chat: 'standard', speech: 'base' }, lang: 'english', agreed: {}, got: {}, m: { chat: cbSlot(), speech: cbSlot() }, run: { chat: {}, speech: {} }, inline: false, gpuOff: false, view: 'chat', waiting: false, open: {}, task: '', files: [], msgs: [], draft: '', busy: null, reading: false, make: '', suggested: '', queue: [], held: '', next: null, now: null, personas: [] };
 (() => {
   try {
     const s = JSON.parse(localStorage.getItem(CB_KEY) || '{}');
@@ -521,8 +529,8 @@ function cbUses(m = CB) {
   return uses;
 }
 /* ---------- the message box and the queue ---------- */
-const cbDraftState = () => ({ task: CB.task, files: CB.files.slice(), draft: CB.draft, make: CB.make, suggested: CB.suggested });
-const cbClear = () => { CB.task = ''; CB.files = []; CB.draft = ''; CB.make = ''; CB.suggested = '' };
+const cbDraftState = () => ({ task: CB.task, files: CB.files.slice(), draft: CB.draft, make: CB.make, suggested: CB.suggested, personas: CB.personas.slice() });
+const cbClear = () => { CB.task = ''; CB.files = []; CB.draft = ''; CB.make = ''; CB.suggested = ''; CB.personas = [] };
 const cbBlank = () => !CB.draft && !CB.files.length && !CB.task && !CB.make;
 /* What stops a queued message from running right now. An empty string means nothing. */
 const cbBlocked = m => cbMissing(cbTaskOf(m.task), m.files, m.draft.trim(), m.make, m.use);
@@ -591,6 +599,27 @@ function cbPaintQueue() {
   const row = $(`[data-qid="${id}"]`, box), next = row && ($(`[data-q="${key}"]`, row) || $('button', row));
   (next || cbEl('cb-input')).focus({ preventScroll: true });
 }
+/* Asks how the personas should be named. Resolves to 'random', 'own', or '' when cancelled. */
+function cbAskNames() {
+  const api = openDialog(`<div class="mdl-f"><h2 id="mdl-t">Randomize the names?</h2><p>I can give each persona a random first and last name from the Persona generator, or keep the names that appear in your transcripts. Each persona gets a profile picture from the generator either way.</p><div class="mdl-actions"><button class="btn" type="button" id="pn-c">Cancel</button><button class="btn" type="button" id="pn-own">Keep names from the transcripts</button><button class="btn solid" type="button" id="pn-rand">Randomize names</button></div></div>`);
+  $('#pn-c', api.el).onclick = () => api.close(''); $('#pn-own', api.el).onclick = () => api.close('own'); $('#pn-rand', api.el).onclick = () => api.close('random');
+  $('#pn-rand', api.el).focus();
+  return api.p.then(v => v || '');
+}
+/* Writes one persona per document. Names and pictures come from the Persona generator, never from the model. */
+async function cbPersonas(task, docs, given, names, extra, signal, ui, reply) {
+  const pool = given.slice(); if (pool.length < docs.length) pool.push(...newPersonas(docs.length - pool.length));
+  reply.people = []; let done = '';
+  for (let i = 0; i < docs.length; i++) {
+    const who = names === 'own' ? '' : `${pool[i].first} ${pool[i].last}`, label = who || docs[i].name.replace(/\.\w+$/, '');
+    const naming = who ? `\n\nName this persona "${who}". Use exactly that name and no other name from the material.` : `\n\nUse the participant's own name if the material gives one, otherwise write "Participant ${String.fromCharCode(65 + i % 26)}".`;
+    ui.status(`Writing persona ${i + 1} of ${docs.length}…`);
+    const sub = { show: t => ui.show(done + t), status: ui.status, tick: ui.tick, warn: ui.warn };
+    const text = await cbRunText({ mode: 'merge' }, [docs[i]], task.prompt + naming + (extra ? `\n\nAlso follow this request: ${extra}` : ''), signal, sub);
+    reply.people.push({ name: label, svg: pool[i].e.svg, text }); done += `## ${label}\n\n${text}\n\n`; ui.show(done);
+  }
+  return done.trim();
+}
 /* Runs the message in the message box, or one from the queue. */
 async function cbStart(queued) {
   if (CB.busy || (CB.reading && !queued)) return;
@@ -607,12 +636,17 @@ async function cbStart(queued) {
   if (needs.length && queued) { cbHold('A model needs to be downloaded.'); cbPaintQueue(); return cbNeed(from) }
   /* Download first. The message stays where it is and runs when the download ends. */
   if (needs.length) { CB.waiting = true; cbShowModels(needs[0]); return cbStatus(`First download a ${needs.map(k => CB_KINDS[k]).join(' and a ')}. Your message is kept.`) }
+  let names = '';
+  if (task && task.persona) {
+    names = (from.personas || []).length ? 'generator' : await cbAskNames();
+    if (!names || CB.busy) { if (queued) { cbHold('Choose how the personas are named.'); cbPaintQueue() } return }
+  }
   CB.waiting = false; CB.view = 'chat';
   /* With files attached, typed text adds instructions. Without files, a task treats the typed text as the material. */
   const pasted = task && !files.length && !borrowed ? text : '';
   const user = { role: 'user', text: pasted ? '' : text, taskName: task ? task.name : making ? CB_MAKE_NAME : '', files: files.map(f => f.name).concat(pasted ? ['Pasted text'] : borrowed ? borrowed.docs.map(d => 'Earlier: ' + d.name) : []) };
   const reply = { role: 'assistant', text: '', warn: [], check: '', transcript: '', live: true, task: task ? task.id : making ? 'sample' : '' };
-  const saved = { task: from.task, files, draft: from.draft, make: from.make, suggested: from.suggested };
+  const saved = { task: from.task, files, draft: from.draft, make: from.make, suggested: from.suggested, personas: (from.personas || []).slice() };
   /* Kept with the message, so restarting from it can put everything back. */
   user.sent = { ...saved, files: files.slice() };
   /* Words typed beside the first request count too. */
@@ -662,7 +696,7 @@ async function cbStart(queued) {
         const extra = pasted || !text ? '' : text;
         const instructions = !task ? text : task.prompt + (task.ask ? `\n\nTopic: ${extra || task.anyTopic}` : extra ? `\n\nAlso follow this request: ${extra}` : '');
         await cbPrepare('chat', signal, ui);
-        reply.text = await cbRunText(t, docs, instructions, signal, ui);
+        reply.text = task && task.persona ? await cbPersonas(task, docs, saved.personas, names === 'generator' ? 'random' : names, pasted || !text ? '' : text, signal, ui, reply) : await cbRunText(t, docs, instructions, signal, ui);
         if (t.quotes) reply.check = cbCheckHtml(cbCheck(reply.text, docs.map(d => d.text).join('\n')));
       }
     }
@@ -712,7 +746,7 @@ function cbRestart(i) {
   CB.msgs = CB.msgs.slice(0, m.role === 'user' ? i : i + 1);
   /* Anything already typed is left as it is. */
   if (back && empty) {
-    CB.draft = back.draft; CB.task = back.task; CB.suggested = back.suggested;
+    CB.draft = back.draft; CB.task = back.task; CB.suggested = back.suggested; CB.personas = (back.personas || []).slice();
     const own = back.files.some(f => !f.sample), kept = CB.files.filter(f => !(own && f.sample) && !back.files.some(b => b.id === f.id));
     CB.files = back.files.concat(kept);
     CB.make = !CB.task && !CB.files.length ? back.make : '';
@@ -974,7 +1008,7 @@ function cbMsgHtml(m, i) {
   }
   const body = m.live ? `<div class="raw">${esc(m.text)}</div><p class="cb-progress"><span class="cb-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(m.progress || 'Working…')}</span></p>`
     : m.error ? `<p class="cb-warn"><b><span aria-hidden="true">!</span></b> ${esc(m.error)}</p>${m.model ? `<button type="button" class="btn sm" data-cbopen="${m.model}">See how to fix it</button>` : ''}`
-      : m.task === 'transcribe' || m.task === 'sample' ? `<div class="raw">${esc(m.text)}</div>` : cbMd(m.text);
+      : m.task === 'transcribe' || m.task === 'sample' ? `<div class="raw">${esc(m.text)}</div>` : m.people && m.people.length ? m.people.map(p => `<section class="cb-person"><img src="${svgUri(p.svg)}" alt="Profile picture for ${esc(p.name)}" width="64" height="64" decoding="async"><div><h3>${esc(p.name)}</h3>${cbMd(p.text)}</div></section>`).join('') : cbMd(m.text);
   const done = !m.live && m.text && m.task !== 'ask', icon = (act, label, svg) => `<button type="button" class="cb-icon" data-cbact="${act}" data-i="${i}" aria-label="${label}" title="${label}">${svg}</button>`;
   return `<div class="cb-msg assistant">${CB_AVATAR}<div class="cb-body"><b class="sr">Mambo Chatbot</b>${body}
   ${m.live ? '' : (m.warn || []).map(w => `<p class="cb-warn"><b><span aria-hidden="true">!</span> Note:</b> ${esc(w)}</p>`).join('')}
@@ -1026,7 +1060,7 @@ function cbPaintComposer() {
   const input = cbEl('cb-input'); if (!input) return;
   const task = cbTask(), busy = !!CB.busy;
   const chip = (drop, name, what) => `<li class="task"><span>${name}</span><button type="button" data-cbdrop="${drop}" aria-label="Remove ${what}">✕</button></li>`;
-  cbEl('cb-picked').innerHTML = (task ? chip('task', task.name, 'task ' + task.name) : CB.make ? chip('make', CB_MAKE_NAME, CB_MAKE_NAME) : '') + CB.files.map(f => `<li><span>${esc(f.name)}</span><button type="button" data-cbdrop="${f.id}" aria-label="Remove ${esc(f.name)}">✕</button></li>`).join('');
+  cbEl('cb-picked').innerHTML = (task ? chip('task', task.name, 'task ' + task.name) : CB.make ? chip('make', CB_MAKE_NAME, CB_MAKE_NAME) : '') + (CB.personas.length && task && task.persona ? chip('personas', `${CB.personas.length} names and pictures`, 'the names and pictures from the Persona generator') : '') + CB.files.map(f => `<li><span>${esc(f.name)}</span><button type="button" data-cbdrop="${f.id}" aria-label="Remove ${esc(f.name)}">✕</button></li>`).join('');
   input.value = CB.draft; cbGrow(input);
   input.placeholder = !task ? (CB.make === 'new' ? 'Press Send to start' : cbAwaiting() ? 'What should the sample data be about?' : 'Message Mambo Chatbot') : task.ask ? 'Topic to find quotes about (optional)' : task.mode === 'audio' ? 'Attach a recording' : 'Add instructions, or paste text';
   const send = cbEl('cb-send'), stop = cbEl('cb-stop'), name = busy ? 'Add to queue' : 'Send';
@@ -1059,7 +1093,7 @@ function cbWire(el) {
   const pick = id => {
     /* A sample that is already chosen changes to the one for the new task. */
     const sampled = CB.files.some(f => f.sample) || (CB.make === 'new' && !CB.files.length);
-    CB.task = id; CB.make = ''; CB.waiting = false; if (CB.view !== 'chat') cbShowChat(); input.focus();
+    CB.task = id; CB.make = ''; CB.waiting = false; if (id !== 'persona') CB.personas = []; if (CB.view !== 'chat') cbShowChat(); input.focus();
     if (sampled) cbPutSample(cbTask());
     cbPaintComposer();
   };
@@ -1075,8 +1109,9 @@ function cbWire(el) {
   down.onclick = () => { log.focus({ preventScroll: true }); log.scrollTo({ top: log.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) };
   $('#cb-file', el).onchange = e => cbAddFiles([...e.target.files]);
   $('#cb-picked', el).onclick = e => { const b = e.target.closest('[data-cbdrop]'); if (!b) return; CB.waiting = false; const drop = b.dataset.cbdrop;
-    if (drop === 'task') {
-      CB.task = '';
+    if (drop === 'personas') CB.personas = [];
+    else if (drop === 'task') {
+      CB.task = ''; CB.personas = [];
       /* A sample with no task left goes back to creating new data. */
       if (CB.files.some(f => f.sample)) { cbDropSample(); if (!CB.files.length) CB.make = 'new' }
     } else if (drop === 'make') CB.make = '';

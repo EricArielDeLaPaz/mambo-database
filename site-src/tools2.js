@@ -222,6 +222,7 @@ function renderPersona(el) {
   el.innerHTML = `<p class="lede">Random first and last names with profile pictures, for personas, mockups and user-research boards. The pictures come from the <a href="#/browse/profile">Profiles</a> collection in Browse, so pick a style to match. Hover (or tab to) a picture to download or copy it. The pictures are CC0 (public domain): cartoon illustrations and hand-drawn style pictures. No credit is required for any of them. Names are random combinations, so any match with a real person is a coincidence.</p>
   <div class="row" style="align-items:end"><label class="f"><span class="f-t">Style</span><select id="pe-style" aria-label="Profile picture style">${styles.map(x => `<option ${x === PERSONA.style ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
   <label class="f"><span class="f-t">How many</span><input type="number" id="pe-n" min="1" max="${MAXN}" step="1" inputmode="numeric" value="${PERSONA.n}" aria-describedby="pe-note"></label><button class="btn solid" id="pe-go" type="button">Generate again</button><button class="btn" id="pe-copyall" type="button">Copy all names</button></div>
+  <div class="pe-ai"><button class="btn" id="pe-ai" type="button">Write full personas with AI</button><p class="note">Opens Mambo Chatbot with the Generate personas prompt and these names and pictures. Attach your transcripts and press Send. It runs on your device.</p></div>
   <p class="note" id="pe-note" role="status"></p>
   <ul class="persona-grid" id="pe-grid" aria-label="Personas"></ul>`;
   const note = () => { const pool = profPool().length, raw = parseInt($('#pe-n', el).value, 10); $('#pe-note', el).textContent = !raw || raw < 1 ? `Enter a number from 1 to ${MAXN}.` : raw > MAXN ? `The most at once is ${MAXN}. Showing ${MAXN}.` : raw > pool ? `This style has ${pool} pictures, so some will repeat. Try a different style for more variety.` : `Pick any number from 1 to ${MAXN}. ${pool} pictures are available in ${PERSONA.style ? 'the ' + PERSONA.style + ' style' : 'the Illustrated style'}. ` };
@@ -238,6 +239,7 @@ function renderPersona(el) {
   let t; $('#pe-n', el).oninput = () => { note(); clearTimeout(t); const raw = parseInt($('#pe-n', el).value, 10); if (raw >= 1) t = setTimeout(gen, 300) };
   $('#pe-n', el).onchange = () => { $('#pe-n', el).value = Math.min(MAXN, Math.max(1, parseInt($('#pe-n', el).value, 10) || PERSONA.n)); gen() };
   $('#pe-style', el).addEventListener('change', e => { PERSONA.style = e.target.value; gen() }); $('#pe-go', el).onclick = gen;
+  $('#pe-ai', el).onclick = () => { if (CB.busy) { toast('Wait for the chat to finish first.'); return } cbClear(); CB.task = 'persona'; CB.personas = PERSONA.list.slice(); go('#/tools/chatbot') };
   $('#pe-copyall', el).onclick = () => copy(PERSONA.list.map(p => p.first + ' ' + p.last).join('\n'), 'names');
   upgradeSelects(el); gen();
 }
