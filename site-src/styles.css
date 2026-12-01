@@ -635,7 +635,18 @@ main.cb-main{padding:0;max-width:none}
 .cb-menu button:active,.cb-starters button:active{background:rgba(0,0,0,.08)}
 .cb-round:disabled,.cb-round.solid:disabled,.cb-new:disabled{background:var(--surface);border-color:var(--border);color:#8a8a8a;cursor:not-allowed}
 .cb-restart:disabled{opacity:.45;text-decoration:none;cursor:not-allowed}
+/* messages waiting their turn */
+.cb-queue{max-height:min(200px,30vh);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--border-strong);border-radius:16px;margin-bottom:8px;background:var(--surface)}
+.cb-queue ol{list-style:none;margin:0;padding:0}
+.cb-queue li{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;padding:4px 8px 4px 12px}
+.cb-queue li+li{border-top:1px solid var(--border)}
+.cb-qwhat{display:flex;align-items:center;gap:8px;flex:1 1 200px;min-width:0;min-height:44px}.cb-qwhat .tag{flex:none}
+.cb-qtext{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere;font-size:13px;line-height:1.5}
+.cb-qacts{display:flex;align-items:center;gap:8px;margin-left:auto}
+.cb-qacts button{min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--border-strong);border-radius:999px;background:var(--bg);color:var(--text);font:600 13px var(--font-body);cursor:pointer}
+.cb-qacts button:hover{border-color:var(--text);background:var(--surface)}.cb-qacts button:active{transform:translateY(1px)}
+.cb-qnote{margin:0;padding:8px 12px;font-size:13px;font-weight:600;border-bottom:1px solid var(--border)}
 .cb-chat [hidden]{display:none}
-@media (max-width:480px){.cb-bar{gap:8px;padding:8px}.cb-bar .cb-avatar{display:none}.cb-connect{padding:8px}.cb-turn{max-width:92%}.cb-msg.assistant{gap:8px}.cb-starters{grid-template-columns:1fr 1fr}.cb-starters small{display:none}.cb-new{width:44px;padding:0}.cb-new span{display:none}.cb-inrow{flex-wrap:wrap;gap:8px}.cb-inrow textarea{order:-1;flex-basis:100%;padding:12px 8px}.cb-composer{border-radius:24px}#cb-send{margin-left:auto}}
+@media (max-width:480px){.cb-bar{gap:8px;padding:8px}.cb-bar .cb-avatar{display:none}.cb-connect{padding:8px}.cb-turn{max-width:92%}.cb-msg.assistant{gap:8px}.cb-starters{grid-template-columns:1fr 1fr}.cb-starters small{display:none}.cb-new{width:44px;padding:0}.cb-new span{display:none}.cb-inrow{flex-wrap:wrap;gap:8px}.cb-inrow textarea{order:-1;flex-basis:100%;padding:12px 8px}.cb-composer{border-radius:24px}#cb-send{margin-left:auto}#cb-stop:not([hidden]){margin-left:auto}#cb-stop:not([hidden])+#cb-send{margin-left:0}}
 /* the narrowest phones: room for the menu button, the full name, the model button and New chat */
 @media (max-width:360px){.cb-bar{gap:4px;padding:8px 4px}.cb-bar h1{font-size:14px}.cb-bar .cb-connect{padding:4px 8px;font-size:12px}}
