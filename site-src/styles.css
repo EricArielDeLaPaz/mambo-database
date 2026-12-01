@@ -649,7 +649,7 @@ main.cb-main{padding:0;max-width:none}
 .cb-chat [hidden]{display:none}
 @media (max-width:480px){.cb-bar{gap:8px;padding:8px}.cb-bar .cb-avatar{display:none}.cb-connect{padding:8px}.cb-turn{max-width:92%}.cb-msg.assistant{gap:8px}.cb-starters{grid-template-columns:1fr 1fr}.cb-starters small{display:none}.cb-new{width:44px;padding:0}.cb-new span{display:none}.cb-inrow{flex-wrap:wrap;gap:8px}.cb-inrow textarea{order:-1;flex-basis:100%;padding:12px 8px}.cb-composer{border-radius:24px}#cb-send{margin-left:auto}#cb-stop:not([hidden]){margin-left:auto}#cb-stop:not([hidden])+#cb-send{margin-left:0}}
 /* the narrowest phones: room for the menu button, the full name, the model button and New chat */
-@media (max-width:360px){.cb-bar{gap:4px;padding:8px 4px}.cb-bar h1{font-size:14px}.cb-bar .cb-connect{padding:4px 8px;font-size:12px}}
+@media (max-width:360px){.cb-bar{gap:4px;padding:8px 4px}.cb-bar h1{font-size:14px;white-space:normal;line-height:1.15;overflow:visible;text-overflow:clip}.cb-bar .cb-connect{padding:4px 8px;font-size:12px}}
 .cb-person{display:flex;gap:16px;align-items:flex-start;border:1px solid var(--border);border-radius:12px;padding:16px;margin:0 0 12px}
 .cb-person>img{flex:none;width:64px;height:64px;border-radius:50%;background:var(--surface)}
 .cb-person>div{min-width:0;flex:1}
@@ -657,3 +657,10 @@ main.cb-main{padding:0;max-width:none}
 .pe-ai{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:16px 0}
 .pe-ai .note{margin:0;flex:1 1 240px}
 @media (max-width:480px){.cb-person{flex-direction:column}}
+.cb-hist{display:inline-flex;align-items:center;gap:8px}
+.cb-bar .cb-link{gap:8px}
+.cb-risks{margin:0 0 16px;padding-left:20px}.cb-risks li{margin:0 0 8px}
+.cb-agree{display:flex;align-items:flex-start;gap:12px;min-height:44px;padding:8px 0;cursor:pointer}.cb-agree input{flex:none;width:24px;height:24px;margin:0}
+.cb-chats li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.cb-chats li>span:first-child{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}.cb-chats small{color:var(--text-2)}
+.cb-saved .cb-card{margin:0 0 20px}
+@media (max-width:600px){.cb-hist .cb-lbl{display:none}.cb-bar .cb-hist{width:44px;min-width:44px;justify-content:center;padding:8px}}
