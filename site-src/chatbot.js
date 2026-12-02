@@ -15,7 +15,18 @@ const CB_TASKS = [
   { id: 'notes', name: 'Condense notes', about: 'Short overview, decisions and next steps', mode: 'merge', quotes: true, prompt: 'Condense this material into: a short overview, key points, decisions made, open questions and next steps. Leave out any section that has nothing in it.' }
 ];
 const CB_STARTERS = [
-  ['Pick a chart', 'Help me choose a chart. Ask me what data I have and what I want people to notice.'],
+  ['Pick a chart', `Help me choose a chart for this made-up sample data. I want people to notice which plan is growing fastest. Tell me which chart to use, why, and what to avoid. If you need anything else, ask me.
+
+Monthly sign-ups by plan (made-up numbers)
+Month, Free, Pro, Team
+Jan, 420, 80, 12
+Feb, 450, 96, 15
+Mar, 470, 118, 21
+Apr, 480, 141, 30
+May, 495, 170, 44
+Jun, 500, 205, 63
+
+You can replace this with your own data before you press Send.`],
   ['Plan a usability test', 'Help me plan a short usability test. Ask me about the product and the people first.']
 ];
 /* A made-up sample for each task. Everyone and everything in them is invented. */
@@ -336,16 +347,16 @@ async function cbLoad(kind, onEvent, signal) {
 }
 /* A percentage and a short description of what the download is doing. */
 function cbProgress(kind, d) {
-  if (kind === 'bg') return d.stage === 'download' && d.total ? { pct: 85 * d.loaded / d.total, msg: 'Downloading the model…' } : { pct: 90, msg: 'Preparing the model on your device…' };
-  if (kind === 'chat') return { pct: d.pct, msg: /^Fetching/.test(d.text || '') ? 'Downloading the model…' : 'Preparing the model on your device…' };
+  if (kind === 'bg') return d.stage === 'download' && d.total ? { pct: 85 * d.loaded / d.total, msg: 'Downloading the model' } : { pct: 90, msg: 'Preparing the model on your device' };
+  if (kind === 'chat') return { pct: d.pct, msg: /^Fetching/.test(d.text || '') ? 'Downloading the model' : 'Preparing the model on your device' };
   const pct = Math.min(99, d.loaded / cbModel(kind).bytes * 100);
-  return { pct, msg: pct < 99 ? 'Downloading the model…' : 'Preparing the model on your device…' };
+  return { pct, msg: pct < 99 ? 'Downloading the model' : 'Preparing the model on your device' };
 }
 /* Loads a model during a request, showing progress in the reply. */
 async function cbPrepare(kind, signal, ui) {
   const r = CB.run[kind];
   if (r.worker && r.loaded === cbKey(kind)) return clearTimeout(r.idle);
-  const label = `Loading ${cbModel(kind).name} on your device…`;
+  const label = `Loading ${cbModel(kind).name} on your device`;
   ui.status(label);
   try { await cbLoad(kind, d => ui.tick(`${label} ${Math.round(cbProgress(kind, d).pct)}%`), signal) }
   catch (e) { throw cbModelError(kind, e) }
@@ -394,14 +405,14 @@ async function cbRunText(task, docs, instructions, signal, ui) {
   const all = parts.map(wrap).join('\n\n');
   /* Everything fits in one request. */
   if (cbTokens(all) <= budget || parts.length === 1) {
-    ui.status('Working…'); const r = await ask(instructions, all, '');
+    ui.status('Working'); const r = await ask(instructions, all, '');
     if (r.cut) ui.warn('The model ran out of room, so this answer may be incomplete. Try again with less material.');
     return r.text;
   }
   if (task.mode === 'each') {
     let done = '';
     for (let i = 0; i < parts.length; i++) {
-      ui.status(`Working on part ${i + 1} of ${parts.length}…`);
+      ui.status(`Working on part ${i + 1} of ${parts.length}`);
       const head = `${done}## ${parts[i].label}\n\n`, r = await ask(instructions, parts[i].text, head);
       if (r.cut) ui.warn(`${parts[i].label}: the model ran out of room, so this part may be incomplete.`);
       done = head + r.text + '\n\n'; ui.show(done);
@@ -410,7 +421,7 @@ async function cbRunText(task, docs, instructions, signal, ui) {
   }
   let notes = [];
   for (let i = 0; i < parts.length; i++) {
-    ui.status(`Reading part ${i + 1} of ${parts.length}…`);
+    ui.status(`Reading part ${i + 1} of ${parts.length}`);
     const r = await ask(`${instructions}\n\nThis is only one part of the material. Report what this part shows, keeping quotes, timestamps and session names, in as few words as you can.`, wrap(parts[i]), '');
     if (r.cut) ui.warn(`${parts[i].label}: the model ran out of room, so notes from this part may be incomplete.`);
     notes.push(`### Notes from ${parts[i].label}\n${r.text}`);
@@ -426,7 +437,7 @@ async function cbRunText(task, docs, instructions, signal, ui) {
     const next = [];
     for (let i = 0; i < groups.length; i++) {
       if (groups[i].length === 1) { next.push(groups[i][0]); continue }
-      ui.status(groups.length > 1 ? `Combining notes, group ${i + 1} of ${groups.length}…` : 'Combining notes…');
+      ui.status(groups.length > 1 ? `Combining notes, group ${i + 1} of ${groups.length}` : 'Combining notes');
       const r = await ask(`${instructions}\n\nThe material below is notes taken from separate parts. Combine them into one answer, merge repeats, and copy quotes and timestamps exactly as written in the notes.`, groups[i].join('\n\n'), '');
       if (r.cut) ui.warn('The model ran out of room while combining notes, so the answer may be incomplete.');
       next.push(r.text);
@@ -464,7 +475,7 @@ function cbSegments(data, rate = CB_RATE) {
 const cbQuiet = d => { let sum = 0; for (let i = 0; i < d.length; i++) sum += d[i] * d[i]; return Math.sqrt(sum / (d.length || 1)) < 0.002 };
 /* Turns one recording into "[time] words" lines, piece by piece. */
 async function cbTranscribe(file, signal, ui, onPart) {
-  ui.status(`Reading ${file.name}…`);
+  ui.status(`Reading ${file.name}`);
   const sound = await cbDecode(file.audio);
   await cbPrepare('speech', signal, ui);
   const pieces = cbSegments(sound), lines = [], stop = () => cbFree('speech');
@@ -475,7 +486,7 @@ async function cbTranscribe(file, signal, ui, onPart) {
       const [a, b] = pieces[i], audio = sound.slice(a, b);
       /* Silence is skipped, because speech models tend to invent words for it. */
       if (cbQuiet(audio)) continue;
-      ui.status(`Transcribing ${file.name}, part ${i + 1} of ${pieces.length}…`);
+      ui.status(`Transcribing ${file.name}, part ${i + 1} of ${pieces.length}`);
       let r;
       try { r = await cbCall('speech', { type: 'run', audio, lang: CB.lang }, null, [audio.buffer]) }
       catch (e) { cbFree('speech'); throw cbModelError('speech', e) }
@@ -755,8 +766,8 @@ function cbSideHtml() {
   <div class="cb-side-body">
   ${CB.savedErr ? `<p class="cb-warn"><b><span aria-hidden="true">!</span></b> ${esc(CB.savedErr)}</p>` : ''}
   <div class="cb-savecard"><p><b>${on ? 'Saving is on' : 'Saving is off'}</b>${on ? '. Chats are kept in this browser on this device, as text. Recordings and pictures are never kept.' : '. A chat disappears when you leave or start a new one. Turn it on to keep chats and organize them in projects.'}</p>
-  <p class="cb-acts">${on ? '<button type="button" class="btn sm" data-cbsv="off" data-fk="off">Turn off saving</button>' : '<button type="button" class="btn sm solid" data-cbsv="on" data-fk="on">Turn on saving…</button>'}</p></div>
-  ${on || projs.length || (list && list.length) ? `<section aria-labelledby="cb-ph"><div class="cb-sechead"><h3 id="cb-ph">Projects</h3><button type="button" class="cb-ic" data-cbsv="pnew" data-fk="pnew" aria-label="New project" title="New project">${CB_PLUS_S}</button></div>${list === null ? '<p class="cb-none">Loading…</p>' : projs.length ? `<ul class="cb-projs">${projs.map(proj).join('')}</ul>` : '<p class="cb-none">No projects. A project keeps related chats together and gives them shared instructions.</p>'}</section>
+  <p class="cb-acts">${on ? '<button type="button" class="btn sm" data-cbsv="off" data-fk="off">Turn off saving</button>' : '<button type="button" class="btn sm solid" data-cbsv="on" data-fk="on">Turn on saving</button>'}</p></div>
+  ${on || projs.length || (list && list.length) ? `<section aria-labelledby="cb-ph"><div class="cb-sechead"><h3 id="cb-ph">Projects</h3><button type="button" class="cb-ic" data-cbsv="pnew" data-fk="pnew" aria-label="New project" title="New project">${CB_PLUS_S}</button></div>${list === null ? '<p class="cb-none">Loading</p>' : projs.length ? `<ul class="cb-projs">${projs.map(proj).join('')}</ul>` : '<p class="cb-none">No projects. A project keeps related chats together and gives them shared instructions.</p>'}</section>
   <section aria-labelledby="cb-mh2"><div class="cb-sechead"><h3 id="cb-mh2">Miscellaneous</h3><button type="button" class="cb-ic" data-cbsv="madd" data-fk="madd" aria-label="New chat outside a project" title="New chat outside a project">${CB_PLUS_S}</button></div>${list === null ? '' : misc.length ? `<ul class="cb-rows">${misc.map(chatRow).join('')}</ul>` : '<p class="cb-none">Chats that are not in a project appear here.</p>'}</section>` : ''}
   ${list && (list.length || projs.length) ? '<p class="cb-acts"><button type="button" class="btn sm" data-cbsv="all" data-fk="all">Delete all saved chats</button></p>' : ''}</div>`;
 }
@@ -862,7 +873,7 @@ async function cbPersonas(task, docs, given, names, extra, signal, ui, reply) {
   for (let i = 0; i < docs.length; i++) {
     const who = names === 'own' ? '' : `${pool[i].first} ${pool[i].last}`, label = who || docs[i].name.replace(/\.\w+$/, '');
     const naming = who ? `\n\nName this persona "${who}". Use exactly that name and no other name from the material.` : `\n\nUse the participant's own name if the material gives one, otherwise write "Participant ${String.fromCharCode(65 + i % 26)}".`;
-    ui.status(`Writing persona ${i + 1} of ${docs.length}…`);
+    ui.status(`Writing persona ${i + 1} of ${docs.length}`);
     const sub = { show: t => ui.show(done + t), status: ui.status, tick: ui.tick, warn: ui.warn };
     const text = await cbRunText({ mode: 'merge' }, [docs[i]], task.prompt + naming + (extra ? `\n\nAlso follow this request: ${extra}` : ''), signal, sub);
     reply.people.push({ name: label, svg: pool[i].e.svg, text }); done += `## ${label}\n\n${text}\n\n`; ui.show(done);
@@ -909,7 +920,7 @@ async function cbStart(queued) {
   try {
     if (making) {
       await cbPrepare('chat', signal, ui);
-      ui.status('Creating the sample data…');
+      ui.status('Creating the sample data');
       const r = await cbAsk([{ role: 'system', content: CB_MAKE_RULES }, { role: 'user', content: `Make sample data from this description:\n${brief}` }], signal, ui.show);
       reply.text = r.text;
       if (r.cut) ui.warn('The sample was cut off. Ask for a shorter one.');
@@ -918,7 +929,7 @@ async function cbStart(queued) {
       await cbPrepare('bg', signal, ui);
       reply.images = [];
       for (let i = 0; i < files.length; i++) {
-        ui.status(`Removing the background from ${files[i].name}${files.length > 1 ? ` (${i + 1} of ${files.length})` : ''}…`);
+        ui.status(`Removing the background from ${files[i].name}${files.length > 1 ? ` (${i + 1} of ${files.length})` : ''}`);
         const blob = await cbCutOut(files[i].image, signal);
         reply.images.push({ name: files[i].name.replace(/\.[^.]+$/, '') + '-cutout.png', url: URL.createObjectURL(blob) }); cbPaintLive();
       }
@@ -926,7 +937,7 @@ async function cbStart(queued) {
       ui.warn('AI cut-outs can miss fine details such as hair or thin objects. Check the edges before you use the result.');
     } else if (!work) {
       await cbPrepare('chat', signal, ui);
-      ui.status('Answering…');
+      ui.status('Answering');
       const h = cbHistory(CB.msgs.length - 1), r = await cbAsk(h.messages, signal, ui.show);
       reply.text = r.text;
       if (r.cut) ui.warn('The answer was cut off.');
@@ -1126,7 +1137,7 @@ function renderChatbot(el) {
 /* The button in the top bar that opens the models. */
 function cbPaintLink() {
   const box = cbEl('cb-link'); if (!box) return;
-  const hadFocus = box.contains(document.activeElement), label = CB.m.chat.phase === 'work' || CB.m.speech.phase === 'work' || CB.m.bg.phase === 'work' ? 'Downloading…' : cbReady('chat') ? cbModel('chat').name : 'Get a model';
+  const hadFocus = box.contains(document.activeElement), label = CB.m.chat.phase === 'work' || CB.m.speech.phase === 'work' || CB.m.bg.phase === 'work' ? 'Downloading' : cbReady('chat') ? cbModel('chat').name : 'Get a model';
   box.innerHTML = `<button type="button" class="cb-connect cb-hist" id="cb-histbtn" aria-expanded="${!!CB.side}" aria-controls="cb-side" aria-label="Saved chats" title="Saved chats">${CB_HIST}<span class="cb-lbl">Saved chats</span></button><button type="button" class="cb-connect" id="cb-modelbtn" aria-pressed="${CB.view === 'models'}"><span class="sr">Models: </span>${esc(label)}</button>`;
   const b = cbEl('cb-modelbtn'), h = cbEl('cb-histbtn'); b.onclick = () => CB.view === 'models' ? cbShowChat() : cbShowModels(); h.onclick = () => CB.side ? cbCloseSide(true) : cbOpenSide();
   if (hadFocus) (document.activeElement && document.activeElement.id === 'cb-histbtn' ? h : b).focus();
@@ -1171,7 +1182,7 @@ async function cbDownload(kind) {
   const s = CB.m[kind], m = cbModel(kind), key = cbKey(kind);
   if (s.phase === 'work' || CB.busy) return;
   const gen = ++s.gen, signal = (s.abort = new AbortController()).signal;
-  Object.assign(s, { phase: 'work', msg: 'Starting the download…', pct: 0 });
+  Object.assign(s, { phase: 'work', msg: 'Starting the download', pct: 0 });
   CB.agreed[key] = true; cbSave(); cbPaintLink(); cbPaintLog(); if (!CB.waiting) cbStatus('');
   const cancel = cbEl('cb-cancel-' + kind); if (cancel) cancel.focus({ preventScroll: true });
   try {
@@ -1273,7 +1284,7 @@ function cbMsgHtml(m, i) {
     const tags = (m.taskName ? [m.taskName] : []).concat(m.files || []);
     return `<div class="cb-turn"><div class="cb-msg user"><b class="sr">You</b>${tags.length ? `<div class="cb-tags">${tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}${m.text ? `<div class="raw">${esc(m.text)}</div>` : ''}</div>${restart}</div>`;
   }
-  const body = m.live ? `<div class="raw">${esc(m.text)}</div><p class="cb-progress"><span class="cb-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(m.progress || 'Working…')}</span></p>`
+  const body = m.live ? `<div class="raw">${esc(m.text)}</div><p class="cb-progress"><span class="cb-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(m.progress || 'Working')}</span></p>`
     : m.error ? `<p class="cb-warn"><b><span aria-hidden="true">!</span></b> ${esc(m.error)}</p>${m.model ? `<button type="button" class="btn sm" data-cbopen="${m.model}">See how to fix it</button>` : ''}`
       : m.task === 'transcribe' || m.task === 'sample' ? `<div class="raw">${esc(m.text)}</div>` : m.people && m.people.length ? m.people.map(p => `<section class="cb-person"><img src="${svgUri(p.svg)}" alt="Profile picture for ${esc(p.name)}" width="64" height="64" decoding="async"><div><h3>${esc(p.name)}</h3>${cbMd(p.text)}</div></section>`).join('') : cbMd(m.text);
   const done = !m.live && m.text && m.task !== 'ask', icon = (act, label, svg) => `<button type="button" class="cb-icon" data-cbact="${act}" data-i="${i}" aria-label="${label}" title="${label}">${svg}</button>`;
@@ -1320,7 +1331,7 @@ function cbPaintLive() {
   const log = cbEl('cb-log'), m = CB.msgs[CB.msgs.length - 1]; if (!log || !m || !m.live) return;
   const el = log.lastElementChild; if (!el || !$('.cb-progress', el)) return;
   const near = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-  $('.cb-progress span:last-child', el).textContent = m.progress || 'Working…'; $('.raw', el).textContent = m.text;
+  $('.cb-progress span:last-child', el).textContent = m.progress || 'Working'; $('.raw', el).textContent = m.text;
   if (near) log.scrollTop = log.scrollHeight;
   cbPaintDown();
 }

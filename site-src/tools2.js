@@ -360,7 +360,7 @@ function renderConvert(el) {
   const list = $('#cv-list', el), baseName = n => n.replace(/\.[^.]+$/, '');
   const draw = () => {
     $('#cv-actions', el).hidden = !CONV.files.length; $('#cv-zip', el).textContent = CONV.files.filter(f => f.out).length > 1 ? 'Download all' : 'Download';
-    list.innerHTML = CONV.files.length ? `<div class="tscroll"><table class="ct-tbl"><caption class="sr">Files to convert</caption><thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Status</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>${CONV.files.map((f, i) => `<tr><th scope="row">${esc(f.file.name)}</th><td>${fmtSize(f.file.size)}</td><td class="${f.err ? 'fail' : f.out ? 'pass' : ''}">${f.err ? esc(f.err) : f.out ? TICK + ' ' + esc(baseName(f.file.name)) + '.' + f.fmt + ' (' + fmtSize(f.out.size) + ')' : 'Converting…'}</td><td>${f.out ? `<button class="btn sm" data-dl="${i}" type="button">Download</button>` : ''}<button class="btn sm" data-rm="${i}" type="button" aria-label="Remove ${esc(f.file.name)}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '';
+    list.innerHTML = CONV.files.length ? `<div class="tscroll"><table class="ct-tbl"><caption class="sr">Files to convert</caption><thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Status</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>${CONV.files.map((f, i) => `<tr><th scope="row">${esc(f.file.name)}</th><td>${fmtSize(f.file.size)}</td><td class="${f.err ? 'fail' : f.out ? 'pass' : ''}">${f.err ? esc(f.err) : f.out ? TICK + ' ' + esc(baseName(f.file.name)) + '.' + f.fmt + ' (' + fmtSize(f.out.size) + ')' : 'Converting'}</td><td>${f.out ? `<button class="btn sm" data-dl="${i}" type="button">Download</button>` : ''}<button class="btn sm" data-rm="${i}" type="button" aria-label="Remove ${esc(f.file.name)}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '';
     $$('[data-dl]', list).forEach(b => b.onclick = () => { const f = CONV.files[+b.dataset.dl]; download(baseName(f.file.name) + '.' + f.fmt, f.out, f.out.type) });
     $$('[data-rm]', list).forEach(b => b.onclick = () => { CONV.files.splice(+b.dataset.rm, 1); draw() });
   };
@@ -707,12 +707,12 @@ function renderBgRemove(el) {
     const id = BGAI.model;
     if (ui.busy || id === 'none') return;
     let mine = orig, where = BGAI.got[id] ? 'image' : 'download'; const t0 = Date.now(), gen = ++ui.gen; ui.busy = true; ui.cancelled = false; ui.sel = id; ui.where = '';
-    ui.pct = 0; setPhase('work', where === 'download' ? 'Starting the download...' : 'Preparing the model on your device...');
+    ui.pct = 0; setPhase('work', where === 'download' ? 'Starting the download' : 'Preparing the model on your device');
     const stage = s => {
       if (!aiBox.isConnected) return;
       if (s.stage === 'download') { const f = s.total ? s.loaded / s.total : 0; prog(85 * f, `Downloading the model: ${(s.loaded / 1048576).toFixed(1)} of ${(s.total / 1048576).toFixed(1)} MiB`) }
-      else if (s.stage === 'prepare') prog(ui.pct > 0 ? 90 : 50, 'Preparing the model on your device...');
-      else prog(95, 'Removing the background from your picture. You can edit it as soon as it is done...');
+      else if (s.stage === 'prepare') prog(ui.pct > 0 ? 90 : 50, 'Preparing the model on your device');
+      else prog(95, 'Removing the background from your picture. You can edit it as soon as it is done.');
     };
     try {
       await bgaiEnsure(id, stage);
