@@ -671,3 +671,7 @@ main.cb-main{padding:0;max-width:none}
   table.db td{border:0;padding:3px 0}
   table.db td[data-l]::before{content:attr(data-l) ": ";font:700 11px var(--font-mono);text-transform:uppercase;color:var(--text-2)}
 }
+.cb-pics{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.cb-pics li{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.cb-checker{width:100%;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#fff repeating-conic-gradient(#e5e5e5 0 25%,#fff 0 50%) 0 0/16px 16px}
+.cb-checker img{display:block;width:100%;height:auto}
