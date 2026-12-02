@@ -60,7 +60,8 @@ function moveSystems(ids, folder, beforeId) {
 }
 function exportMenu(s, x, y) {
   ctxMenu(x, y, [
-    { label: 'Everything (.zip)', act: () => { download(slug(s.name) + '.zip', exportZip(s)); showFigma('tokens') } },
+    { label: 'Everything (.zip)', act: () => { download(slug(s.name) + '.zip', exportZip(s)); showFigma('plugin') } },
+    { label: 'Figma plugin steps', act: () => showFigma('plugin') },
     { label: 'Tokens (.json)', act: () => { download(slug(s.name) + '.tokens.json', JSON.stringify(tokens(s), null, 2), 'application/json'); showFigma('tokens') } },
     { label: 'CSS variables (.css)', act: () => download(slug(s.name) + '.css', cssVars(s), 'text/css') },
     { label: 'Components (.html)', disabled: !s.components.length, why: 'Add a component first', act: () => { const all = s.components.map(c => compById(c.id)).filter(Boolean); download(slug(s.name) + '-components.html', `<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(s.name)} components</title><style>body{margin:0;padding:32px;font-family:system-ui,sans-serif}section{margin-bottom:48px}h2{font:700 14px ui-monospace,monospace;text-transform:uppercase;color:#525252}</style>${s.components.map(c => { const e = compById(c.id); return e ? `<section><h2>${esc(e.name)}</h2><style>${compCss(e, c.states)}</style>${e.code.html}</section>` : '' }).join('')}</html>`, 'text/html'); showFigma('html') } },
@@ -71,7 +72,7 @@ function systemMenu(s, x, y) {
   ctxMenu(x, y, [
     { label: 'Open', act: () => { S.active = s.id; renderTree(); renderEditor() } },
     { label: 'Rename', act: () => { const b = $(`[data-open="${s.id}"]`); b ? inlineEdit(b, s.name, v => { s.name = v.trim() || s.name; saveStore(); renderTree(); renderEditor() }) : 0 } },
-    { label: 'Export everything (.zip)', act: () => { download(slug(s.name) + '.zip', exportZip(s)); showFigma('tokens') } },
+    { label: 'Export everything (.zip)', act: () => { download(slug(s.name) + '.zip', exportZip(s)); showFigma('plugin') } },
     { label: 'Export tokens (.json)', act: () => { download(slug(s.name) + '.tokens.json', JSON.stringify(tokens(s), null, 2), 'application/json'); showFigma('tokens') } },
     '-', { label: 'Delete', danger: true, act: () => deleteSystems([s.id]) }
   ]);
@@ -122,13 +123,17 @@ function rangeAdvice(label, n, L, hint, roles, addRole, key) {
   const text = n < L.min ? `Add at least ${L.min}. ${hint}` : n > L.max ? `Over the maximum of ${L.max}. Remove or merge some.` : n > rec ? `Above the recommended ${rec} (maximum ${L.max}).` : `${L.min} to ${rec} is the healthy range. ${hint}`;
   return advice(ok, `${n} ${label.toLowerCase()}`, text, n < L.min && addRole ? { k: 'addrole', l: 'Add a ' + addRole + ' color', d: addRole } : null, key);
 }
+/* Colors on the same level (two brand colors, two backgrounds) are never placed on each other, so they are not compared and have no fix. */
+const colorLevel = r => BGROLES.includes(r) ? 'bg' : BRAND.includes(r) ? 'cta' : FEEDBACK.includes(r) ? 'feedback' : NEUTRAL.includes(r) ? 'content' : 'other';
+const sameLevel = (a, b) => colorLevel(a.role) === colorLevel(b.role);
+const bgVsOther = (a, b) => (colorLevel(a.role) === 'bg') !== (colorLevel(b.role) === 'bg');
 function contrastBlock(c, s) {
-  const others = s.colors.filter(o => o.id !== c.id && normHex(o.hex) && normHex(c.hex)); if (!others.length) return '';
+  const others = s.colors.filter(o => o.id !== c.id && normHex(o.hex) && normHex(c.hex) && !sameLevel(c, o)); if (!others.length) return '';
   return others.map(o => {
     const r = ratio(c.hex, o.hex), bd = (l, ok) => `<span class="bd ${ok ? '' : 'no'}">${l} ${ok ? '✓' : '✕'}</span>`;
     const rg = (isRed(c.hex) && isGreen(o.hex)) || (isGreen(c.hex) && isRed(o.hex));
     let fix = '';
-    if (r < 4.5) { const tgt = (BGROLES.includes(c.role) && !BGROLES.includes(o.role)) ? o : c, oth = tgt === c ? o : c, f = fixFg(tgt.hex, oth.hex, 4.5); const d = { n: tgt.name, from: tgt.hex, to: f, r0: fmtRatio(ratio(tgt.hex, oth.hex)), r1: fmtRatio(ratio(f, oth.hex)), bg: oth.hex, bgn: oth.name }; fix = `<button class="fixbtn" data-fixcolor="${tgt.id}" data-hex="${f}" aria-label="Fix: change ${esc(tgt.name)} to ${f}" data-tipfix="${esc(JSON.stringify(d))}">${WRENCH}</button>` }
+    if (r < 4.5 && bgVsOther(c, o)) { const tgt = (BGROLES.includes(c.role) && !BGROLES.includes(o.role)) ? o : c, oth = tgt === c ? o : c, f = fixFg(tgt.hex, oth.hex, 4.5); const d = { n: tgt.name, from: tgt.hex, to: f, r0: fmtRatio(ratio(tgt.hex, oth.hex)), r1: fmtRatio(ratio(f, oth.hex)), bg: oth.hex, bgn: oth.name }; fix = `<button class="fixbtn" data-fixcolor="${tgt.id}" data-hex="${f}" aria-label="Fix: change ${esc(tgt.name)} to ${f}" data-tipfix="${esc(JSON.stringify(d))}">${WRENCH}</button>` }
     return `<div class="cr"><div class="aa" style="background:${o.hex};color:${c.hex}" aria-hidden="true">Aa</div><div class="meta"><b>on ${esc(o.name)}</b> ${esc(o.hex)} · <b>${fmtRatio(r)}:1</b>
      <div class="badges">${bd('AA', r >= 4.5)}${bd('AA large', r >= 3)}${bd('AAA', r >= 7)}${bd('AAA large', r >= 4.5)}${bd('UI 3:1', r >= 3)}${fix}</div>
      <div class="note"><a class="lnk" href="${webaimUrl(c.hex, o.hex)}" target="_blank" rel="noopener">Check on WebAIM<span class="sr"> (opens in a new tab): ${esc(c.name)} on ${esc(o.name)}</span></a></div>
@@ -247,7 +252,7 @@ function renderEditor() {
    <div class="f"><span class="f-t" id="f-ind-l">Industry</span><div class="dd ms" id="f-ind"><button type="button" class="dd-btn" id="f-ind-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="f-ind-l f-ind-v"><span class="dd-val" id="f-ind-v">${esc(indSummary(s))}</span>${CHEV}</button><div class="dd-list ms-list" role="group" aria-label="Industries" hidden>${INDUSTRIES.map(([k, l]) => `<label class="dd-opt ms-opt"><span class="ms-l"><input type="checkbox" data-ind="${k}" ${sysInds(s).includes(k) ? 'checked' : ''}>${esc(l)}</span></label>`).join('')}</div></div></div></div>
    <fieldset><legend class="eyebrow">What is it for?</legend><div class="states">${Object.entries(PLAT).map(([k, l]) => `<label class="chk"><input type="checkbox" data-plat="${k}" ${s.platforms.includes(k) ? 'checked' : ''}>${l}</label>`).join('')}</div></fieldset>
    ${mob ? advice(true, 'Mobile only', 'No hover states needed, so they are hidden below. Use 44px touch targets and 16px minimum body text.', null, 'plat') : s.platforms.length ? advice(true, 'Includes desktop', 'Design hover and keyboard focus states. Keep body text 16px or larger on mobile.', null, 'plat') : advice(false, 'Nothing selected', 'Choose at least one platform so we can tailor the advice.', { k: 'plat', l: 'Select all platforms' }, 'plat')}</div>
-  <div class="panel"><div class="h2row"><h2>2. Colors</h2><button type="button" class="btn sm cx-btn" id="sys-extract">${CAMERA_ICON}Color Extract</button>${cfmtSelect()}</div>
+  <div class="panel"><div class="h2row"><h2>2. Colors</h2><button type="button" class="btn sm cx-btn" id="sys-extract">${PIPETTE_ICON}Color Extract</button>${cfmtSelect()}</div>
    ${rangeAdvice('Brand colors', brand, LIMITS.brand, 'Primary, Secondary, Tertiary and Accent.', BRAND, 'Primary', 'brand')}
    ${rangeAdvice('Neutrals', neu, LIMITS.neutral, 'Background, Surface, Border, Text and similar.', NEUTRAL, 'Border', 'neutral')}
    ${rangeAdvice('Feedback colors', fb, LIMITS.feedback, 'Success, Warning, Danger and Info. Four is the common set.', FEEDBACK, !s.colors.some(c => c.role === 'Success') ? 'Success' : !s.colors.some(c => c.role === 'Danger') ? 'Danger' : 'Warning', 'feedback')}

@@ -1,5 +1,5 @@
 /* ===== Tools, part 2: colorblind checks, Color Extract, and the content and file tools ===== */
-const CAMERA_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+const PIPETTE_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>';
 
 /* ---------- colorblindness ---------- */
 const CVD = {
@@ -56,7 +56,7 @@ function cvdNotice(colors, label, opt = {}) {
   if (!iss.length) return `<p class="cvd ok">${TICK} <b>Colorblind check${label ? ' (' + esc(label) + ')' : ''}:</b> no two colors are likely to be confused. This is an estimate, so also test with the Colorblind simulator. ${more}.</p>`;
   const sem = iss.some(x => x.semantic);
   return `<div class="cvd warn" role="note"><p><b><span aria-hidden="true">!</span> Colorblind check${label ? ' (' + esc(label) + ')' : ''}: ${iss.length} pair${iss.length > 1 ? 's' : ''} may look alike to some people.</b> This is a heads up, not a rule against these colors. Add an icon, label or pattern so the meaning never depends on color alone. ${more}.</p><ul>${iss.map((x, i) => {
-    const fx = opt.fix ? cvdFix(x, colors, opt.bg) : null;
+    const fx = opt.fix && ((BGROLES.includes(x.a.role)) !== (BGROLES.includes(x.b.role))) ? cvdFix(x, colors, opt.bg) : null;
     return `<li><span class="cvd-pair">${cvdSq(x.a.hex)} ${esc(x.a.name)} and ${cvdSq(x.b.hex)} ${esc(x.b.name)}: ${x.types.map(t => CVD[t].label + ' (' + CVD[t].about + ')').join(', ')}${x.semantic ? ' <span class="tag">Used together on purpose</span>' : ''}</span>${opt.fix ? (fx ? `<span class="fixwrap"><button type="button" class="btn sm" data-cvdfix="${esc(fx.color.id || '')}" data-hex="${fx.hex}" aria-describedby="fp-${i}">Fix</button><span class="fixprev" role="tooltip" id="fp-${i}"><b>Before</b><span class="fp-row">${cvdSq(x.a.hex)}${cvdSq(x.b.hex)}</span><b>After</b><span class="fp-row">${cvdSq(fx.side === 'a' ? fx.hex : x.a.hex)}${cvdSq(fx.side === 'b' ? fx.hex : x.b.hex)}</span><span class="fp-t">${esc(fx.color.name)} changes from ${esc(fmtColor(fx.color.hex))} to ${esc(fmtColor(fx.hex))}. Hue stays the same; only lightness moves, so the pair is easier to tell apart for every type.</span></span></span>` : '<span class="note">No small change fixes this one. Use an icon or label.</span>') : ''}</li>`;
   }).join('')}</ul>${sem ? '<p class="note">Feedback colors like success and danger are usually shown together, because most people read green and red as good and bad. Some types of color blindness cannot tell them apart. You do not have to drop them: keep the colors and add an icon (a check or a warning sign) and a text label so everyone gets the same message.</p>' : ''}</div>`;
 }
@@ -76,30 +76,28 @@ function extractColors(canvas, n) {
   const merged = []; res.forEach(c => { const m = merged.find(x => deltaE(x.hex, c.hex) < 6); m ? m.pct += c.pct : merged.push(c) });
   return merged;
 }
-let cxStream = null;
-const stopCam = () => { if (cxStream) { cxStream.getTracks().forEach(t => t.stop()); cxStream = null } };
 /* opt.system: add to that design system (Design Systems tab). Without it, the buttons add to the randomizer or a design system picked in the dialog. */
 function openColorExtract(opt = {}) {
   const sysMode = !!opt.system, rzSys = !sysMode && rzListMode() === 'system', roleSel = sysMode || rzSys;
   const api = openDialog(`<div class="mdl-f cx"><div class="cx-head"><h2 id="mdl-t">Color Extract</h2><button class="x" id="cx-x" aria-label="Close Color Extract">${X_ICON}</button></div>
-  <p class="note" style="margin:0 0 10px">Pick the main colors out of any image. Images are read in your browser and never uploaded anywhere.</p>
+  <p class="note" style="margin:0 0 12px">Pick any color on your screen, or pull the main colors out of an image. Nothing is uploaded: images and picks stay in your browser.</p>
   <div class="cx-grid"><div class="cx-left">
-    <div class="cx-drop" id="cx-drop" role="group" aria-label="Drop an image here or press Enter to choose a file"><b>Drop an image here</b><span>or</span><div class="row" style="justify-content:center;margin:0"><button class="btn" type="button" id="cx-up">Upload image</button><button class="btn" type="button" id="cx-cam">${CAMERA_ICON}Camera</button></div><input type="file" id="cx-file" accept="image/*" hidden></div>
+    <div class="cx-eye"><button class="btn solid" type="button" id="cx-eye" ${window.EyeDropper ? '' : 'disabled aria-describedby="cx-eye-note"'}>${PIPETTE_ICON}Pick a color from your screen</button><p class="note" id="cx-eye-note">${window.EyeDropper ? 'In Chrome and Edge on a computer you can pick from anywhere on your screen, including other windows and apps. Press Esc to cancel.' : 'This browser cannot pick colors from the screen. Chrome or Edge on a computer can. You can still use an image below.'}</p></div>
+    <div class="cx-drop" id="cx-drop" role="group" aria-label="Drop an image here or press Enter to choose a file"><b>Drop an image here</b><span>or</span><div class="row" style="justify-content:center;margin:0"><button class="btn" type="button" id="cx-up">Upload image</button></div><input type="file" id="cx-file" accept="image/*" hidden></div>
     <form class="cx-url" id="cx-url"><label class="f"><span class="f-t">Or paste an image link</span><input type="text" id="cx-link" placeholder="https://example.com/photo.jpg" autocomplete="off"></label><button class="btn" type="submit">Load</button></form>
     <p class="ct-err" id="cx-err" role="alert"></p>
-    <div class="cx-cam" id="cx-camwrap" hidden><video id="cx-video" playsinline muted></video><div class="row" style="margin:6px 0 0"><button class="btn solid" type="button" id="cx-snap">Take photo</button><button class="btn" type="button" id="cx-camoff">Cancel</button></div></div>
-    <div class="cx-img" id="cx-imgwrap" hidden><img id="cx-img" alt="The image you chose, used to find colors"><div class="cx-sq" id="cx-sq" role="group" aria-label="Colors found"></div></div>
+    <div class="cx-img" id="cx-imgwrap" hidden><p class="note" id="cx-imghint" style="margin:0 0 6px">Click or tap the picture to pick the color at that spot. With the keyboard, use the arrow keys, then Enter.</p><button type="button" class="cx-pickbtn" id="cx-pick" aria-label="Pick a color from the picture. Click a spot, or use the arrow keys and press Enter."><img id="cx-img" alt="The image you chose, used to find colors" draggable="false"><i class="cx-mark" id="cx-mark" hidden></i></button><div class="row" style="margin:8px 0 0"><button class="btn sm" type="button" id="cx-other">Choose another image</button></div><div class="cx-sq" id="cx-sq" role="group" aria-label="Colors found"></div></div>
   </div><div class="cx-right" id="cx-right"><p class="empty">Choose an image to see its colors.</p></div></div></div>`, 'wide');
-  const d = api.el, $d = s => $(s, d), close = () => { stopCam(); api.close(null) };
-  $d('#cx-x').onclick = close; d.addEventListener('close', stopCam);
-  let work = null, count = 8, found = [];
+  const d = api.el, $d = s => $(s, d), close = () => api.close(null);
+  $d('#cx-x').onclick = close;
+  let work = null, count = 10, found = [], top = null, spot = { x: .5, y: .5 }; const screenPicks = [];
   const err = m => { $d('#cx-err').textContent = m || '' };
   const loadImg = (src, cors) => new Promise((res, rej) => { const im = new Image(); if (cors) im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => rej(new Error('load')); im.src = src });
   const useImage = im => {
     const s = Math.min(1, 700 / Math.max(im.naturalWidth || im.width, im.naturalHeight || im.height)); work = document.createElement('canvas'); work.width = Math.max(1, Math.round((im.naturalWidth || im.width) * s)); work.height = Math.max(1, Math.round((im.naturalHeight || im.height) * s));
     work.getContext('2d').drawImage(im, 0, 0, work.width, work.height);
     try { work.getContext('2d').getImageData(0, 0, 1, 1) } catch { work = null; return err('That site does not allow other sites to read its pictures. Download the image and upload it instead.') }
-    err(''); $d('#cx-img').src = work.toDataURL('image/png'); $d('#cx-imgwrap').hidden = false; $d('#cx-drop').hidden = true; $d('#cx-camwrap').hidden = true; stopCam(); run();
+    err(''); top = null; spot = { x: .5, y: .5 }; $d('#cx-mark').hidden = true; $d('#cx-img').src = work.toDataURL('image/png'); $d('#cx-imgwrap').hidden = false; $d('#cx-drop').hidden = true; run();
   };
   const fromFile = f => { if (!f || !/^image\//.test(f.type)) return err('That file is not an image.'); const u = URL.createObjectURL(f); loadImg(u).then(im => { useImage(im); URL.revokeObjectURL(u) }).catch(() => err('That image could not be opened.')) };
   $d('#cx-up').onclick = () => $d('#cx-file').click(); $d('#cx-file').onchange = e => fromFile(e.target.files[0]);
@@ -107,18 +105,30 @@ function openColorExtract(opt = {}) {
   ['dragover', 'dragenter'].forEach(t => d.addEventListener(t, e => { e.preventDefault(); $d('#cx-drop').classList.add('over') })); ['dragleave', 'drop'].forEach(t => d.addEventListener(t, () => $d('#cx-drop').classList.remove('over')));
   d.addEventListener('drop', e => { e.preventDefault(); fromFile(e.dataTransfer.files[0]) });
   $d('#cx-url').onsubmit = e => { e.preventDefault(); const u = $d('#cx-link').value.trim(); if (!/^https?:\/\//i.test(u)) return err('Enter a link that starts with http:// or https://'); err(''); loadImg(u, true).then(useImage).catch(() => err('That image could not be loaded. The link may be wrong, or the site may block other sites from reading its pictures. Download it and upload it instead.')) };
-  $d('#cx-cam').onclick = async () => {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return err('This browser or page cannot use a camera. Camera access needs a secure (https) page.');
-    try { cxStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); const v = $d('#cx-video'); v.srcObject = cxStream; await v.play(); $d('#cx-camwrap').hidden = false; err('') } catch { err('The camera could not be opened. Allow camera access in your browser, or upload an image instead.') }
+  $d('#cx-other').onclick = () => { work = null; top = null; $d('#cx-imgwrap').hidden = true; $d('#cx-drop').hidden = false; run() };
+  /* Pick any pixel on the screen, even outside this window (Chrome and Edge on a computer). */
+  $d('#cx-eye').onclick = async () => {
+    if (!window.EyeDropper) return;
+    try { const r = await new EyeDropper().open(); const hex = normHex(r.sRGBHex); if (hex) { screenPicks.unshift({ hex, pct: null, label: 'Picked from your screen' }); err(''); run() } }
+    catch (e) { if (e && e.name !== 'AbortError') err('The screen color picker could not start. Try again, or use an image instead.') }
   };
-  $d('#cx-camoff').onclick = () => { stopCam(); $d('#cx-camwrap').hidden = true };
-  $d('#cx-snap').onclick = () => { const v = $d('#cx-video'); if (!v.videoWidth) return; const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); useImage(c) };
+  /* Click, tap or arrow keys on the picture pick the color at that spot, averaged over a small square so one noisy pixel does not decide. */
+  const pickAt = () => {
+    if (!work) return; const cx = Math.min(work.width - 1, Math.max(0, Math.round(spot.x * (work.width - 1)))), cy = Math.min(work.height - 1, Math.max(0, Math.round(spot.y * (work.height - 1))));
+    const x0 = Math.max(0, cx - 1), y0 = Math.max(0, cy - 1), w = Math.min(work.width, cx + 2) - x0, h = Math.min(work.height, cy + 2) - y0, px = work.getContext('2d').getImageData(x0, y0, w, h).data; let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 0) { r += px[i]; g += px[i + 1]; b += px[i + 2]; n++ }
+    if (!n) return; top = { hex: rgbHex(r / n, g / n, b / n), pct: null, label: 'Picked from the image' }; run();
+  };
+  const markAt = () => { const m = $d('#cx-mark'); m.hidden = false; m.style.left = spot.x * 100 + '%'; m.style.top = spot.y * 100 + '%' };
+  $d('#cx-pick').addEventListener('click', e => { if (e.detail > 0) { const r = $d('#cx-img').getBoundingClientRect(); spot = { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) } } markAt(); pickAt() });
+  $d('#cx-pick').addEventListener('keydown', e => { const step = e.shiftKey ? .1 : .02, k = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key]; if (k) { e.preventDefault(); spot = { x: Math.min(1, Math.max(0, spot.x + k[0])), y: Math.min(1, Math.max(0, spot.y + k[1])) }; markAt(); pickAt(); const p = $d('#cx-pick'); p.focus() } });
   function run() {
-    if (!work) return; found = extractColors(work, count);
+    const ext = work ? extractColors(work, count) : []; found = [...(top ? [top] : []), ...screenPicks, ...ext];
+    if (!found.length) { $d('#cx-sq').innerHTML = ''; $d('#cx-right').innerHTML = '<p class="empty">Pick a color from your screen, or choose an image to see its colors.</p>'; return }
     const sysOpts = typeof sysOptions === 'function' ? sysOptions() : '';
     $d('#cx-sq').innerHTML = found.map((c, i) => `<button type="button" class="cx-s" style="background:${c.hex}" data-i="${i}" aria-label="Copy ${esc(fmtColor(c.hex))}" title="${esc(fmtColor(c.hex))}"></button>`).join('');
     $d('#cx-right').innerHTML = `<div class="row cx-ctl"><label class="f"><span class="f-t">Colors to find</span><select id="cx-n" aria-label="Number of colors to find">${[3, 4, 5, 6, 8, 10, 12].map(n => `<option ${n === count ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${cfmtSelect()}${!sysMode ? `<label class="f"><span class="f-t">Design system</span><select id="cx-sys" aria-label="Design system to add to">${sysOpts}</select></label>` : ''}</div>
-    <ul class="cx-list">${found.map((c, i) => `<li><i class="cx-sw" style="background:${c.hex}"></i><div class="cx-v"><code>${esc(fmtColor(c.hex))}</code><span>${c.pct.toFixed(c.pct < 10 ? 1 : 0)}% of the image${colorFmt !== 'HEX' ? ' · ' + c.hex.toUpperCase() : ''}</span></div>${roleSel ? `<label class="f"><span class="sr">Role for ${esc(c.hex)}</span><select data-role="${i}" aria-label="Role for ${esc(c.hex)}">${['Other', ...ROLES.filter(r => r !== 'Other')].map(r => `<option>${r}</option>`).join('')}</select></label>` : ''}<div class="cx-b"><button class="btn sm" type="button" data-copy="${i}">Copy</button>${sysMode ? `<button class="btn sm solid" type="button" data-addsys="${i}">Add to ${esc(opt.system.name)}</button>` : `<button class="btn sm solid" type="button" data-addrz="${i}">Add to randomizer</button><button class="btn sm" type="button" data-addds="${i}">Add to design system</button>`}</div></li>`).join('')}</ul>
+    ${work && !top ? '<p class="note cx-tophint">Click the picture to pick a color. It will appear at the top of this list.</p>' : ''}<ul class="cx-list">${found.map((c, i) => `<li class="${c === top ? 'cx-top' : ''}"><i class="cx-sw" style="background:${c.hex}"></i><div class="cx-v"><code>${esc(fmtColor(c.hex))}</code><span>${c.label ? esc(c.label) : c.pct.toFixed(c.pct < 10 ? 1 : 0) + '% of the image'}${colorFmt !== 'HEX' ? ' · ' + c.hex.toUpperCase() : ''}</span></div>${roleSel ? `<label class="f"><span class="sr">Role for ${esc(c.hex)}</span><select data-role="${i}" aria-label="Role for ${esc(c.hex)}">${['Other', ...ROLES.filter(r => r !== 'Other')].map(r => `<option>${r}</option>`).join('')}</select></label>` : ''}<div class="cx-b"><button class="btn sm" type="button" data-copy="${i}">Copy</button>${sysMode ? `<button class="btn sm solid" type="button" data-addsys="${i}">Add to ${esc(opt.system.name)}</button>` : `<button class="btn sm solid" type="button" data-addrz="${i}">Add to randomizer</button><button class="btn sm" type="button" data-addds="${i}">Add to design system</button>`}</div></li>`).join('')}</ul>
     ${cvdNotice(found.map((c, i) => ({ name: fmtColor(c.hex), hex: c.hex })))}<p class="note" id="cx-msg" role="status"></p>`;
     upgradeSelects($d('#cx-right')); wireCfmt($d('#cx-right'), run);
     $d('#cx-n').addEventListener('change', e => { count = +e.target.value; run() });
@@ -129,7 +139,6 @@ function openColorExtract(opt = {}) {
     $$('[data-addrz]', d).forEach(b => b.onclick = () => { const i = +b.dataset.addrz; msg(rzAddExtracted(found[i].hex, roleOf(i))) });
     $$('[data-addds]', d).forEach(b => b.onclick = async () => { const i = +b.dataset.addds, s = await addColorsToSystem($d('#cx-sys'), [{ role: roleOf(i), name: roleOf(i) === 'Other' ? 'Extracted' : roleOf(i), hex: found[i].hex }], 'Color Extract'); if (s) msg(`${CHECK} Added to ${esc(s.name)}.`) });
   }
-  $d('#cx-sq').addEventListener('click', () => { });
   return api;
 }
 

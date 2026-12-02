@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--mut:#595959;--line:#767676;--acc:#0b57d0;--on:#fff;--ok:#0b6b2e;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#1e1e1e;--fg:#f2f2f2;--mut:#bdbdbd;--line:#8c8c8c;--acc:#8ab4f8;--on:#101010;--ok:#7fd99a;--bad:#ffb4ab}}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:13px/1.5 Inter,system-ui,sans-serif}
+h1{font-size:16px;margin:0 0 8px}p{margin:0 0 12px;color:var(--mut)}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:20px;text-align:center;margin-bottom:12px}
+button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--fg);font:inherit;cursor:pointer}
+button.solid{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+ul{margin:0 0 12px;padding-left:20px}#st{min-height:20px;margin-top:12px}.ok{color:var(--ok)}.bad{color:var(--bad)}input[type=file]{position:absolute;opacity:0;pointer-events:none}
+</style>
+<h1>Mambo Database Importer</h1>
+<p>Choose the .zip you exported from Mambo Database (Design systems, Export, Everything). Nothing leaves your computer.</p>
+<div class="drop" id="drop"><input type="file" id="f" accept=".zip,application/zip"><button type="button" id="pick">Choose the zip</button><p style="margin:8px 0 0">or drop it here</p></div>
+<div id="sum" hidden><b id="nm"></b><ul id="ls"></ul><button type="button" class="solid" id="go">Add to this Figma file</button></div>
+<div id="st" role="status" aria-live="polite"></div>
+<script>
+let pack=null;const $=s=>document.querySelector(s),st=(m,c)=>{$('#st').className=c||'';$('#st').textContent=m};
+const u16=(d,o)=>d.getUint16(o,true),u32=(d,o)=>d.getUint32(o,true);
+async function inflate(bytes){const ds=new DecompressionStream('deflate-raw'),w=ds.writable.getWriter();w.write(bytes);w.close();return new Uint8Array(await new Response(ds.readable).arrayBuffer())}
+async function readZip(buf){
+  const d=new DataView(buf),a=new Uint8Array(buf);let e=-1;for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-70000);i--){if(u32(d,i)===0x06054b50){e=i;break}}
+  if(e<0)throw new Error('This does not look like a zip file.');
+  const n=u16(d,e+10);let p=u32(d,e+16);const out={},dec=new TextDecoder();
+  for(let k=0;k<n;k++){
+    if(u32(d,p)!==0x02014b50)throw new Error('The zip is damaged.');
+    const method=u16(d,p+10),csize=u32(d,p+20),nl=u16(d,p+28),xl=u16(d,p+30),cl=u16(d,p+32),lo=u32(d,p+42),name=dec.decode(a.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+    if(name.endsWith('/'))continue;
+    const ln=u16(d,lo+26),lx=u16(d,lo+28),s=lo+30+ln+lx,raw=a.subarray(s,s+csize);
+    out[name]=dec.decode(method===0?raw:method===8?await inflate(raw):(()=>{throw new Error('This zip uses a compression method the plugin cannot read.')})());
+  }return out}
+async function load(file){
+  try{
+    st('Reading...');const files=await readZip(await file.arrayBuffer()),names=Object.keys(files),tk=names.find(n=>/(^|\/)tokens\.json$/.test(n));
+    if(!tk)throw new Error('No tokens.json in this zip. Use Export, Everything in Mambo Database.');
+    const root=tk.slice(0,tk.length-'tokens.json'.length),tokens=JSON.parse(files[tk]);
+    const icons=names.filter(n=>n.startsWith(root+'icons/')&&n.endsWith('.svg')).map(n=>({name:n.slice((root+'icons/').length,-4),svg:files[n]}));
+    const title=(files[root+'README.md']||'').split('\n')[0].replace(/^#\s*/,'')||root.replace(/\/$/,'')||'Mambo Database';
+    pack={name:title,tokens,icons};
+    const c=Object.keys(tokens.color||{}).length,f=Object.keys(tokens.typography||{}).length,s=Object.keys(tokens.shadow||{}).length,r=Object.keys(tokens.radius||{}).length;
+    $('#nm').textContent=title;$('#ls').innerHTML='';
+    [[c,'colors'],[f,'fonts'],[r,'corner radii'],[s,'shadows'],[icons.length,'icons']].forEach(([n,l])=>{if(n){const li=document.createElement('li');li.textContent=n+' '+l;$('#ls').appendChild(li)}});
+    $('#sum').hidden=false;st('');$('#go').focus();
+  }catch(err){pack=null;$('#sum').hidden=true;st(err.message,'bad')}}
+$('#pick').onclick=()=>$('#f').click();$('#f').onchange=e=>e.target.files[0]&&load(e.target.files[0]);
+const dr=$('#drop');dr.ondragover=e=>e.preventDefault();dr.ondrop=e=>{e.preventDefault();e.dataTransfer.files[0]&&load(e.dataTransfer.files[0])};
+$('#go').onclick=()=>{$('#go').disabled=true;st('Adding...');parent.postMessage({pluginMessage:{type:'import',pack}},'*')};
+onmessage=e=>{const m=e.data.pluginMessage;if(!m)return;$('#go').disabled=false;
+  if(m.type==='done'){$('#sum').hidden=true;const t=document.createElement('div');t.innerHTML='<b class="ok">Done.</b>';const ul=document.createElement('ul');m.report.concat(m.notes).forEach(x=>{const li=document.createElement('li');li.textContent=x;ul.appendChild(li)});$('#st').className='';$('#st').textContent='';$('#st').append(t,ul)}
+  if(m.type==='error')st('Could not add it: '+m.message,'bad')};
+</script></html>

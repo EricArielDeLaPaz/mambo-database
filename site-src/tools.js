@@ -70,7 +70,7 @@ function renderTools() {
     const a = e.target.closest('a.ttab'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
     if (a.hasAttribute('aria-current')) { e.preventDefault(); closeToolMenu(true) } else toolPicked = true;
   };
-  stopCam(); TOOL_RENDER[id]($('#toolbody'));
+TOOL_RENDER[id]($('#toolbody'));
   /* After a choice, the keyboard stays with the menu: its button on phones, the chosen tab otherwise. */
   if (toolPicked) {
     toolPicked = false;
@@ -252,7 +252,7 @@ function renderRandomizer(el) {
   ${sys ? `<fieldset class="themes"><legend class="f-t">Theme</legend><label class="chk"><input type="checkbox" data-theme="light" ${RZ.themes.light ? 'checked' : ''}> Light</label><label class="chk"><input type="checkbox" data-theme="dark" ${RZ.themes.dark ? 'checked' : ''}> Dark</label></fieldset>` : ''}
   ${cfmtSelect()}
   <div class="rz-cvd"><label class="chk"><input type="checkbox" data-cvdsafe ${RZ.cvd ? 'checked' : ''}> Avoid colors color-blind people may confuse</label><small>${RZ.cvd ? 'Randomizing adjusts lightness so no two colors look alike to any type of color blindness.' : 'Unticked: a random result may include colors some people cannot tell apart.'} <a href="#/guide/color-blindness">Read more</a></small></div>
-  <div><span class="f-t">From a picture</span><button class="btn cx-btn" type="button" data-act="extract">${CAMERA_ICON}Color Extract</button></div>
+  <div><span class="f-t">From a picture</span><button class="btn cx-btn" type="button" data-act="extract">${PIPETTE_ICON}Color Extract</button></div>
   <div class="rz-go"><button class="btn solid big" data-act="random" type="button">Randomize</button><button class="btn" data-act="undo" type="button" ${RZ.hist.length ? '' : 'disabled'}>Undo</button></div></div>
   <p class="note">${sys ? 'Each role gets a color that fits its job, and text-like roles are adjusted to pass WCAG AA on the Background. Tick Light, Dark or both: the dark version of each color is the accessible opposite of the light one (a white Background becomes near-black). Lock a Primary, Secondary or Accent and the rest will match its hue.' : 'Every color is random and spread around the color wheel. Roles are not assigned, so they are added to a design system as Other.'} The randomizer follows simple color rules; it is not an AI model.</p>`;
   h += `<h2 class="h3">Palette</h2><p class="note">Tap a color to edit it. The ratio and color code update as you drag.</p>`;
