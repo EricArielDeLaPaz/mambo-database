@@ -1,0 +1,14 @@
+{
+  "id": "component-gallery",
+  "type": "document",
+  "name": "The Component Gallery",
+  "category": "Design systems & guidelines",
+  "summary": "A reference of interface components, with alternate names and examples from many design systems.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "Iain Bean",
+  "url": "https://component.gallery/",
+  "keywords": "components names patterns design systems examples"
+}

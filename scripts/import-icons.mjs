@@ -2,6 +2,7 @@
 // Usage: node scripts/import-icons.mjs <dir containing the unpacked npm packages>   (see icons/README.md)
 // Output: icons/<set>/<concept>.svg (normalized, currentColor) and icons/<set>/LICENSE. icons/sets.json is kept by hand.
 import fs from 'fs'; import path from 'path';
+const only = process.env.ONLY ? process.env.ONLY.split(',') : null; /* ONLY=radix re-imports just that set and leaves the others and their sets.json entries alone */
 const src = process.argv[2] || '/tmp/ic', root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const C = {
   home: 'home house', search: 'search magnifying-glass magnify search-24', settings: 'settings cog gear', user: 'user person', users: 'users people group user-group', plus: 'plus add', minus: 'minus remove subtract',
@@ -64,6 +65,8 @@ const SETS = [
   { id: 'teenyicons', style: 'Outline', dir: P('teenyicons/package/outline'), file: n => [kebab(n)], lic: P('teenyicons/package/LICENSE'), meta: { name: 'Teenyicons', designSystem: 'Teenyicons', vendor: 'Anja van Staden', license: 'MIT', copyright: 'Copyright (c) 2020, Anja van Staden', website: 'https://teenyicons.com', source: 'https://github.com/teenyicons/teenyicons', package: 'teenyicons 0.4.1 (outline, 15px grid)' } },
   { id: 'teenyicons-solid', base: 'teenyicons', style: 'Filled', dir: P('teenyicons/package/solid'), file: n => [kebab(n)], lic: P('teenyicons/package/LICENSE') },
   { id: 'pixelarticons', style: 'Pixel', dir: P('pixelarticons/package/svg'), file: n => [kebab(n)], lic: P('pixelarticons/package/LICENSE'), meta: { name: 'Pixelarticons', designSystem: 'Pixelarticons', vendor: 'Gerrit Halfmann', license: 'MIT', copyright: 'Copyright (c) 2019 Gerrit Halfmann', website: 'https://pixelarticons.com', source: 'https://github.com/halfmage/pixelarticons', package: 'pixelarticons 2.4.2' } },
+  // Radix Icons ship inside @radix-ui/react-icons as React components; scripts/ (see icons/README.md) lists how the plain SVGs are made from them.
+  { id: 'radix', style: 'Filled', dir: P('radix-svg'), file: n => [kebab(n)], lic: P('x-radix-ui-react-icons-1.3.2/package/LICENSE'), meta: { name: 'Radix Icons', designSystem: 'Radix UI', vendor: 'WorkOS', license: 'MIT', copyright: 'Copyright (c) 2022 WorkOS', website: 'https://www.radix-ui.com/icons', source: 'https://github.com/radix-ui/icons', package: '@radix-ui/react-icons 1.3.2' } },
 ];
 function norm(raw) {
   raw = raw.replace(/<!--[\s\S]*?-->/g, '').replace(/<title>[\s\S]*?<\/title>/g, '').replace(/<desc>[\s\S]*?<\/desc>/g, '');
@@ -86,6 +89,7 @@ for (const v of ['rounded', 'sharp', 'duotone']) O2['material-icons-' + v] = { .
 const keepFluent = fs.readFileSync(path.join(root, 'icons/fluent/LICENSE'), 'utf8');
 const report = {};
 for (const s of SETS) {
+  if (only && !only.includes(s.id)) continue;
   const out = path.join(root, 'icons', s.id); fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
   let n = 0;
   for (const [concept, syn] of Object.entries(C)) {
@@ -103,9 +107,9 @@ for (const s of SETS) {
   const sj = path.join(root, 'icons/sets.json'), all = JSON.parse(fs.readFileSync(sj, 'utf8')), baseSets = all.filter(x => !x.base && !SETS.some(y => y.meta && y.id === x.id)), cap = t => t === 'regular' ? 'Outline' : t[0].toUpperCase() + t.slice(1);
   const byId = Object.fromEntries(baseSets.map(x => [x.id, { ...x, style: cap(x.style) }]));
   for (const s of SETS) { if (s.meta) byId[s.id] = { id: s.id, ...s.meta, style: s.style, note: 'Normalized for this site (color set to currentColor, size attributes removed).' } }
-  const out = [];
+  const out = only ? all.filter(x => !only.includes(x.id)) : [];
   for (const s of SETS) { if (!report[s.id]) continue; if (s.base) { const b = byId[s.base]; out.push({ ...b, id: s.id, base: s.base, name: b.name + ' (' + s.style + ')', style: s.style, package: b.package.replace(/\s*\(.*\)$/, '') + ' (' + s.style.toLowerCase() + ')' }) } else out.push(byId[s.id]) }
   fs.writeFileSync(sj, JSON.stringify(out, null, 1) + '\n');
 }
-fs.writeFileSync(path.join(root, 'icons/concepts.json'), JSON.stringify(Object.fromEntries(Object.entries(C).map(([k, v]) => [k, v.split(' ').filter(x => x !== k)])), null, 1) + '\n');
+if (!only) fs.writeFileSync(path.join(root, 'icons/concepts.json'), JSON.stringify(Object.fromEntries(Object.entries(C).map(([k, v]) => [k, v.split(' ').filter(x => x !== k)])), null, 1) + '\n');
 console.log(report, 'concepts', Object.keys(C).length);

@@ -78,6 +78,7 @@ Browse has every library below as real icons you can filter by design system and
 | Majesticons | MIT (a free subset of 760 icons); the full library needs a paid license[^27] | Outline and filled |
 | Teenyicons | MIT[^28] | Outline and filled (15px grid) |
 | Pixelarticons | MIT[^29] | Pixel |
+| Radix Icons | MIT[^30] | Filled |
 
 Always check the license on the project page before shipping, and keep any required notice.
 
@@ -122,3 +123,4 @@ Sources for the facts above. The "Styles in Browse" column lists what this site'
 [^27]: halfmage/majesticons (MIT free subset of 760 icons) — GitHub; Majesticons — https://majesticons.com/license . Accessed 2026-11-14.
 [^28]: teenyicons/teenyicons.com LICENSE (MIT) — GitHub. https://github.com/teenyicons/teenyicons.com . Accessed 2026-11-14.
 [^29]: halfmage/pixelarticons LICENSE (MIT) — GitHub. https://github.com/halfmage/pixelarticons . Accessed 2026-11-14.
+[^30]: @radix-ui/react-icons package LICENSE (MIT, copyright WorkOS), version 1.3.2 — npm. https://www.npmjs.com/package/@radix-ui/react-icons . Accessed 2026-12-05.

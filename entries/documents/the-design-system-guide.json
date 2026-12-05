@@ -1,0 +1,14 @@
+{
+  "id": "the-design-system-guide",
+  "type": "document",
+  "name": "The Design System Guide",
+  "category": "Design systems & guidelines",
+  "summary": "Guides, templates and courses for setting up and scaling a design system.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "Romina Kavcic",
+  "url": "https://thedesignsystem.guide/",
+  "keywords": "design system guide tokens governance"
+}

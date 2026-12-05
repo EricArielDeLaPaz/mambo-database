@@ -21,7 +21,7 @@ let fails = 0; const t = (n, ok, x) => { if (!ok) fails++; console.log((ok ? 'ok
   const n = +(await head()).match(/^(\d+) of/)[1]; t('search narrows the list', n > 0 && n < total && await rows() === Math.min(60, n), `${n} ${await rows()}`);
   await p.fill('#q', ''); await p.waitForTimeout(400);
   await p.click('input[data-type][value="icon"]'); await p.waitForSelector('#selall');
-  await p.click('#selall'); t('select all selects every icon, not only drawn rows', /^3631 selected/.test(await p.textContent('#expn')), await p.textContent('#expn'));
+  await p.click('#selall'); t('select all selects every icon, not only drawn rows', /^3685 selected/.test(await p.textContent('#expn')), await p.textContent('#expn'));
   await p.evaluate(() => window.scrollTo(0, 1e6)); await p.waitForTimeout(1500);
   const stable = async () => { let a = await rows(), b2; do { await p.waitForTimeout(500); b2 = a; a = await rows() } while (a !== b2); return a };
   const all = await stable(), checked = await p.$$eval('input[data-sel]', i => i.filter(x => x.checked).length); t('rows drawn later are ticked', checked === all && all > 60, `${checked}/${all}`);

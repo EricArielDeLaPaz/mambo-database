@@ -486,5 +486,18 @@
   "package": "pixelarticons 2.4.2",
   "style": "Pixel",
   "note": "Normalized for this site (color set to currentColor, size attributes removed)."
+ },
+ {
+  "id": "radix",
+  "name": "Radix Icons",
+  "designSystem": "Radix UI",
+  "vendor": "WorkOS",
+  "license": "MIT",
+  "copyright": "Copyright (c) 2022 WorkOS",
+  "website": "https://www.radix-ui.com/icons",
+  "source": "https://github.com/radix-ui/icons",
+  "package": "@radix-ui/react-icons 1.3.2",
+  "style": "Filled",
+  "note": "Normalized for this site (color set to currentColor, size attributes removed)."
  }
 ]

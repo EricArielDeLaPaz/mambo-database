@@ -1,0 +1,14 @@
+{
+  "id": "radix-colors",
+  "type": "document",
+  "name": "Radix Colors",
+  "category": "Design systems & guidelines",
+  "summary": "An accessible color system with 12-step scales in light and dark.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "WorkOS",
+  "url": "https://www.radix-ui.com/colors",
+  "keywords": "radix colors scales accessible"
+}
