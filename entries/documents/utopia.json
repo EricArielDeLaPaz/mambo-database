@@ -1,0 +1,14 @@
+{
+  "id": "utopia",
+  "type": "document",
+  "name": "Utopia",
+  "category": "Typography",
+  "summary": "Fluid type and space scale approach and calculator.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "Utopia",
+  "url": "https://utopia.fyi/",
+  "keywords": "fluid type scale responsive"
+}

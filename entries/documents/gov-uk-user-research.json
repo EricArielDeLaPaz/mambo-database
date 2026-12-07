@@ -1,0 +1,13 @@
+{
+  "id": "gov-uk-user-research",
+  "type": "document",
+  "name": "GOV.UK Service Manual: user research",
+  "category": "UX research",
+  "summary": "How government teams plan and run user research.",
+  "audience": [
+    "designers"
+  ],
+  "publisher": "GOV.UK",
+  "url": "https://www.gov.uk/service-manual/user-research",
+  "keywords": "research usability"
+}

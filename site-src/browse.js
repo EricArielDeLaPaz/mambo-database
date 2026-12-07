@@ -172,7 +172,6 @@ const expType = () => { const t = B.types.size === 1 ? [...B.types][0] : null; r
 const EXPORTS = { icon: [['svg', 'Copy SVG'], ['jsx', 'Copy React (.JSX)'], ['dl', 'Download SVG'], ['sys', 'Add to design system']], typeface: [['css', 'Copy CSS'], ['json', 'Copy JSON'], ['sys', 'Add to design system']], component: [['figma', 'Copy HTML + CSS for Figma'], ['json', 'Copy JSON'], ['html', 'Download .html'], ['sys', 'Add to design system']] };
 const pascal = s => String(s).replace(/(^|[^a-z0-9]+)([a-z0-9])/gi, (m, a, b) => b.toUpperCase());
 const stripMd = e => JSON.parse(JSON.stringify(e, (k, v) => k === 'md' || k === 'svg' && e.type !== 'icon' ? undefined : v));
-const compBoth = e => { const st = applyPref(e, statesFor(e, cur())), os = PREF.os.filter(o => e.os && e.os[o]); return `<!-- ${e.name} -->\n<style>\n${compCss(e, st, os)}\n</style>\n${compBody(e, os)}${e.code.js ? '\n<script>\n' + e.code.js + '\n<\/script>' : ''}` };
 async function pickSystem(title, confirm) {
   const api = openDialog(`<form class="mdl-f"><h2 id="mdl-t">${esc(title)}</h2><label class="f"><span class="f-t">Design system</span><select id="ps-sel">${sysOptions()}</select></label><div class="mdl-actions"><button class="btn" type="button" id="ps-c">Cancel</button><button class="btn solid" id="ps-ok">${esc(confirm)}</button></div></form>`);
   const d = api.el; upgradeSelects(d); $('#ps-c', d).onclick = () => api.close(null); $('form', d).onsubmit = e => { e.preventDefault(); api.close($('#ps-sel', d).value) };
@@ -201,7 +200,7 @@ async function runExport(type, act) {
     if (act === 'json') return copy(JSON.stringify(many ? items.map(stripMd) : stripMd(items[0]), null, 2), what + ' as JSON');
   }
   if (type === 'component') {
-    if (act === 'figma') { const ok = await copy(items.map(compBoth).join('\n\n'), what + ' (HTML + CSS)'); if (ok) showFigma('html'); return }
+    if (act === 'figma') { const doc = e => figmaDoc(e, applyPref(e, statesFor(e, cur())), PREF.os.filter(o => e.os && e.os[o]), many); const ok = await copy(items.map(doc).join('\n\n'), what + ' (HTML + CSS)'); if (ok) showFigma('html'); return }
     if (act === 'json') return copy(JSON.stringify(many ? items.map(stripMd) : stripMd(items[0]), null, 2), what + ' as JSON');
     if (act === 'html') { const doc = e => compDoc(e, applyPref(e, statesFor(e, cur())), PREF.os.filter(o => e.os && e.os[o])); return many ? download('components.zip', makeZip(items.map(e => ({ name: `components/${e.id}.html`, data: doc(e) }))), 'application/zip') : download(items[0].id + '.html', doc(items[0]), 'text/html') }
   }

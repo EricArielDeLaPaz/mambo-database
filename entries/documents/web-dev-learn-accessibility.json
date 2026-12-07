@@ -1,0 +1,14 @@
+{
+  "id": "web-dev-learn-accessibility",
+  "type": "document",
+  "name": "web.dev Learn Accessibility",
+  "category": "Accessibility",
+  "summary": "Course covering accessible design, HTML, focus, forms and testing.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "Google web.dev",
+  "url": "https://web.dev/learn/accessibility",
+  "keywords": "course a11y"
+}

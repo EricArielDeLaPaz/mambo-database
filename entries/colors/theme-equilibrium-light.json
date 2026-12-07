@@ -1,0 +1,65 @@
+{
+  "id": "theme-equilibrium-light",
+  "type": "color",
+  "name": "Equilibrium Light",
+  "category": "cool",
+  "summary": "Equilibrium Light light theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Light",
+  "roles": {
+    "bg": "#f5f0e7",
+    "surface": "#e7e2d9",
+    "ink": "#43474e",
+    "text-secondary": "#5a5f66",
+    "primary": "#4e66b6",
+    "primary-text": "#ffffff",
+    "accent": "#007a72",
+    "danger": "#d02023"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Equilibrium Light by Carlo Abelli, via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/equilibrium-light.yaml"
+  }
+}

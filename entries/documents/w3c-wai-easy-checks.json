@@ -1,0 +1,14 @@
+{
+  "id": "w3c-wai-easy-checks",
+  "type": "document",
+  "name": "W3C WAI Easy Checks",
+  "category": "Accessibility",
+  "summary": "A first review of web accessibility with quick checks anyone can run.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "W3C Web Accessibility Initiative",
+  "url": "https://www.w3.org/WAI/test-evaluate/preliminary/",
+  "keywords": "evaluation checklist"
+}

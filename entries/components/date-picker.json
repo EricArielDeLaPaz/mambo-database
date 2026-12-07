@@ -101,7 +101,7 @@
       "label": "Focus (keyboard)",
       "when": "all",
       "note": "",
-      "css": ".dp input,.dp button:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}"
+      "css": ".dp input:focus-visible,.dp button:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}"
     },
     {
       "id": "hover",

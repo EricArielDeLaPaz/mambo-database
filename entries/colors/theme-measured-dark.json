@@ -1,0 +1,65 @@
+{
+  "id": "theme-measured-dark",
+  "type": "color",
+  "name": "Measured Dark",
+  "category": "dark",
+  "summary": "Measured Dark dark theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Dark",
+  "roles": {
+    "bg": "#00211f",
+    "surface": "#003a38",
+    "ink": "#dcdcdc",
+    "text-secondary": "#c3c3c3",
+    "primary": "#88b0da",
+    "primary-text": "#00211f",
+    "accent": "#b39be0",
+    "danger": "#ce7e8e"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Measured Dark by Measured (https://measured.co), via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/measured-dark.yaml"
+  }
+}

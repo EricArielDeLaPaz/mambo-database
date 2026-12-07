@@ -1,0 +1,14 @@
+{
+  "id": "cloudscape",
+  "type": "document",
+  "name": "Cloudscape",
+  "category": "Design systems & guidelines",
+  "summary": "AWS design system for building cloud and data-heavy web apps, with components and patterns.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "Amazon Web Services",
+  "url": "https://cloudscape.design/",
+  "keywords": "aws dashboard enterprise"
+}

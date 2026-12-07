@@ -1,0 +1,23 @@
+{
+  "id": "accessibility-insights",
+  "type": "extension",
+  "name": "Accessibility Insights for Web",
+  "category": "Accessibility checking",
+  "summary": "Checks a page for accessibility issues, including a guided assessment.",
+  "publisher": "Microsoft",
+  "price": "Free",
+  "url": "https://chromewebstore.google.com/detail/accessibility-insights-fo/pbjjkligggfmakdaogkfomddhfmpjeni",
+  "browsers": [
+    "Chrome"
+  ],
+  "browsersNote": "Chrome listing only; other browsers not checked.",
+  "license": "Not checked; see the store page.",
+  "goodFor": "Automated checks and a guided manual assessment of a page.",
+  "install": [
+    "Open the store page in your browser.",
+    "Choose Add to Chrome and confirm the permissions the store page lists.",
+    "Pin it from the extensions menu if you want it in the toolbar."
+  ],
+  "keywords": "accessibility audit wcag",
+  "checked": "2026-12-06"
+}

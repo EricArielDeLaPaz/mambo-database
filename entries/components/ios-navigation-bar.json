@@ -105,7 +105,7 @@
       "label": "Focus (keyboard)",
       "when": "all",
       "note": "",
-      "css": ".inb__back,.inb__act:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}"
+      "css": ".inb__back:focus-visible,.inb__act:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}"
     },
     {
       "id": "pressed",

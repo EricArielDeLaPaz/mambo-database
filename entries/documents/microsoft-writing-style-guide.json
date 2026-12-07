@@ -1,0 +1,14 @@
+{
+  "id": "microsoft-writing-style-guide",
+  "type": "document",
+  "name": "Microsoft Writing Style Guide",
+  "category": "Writing & content",
+  "summary": "Microsoft guidance on voice, grammar and inclusive, clear language.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "Microsoft",
+  "url": "https://learn.microsoft.com/en-us/style-guide/welcome/",
+  "keywords": "writing voice inclusive"
+}

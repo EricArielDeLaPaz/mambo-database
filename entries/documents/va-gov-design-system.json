@@ -1,0 +1,14 @@
+{
+  "id": "va-gov-design-system",
+  "type": "document",
+  "name": "VA.gov Design System",
+  "category": "Design systems & guidelines",
+  "summary": "Veterans Affairs design system with foundations, components, patterns and accessibility guidance.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "U.S. Department of Veterans Affairs",
+  "url": "https://design.va.gov/",
+  "keywords": "government tokens breakpoints"
+}

@@ -1,0 +1,23 @@
+{
+  "id": "web-developer",
+  "type": "extension",
+  "name": "Web Developer",
+  "category": "CSS inspection",
+  "summary": "Toolbar of web developer tools by Chris Pederick.",
+  "publisher": "Chris Pederick",
+  "price": "Free",
+  "url": "https://chromewebstore.google.com/detail/web-developer/bfbameneiokkgbdmiekhjnmfkcnldhhm",
+  "browsers": [
+    "Chrome"
+  ],
+  "browsersNote": "Chrome listing only; other browsers not checked.",
+  "license": "Not checked; see the store page.",
+  "goodFor": "Disabling CSS or images, outlining elements and checking page details.",
+  "install": [
+    "Open the store page in your browser.",
+    "Choose Add to Chrome and confirm the permissions the store page lists.",
+    "Pin it from the extensions menu if you want it in the toolbar."
+  ],
+  "keywords": "toolbar css outline",
+  "checked": "2026-12-06"
+}

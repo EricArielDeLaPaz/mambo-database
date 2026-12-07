@@ -1,0 +1,23 @@
+{
+  "id": "html-to-design",
+  "type": "extension",
+  "name": "html.to.design",
+  "category": "Figma import",
+  "summary": "Imports web pages into Figma as editable layers.",
+  "publisher": "div RIDE",
+  "price": "See store page",
+  "url": "https://chromewebstore.google.com/detail/htmltodesign/ldnheaepmnmbjjjahokphckbpgciiaed",
+  "browsers": [
+    "Chrome"
+  ],
+  "browsersNote": "Chrome listing only; other browsers not checked.",
+  "license": "Not checked; see the store page.",
+  "goodFor": "Capturing a live page to edit in Figma. Several look-alike listings exist; use this one.",
+  "install": [
+    "Open the store page in your browser.",
+    "Choose Add to Chrome and confirm the permissions the store page lists.",
+    "Pin it from the extensions menu if you want it in the toolbar."
+  ],
+  "keywords": "figma import capture",
+  "checked": "2026-12-06"
+}

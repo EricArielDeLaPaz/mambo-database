@@ -1,0 +1,65 @@
+{
+  "id": "theme-tomorrow",
+  "type": "color",
+  "name": "Tomorrow",
+  "category": "cool",
+  "summary": "Tomorrow light theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Light",
+  "roles": {
+    "bg": "#ffffff",
+    "surface": "#e0e0e0",
+    "ink": "#373b41",
+    "text-secondary": "#282a2e",
+    "primary": "#4271ae",
+    "primary-text": "#ffffff",
+    "accent": "#8959a8",
+    "danger": "#c82829"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Tomorrow by Chris Kempson (http://chriskempson.com), via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/tomorrow.yaml"
+  }
+}

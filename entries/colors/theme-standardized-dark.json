@@ -1,0 +1,65 @@
+{
+  "id": "theme-standardized-dark",
+  "type": "color",
+  "name": "standardized-dark",
+  "category": "dark",
+  "summary": "standardized-dark dark theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Dark",
+  "roles": {
+    "bg": "#222222",
+    "surface": "#303030",
+    "ink": "#c0c0c0",
+    "text-secondary": "#e0e0e0",
+    "primary": "#00a3f2",
+    "primary-text": "#222222",
+    "accent": "#b46ee0",
+    "danger": "#e15d67"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "standardized-dark by ali (https://github.com/ali-githb/base16-standardized-scheme), via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/standardized-dark.yaml"
+  }
+}

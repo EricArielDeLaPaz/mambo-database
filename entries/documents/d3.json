@@ -1,0 +1,13 @@
+{
+  "id": "d3",
+  "type": "document",
+  "name": "D3",
+  "category": "Frameworks & libraries",
+  "summary": "Documentation for the D3 data visualization library.",
+  "audience": [
+    "developers"
+  ],
+  "publisher": "Observable",
+  "url": "https://d3js.org/what-is-d3",
+  "keywords": "charts data visualization"
+}

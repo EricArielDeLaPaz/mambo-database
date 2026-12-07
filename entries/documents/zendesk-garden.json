@@ -1,0 +1,14 @@
+{
+  "id": "zendesk-garden",
+  "type": "document",
+  "name": "Zendesk Garden",
+  "category": "Design systems & guidelines",
+  "summary": "Zendesk design system and React component library.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "Zendesk",
+  "url": "https://garden.zendesk.com/",
+  "keywords": "zendesk react grid theme"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "patternfly",
+  "type": "document",
+  "name": "PatternFly",
+  "category": "Design systems & guidelines",
+  "summary": "Red Hat open source design system for enterprise web apps.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "Red Hat",
+  "url": "https://www.patternfly.org/",
+  "keywords": "red hat enterprise open source"
+}

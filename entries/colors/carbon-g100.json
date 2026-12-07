@@ -1,0 +1,65 @@
+{
+  "id": "carbon-g100",
+  "type": "color",
+  "name": "Carbon Gray 100",
+  "category": "dark",
+  "summary": "IBM Carbon Gray 100 theme colors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Dark",
+  "roles": {
+    "bg": "#161616",
+    "surface": "#262626",
+    "ink": "#f4f4f4",
+    "text-secondary": "#c6c6c6",
+    "primary": "#78a9ff",
+    "primary-text": "#161616",
+    "accent": "#be95ff",
+    "danger": "#ff8389"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Built from IBM Carbon color tokens, Apache-2.0.",
+    "url": "https://github.com/carbon-design-system/carbon"
+  }
+}

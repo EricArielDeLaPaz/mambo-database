@@ -1,0 +1,13 @@
+{
+  "id": "base-ui",
+  "type": "document",
+  "name": "Base UI",
+  "category": "Component libraries",
+  "summary": "Unstyled, accessible React components for building design systems.",
+  "audience": [
+    "developers"
+  ],
+  "publisher": "MUI",
+  "url": "https://base-ui.com/",
+  "keywords": "headless unstyled react accessible"
+}

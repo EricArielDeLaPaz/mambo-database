@@ -1,0 +1,65 @@
+{
+  "id": "theme-catppuccin-macchiato",
+  "type": "color",
+  "name": "Catppuccin Macchiato",
+  "category": "dark",
+  "summary": "Catppuccin Macchiato dark theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Dark",
+  "roles": {
+    "bg": "#24273a",
+    "surface": "#1e2030",
+    "ink": "#cad3f5",
+    "text-secondary": "#f4dbd6",
+    "primary": "#8aadf4",
+    "primary-text": "#24273a",
+    "accent": "#c6a0f6",
+    "danger": "#ed8796"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Catppuccin Macchiato by https://github.com/catppuccin/catppuccin, via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/catppuccin-macchiato.yaml"
+  }
+}

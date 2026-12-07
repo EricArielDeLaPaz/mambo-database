@@ -1,0 +1,65 @@
+{
+  "id": "theme-github",
+  "type": "color",
+  "name": "Github",
+  "category": "cool",
+  "summary": "Github light theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Light",
+  "roles": {
+    "bg": "#ffffff",
+    "surface": "#f6f8fa",
+    "ink": "#454c54",
+    "text-secondary": "#59636e",
+    "primary": "#0969da",
+    "primary-text": "#ffffff",
+    "accent": "#8250df",
+    "danger": "#cf222e"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Github by Tinted Theming (https://github.com/tinted-theming), via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/github.yaml"
+  }
+}

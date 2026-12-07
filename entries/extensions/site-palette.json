@@ -1,0 +1,23 @@
+{
+  "id": "site-palette",
+  "type": "extension",
+  "name": "Site Palette",
+  "category": "Color picker",
+  "summary": "Extracts the colors a site uses.",
+  "publisher": "Stas Kulesh",
+  "price": "See store page",
+  "url": "https://chromewebstore.google.com/detail/site-palette/pekhihjiehdafocefoimckjpbkegknoh",
+  "browsers": [
+    "Chrome"
+  ],
+  "browsersNote": "Chrome listing only; other browsers not checked.",
+  "license": "Not checked; see the store page.",
+  "goodFor": "Pulling a site's color palette.",
+  "install": [
+    "Open the store page in your browser.",
+    "Choose Add to Chrome and confirm the permissions the store page lists.",
+    "Pin it from the extensions menu if you want it in the toolbar."
+  ],
+  "keywords": "palette colors extract",
+  "checked": "2026-12-06"
+}

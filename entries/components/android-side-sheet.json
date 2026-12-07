@@ -96,7 +96,7 @@
       "label": "Focus (keyboard)",
       "when": "all",
       "note": "",
-      "css": ".ass__go,.ass__h button,.ass__b input,.ass__open:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}"
+      "css": ".ass__go:focus-visible,.ass__h button:focus-visible,.ass__b input:focus-visible,.ass__open:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}"
     }
   ],
   "related": [

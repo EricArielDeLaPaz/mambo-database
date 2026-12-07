@@ -1,0 +1,23 @@
+{
+  "id": "fonts-ninja",
+  "type": "extension",
+  "name": "Fonts Ninja",
+  "category": "Font identification",
+  "summary": "Identifies fonts on a page.",
+  "publisher": "Fonts Ninja",
+  "price": "See store page",
+  "url": "https://chromewebstore.google.com/detail/fonts-ninja/eljapbgkmlngdpckoiiibecpemleclhh",
+  "browsers": [
+    "Chrome"
+  ],
+  "browsersNote": "Chrome listing only; other browsers not checked.",
+  "license": "Not checked; see the store page.",
+  "goodFor": "Identifying the typefaces used on a site.",
+  "install": [
+    "Open the store page in your browser.",
+    "Choose Add to Chrome and confirm the permissions the store page lists.",
+    "Pin it from the extensions menu if you want it in the toolbar."
+  ],
+  "keywords": "font identifier typeface",
+  "checked": "2026-12-06"
+}

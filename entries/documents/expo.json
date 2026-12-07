@@ -1,0 +1,13 @@
+{
+  "id": "expo",
+  "type": "document",
+  "name": "Expo",
+  "category": "Frameworks & libraries",
+  "summary": "Documentation for building React Native apps for iOS, Android and web.",
+  "audience": [
+    "developers"
+  ],
+  "publisher": "Expo",
+  "url": "https://docs.expo.dev/",
+  "keywords": "react native mobile"
+}

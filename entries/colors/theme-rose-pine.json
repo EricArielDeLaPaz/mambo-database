@@ -1,0 +1,65 @@
+{
+  "id": "theme-rose-pine",
+  "type": "color",
+  "name": "Rosé Pine",
+  "category": "dark",
+  "summary": "Rosé Pine dark theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Dark",
+  "roles": {
+    "bg": "#191724",
+    "surface": "#1f1d2e",
+    "ink": "#e0def4",
+    "text-secondary": "#908caa",
+    "primary": "#c4a7e7",
+    "primary-text": "#191724",
+    "accent": "#f6c177",
+    "danger": "#eb6f92"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Rosé Pine by Emilia Dunfelt <edun@dunfelt.se>, via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/rose-pine.yaml"
+  }
+}

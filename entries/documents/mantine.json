@@ -1,0 +1,13 @@
+{
+  "id": "mantine",
+  "type": "document",
+  "name": "Mantine",
+  "category": "Component libraries",
+  "summary": "React component library with hooks, form tools and theming.",
+  "audience": [
+    "developers"
+  ],
+  "publisher": "Mantine",
+  "url": "https://mantine.dev/",
+  "keywords": "react components hooks"
+}

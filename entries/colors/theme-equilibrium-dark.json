@@ -1,0 +1,65 @@
+{
+  "id": "theme-equilibrium-dark",
+  "type": "color",
+  "name": "Equilibrium Dark",
+  "category": "dark",
+  "summary": "Equilibrium Dark dark theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Dark",
+  "roles": {
+    "bg": "#0c1118",
+    "surface": "#181c22",
+    "ink": "#afaba2",
+    "text-secondary": "#949088",
+    "primary": "#008dd1",
+    "primary-text": "#0c1118",
+    "accent": "#6a7fd2",
+    "danger": "#f04339"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Equilibrium Dark by Carlo Abelli, via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/equilibrium-dark.yaml"
+  }
+}

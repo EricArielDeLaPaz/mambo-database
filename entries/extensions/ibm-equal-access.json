@@ -1,0 +1,23 @@
+{
+  "id": "ibm-equal-access",
+  "type": "extension",
+  "name": "IBM Equal Access Accessibility Checker",
+  "category": "Accessibility checking",
+  "summary": "Browser extension for checking accessibility issues.",
+  "publisher": "IBM",
+  "price": "Free",
+  "url": "https://chromewebstore.google.com/detail/ibm-equal-access-accessib/lkcagbfjnkomcinoddgooolagloogehp",
+  "browsers": [
+    "Chrome"
+  ],
+  "browsersNote": "Chrome listing only; other browsers not checked.",
+  "license": "Not checked; see the store page.",
+  "goodFor": "Finding accessibility issues in a page.",
+  "install": [
+    "Open the store page in your browser.",
+    "Choose Add to Chrome and confirm the permissions the store page lists.",
+    "Pin it from the extensions menu if you want it in the toolbar."
+  ],
+  "keywords": "accessibility audit wcag",
+  "checked": "2026-12-06"
+}

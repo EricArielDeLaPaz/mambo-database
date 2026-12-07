@@ -1,0 +1,14 @@
+{
+  "id": "web-dev-learn",
+  "type": "document",
+  "name": "web.dev Learn",
+  "category": "HTML & web platform",
+  "summary": "Free courses on HTML, CSS, accessibility and more.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "Google web.dev",
+  "url": "https://web.dev/learn/",
+  "keywords": "courses html css"
+}

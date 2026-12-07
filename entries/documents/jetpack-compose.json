@@ -1,0 +1,13 @@
+{
+  "id": "jetpack-compose",
+  "type": "document",
+  "name": "Jetpack Compose",
+  "category": "Frameworks & libraries",
+  "summary": "Android documentation for building native UI declaratively.",
+  "audience": [
+    "developers"
+  ],
+  "publisher": "Android Developers",
+  "url": "https://developer.android.com/develop/ui/compose/documentation",
+  "keywords": "android ui kotlin"
+}

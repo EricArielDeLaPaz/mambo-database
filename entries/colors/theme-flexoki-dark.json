@@ -1,0 +1,65 @@
+{
+  "id": "theme-flexoki-dark",
+  "type": "color",
+  "name": "Flexoki Dark",
+  "category": "dark",
+  "summary": "Flexoki Dark dark theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Dark",
+  "roles": {
+    "bg": "#100f0f",
+    "surface": "#1c1b1a",
+    "ink": "#cecdc3",
+    "text-secondary": "#878580",
+    "primary": "#4385be",
+    "primary-text": "#100f0f",
+    "accent": "#8b7ec8",
+    "danger": "#ce5d97"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Flexoki Dark by Steph Ango (https://github.com/kepano/flexoki), via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/flexoki-dark.yaml"
+  }
+}

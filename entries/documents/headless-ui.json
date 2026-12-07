@@ -1,0 +1,13 @@
+{
+  "id": "headless-ui",
+  "type": "document",
+  "name": "Headless UI",
+  "category": "Component libraries",
+  "summary": "Unstyled, accessible components that pair with Tailwind CSS: dialog, menu, tabs, disclosure and more.",
+  "audience": [
+    "developers"
+  ],
+  "publisher": "Tailwind Labs",
+  "url": "https://headlessui.com/",
+  "keywords": "headless tailwind dialog menu tabs"
+}
