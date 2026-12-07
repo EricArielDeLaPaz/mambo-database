@@ -1,0 +1,65 @@
+{
+  "id": "radix-brown-light",
+  "type": "color",
+  "name": "Brown light (Radix)",
+  "category": "warm",
+  "summary": "Brown with sand grays, light mode, from Radix Colors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Light",
+  "roles": {
+    "bg": "#fdfdfc",
+    "surface": "#f9f9f8",
+    "ink": "#21201c",
+    "text-secondary": "#63635e",
+    "primary": "#815e46",
+    "primary-text": "#ffffff",
+    "accent": "#0d74ce",
+    "danger": "#ce2c31"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Built from Radix Colors (WorkOS), MIT license.",
+    "url": "https://github.com/radix-ui/colors"
+  }
+}

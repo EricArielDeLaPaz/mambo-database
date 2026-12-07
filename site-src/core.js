@@ -279,30 +279,57 @@ function compBody(e, os, withDefault) {
 function compDoc(e, ids, os) { return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(e.name)}</title>\n<style>\nbody{margin:0;padding:32px;font-family:system-ui,sans-serif}\n.os-block{margin-bottom:32px}.os-block h2{font:700 12px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;color:#525252}\n${compCss(e, ids, os)}\n</style>\n</head>\n<body>\n${compBody(e, os)}\n${e.code.js ? '<script>\n' + e.code.js + '\n<\/script>\n' : ''}</body>\n</html>\n` }
 
 /* ---------- state frames: every state side by side, like variants in Figma ---------- */
-const STATE_MAP = [[/:hover/g, '.is-hover'], [/:focus-visible/g, '.is-focus'], [/:focus-within/g, '.is-focus'], [/:focus/g, '.is-focus'], [/:active/g, '.is-pressed'], [/:disabled/g, '.is-disabled'], [/:checked/g, '.is-checked']];
+const STATE_MAP = [[/:hover/g, '.is-hover'], [/:focus-visible/g, '.is-focus'], [/:focus-within/g, '.is-focus'], [/:focus/g, '.is-focus'], [/:active/g, '.is-pressed'], [/:disabled/g, '.is-disabled'], [/:checked/g, '.is-checked'], [/:visited/g, '.is-visited']];
 function forceCss(css) {
   css = stripComments(css).trim().replace(/^@media\s*\(hover:\s*hover\)\s*\{([\s\S]*)\}$/, '$1');
   STATE_MAP.forEach(([re, r]) => { css = css.replace(re, r) }); return css;
 }
-const STATE_TOKEN = /(\.is-(?:hover|focus|pressed|disabled|checked)|\[[^\]]*\])/g;
-/* Add the state class or attribute to the first matching element so the forced CSS applies. */
+const STATE_TOKEN = /(\.is-[a-z-]+|\[[^\]]*\])/g;
+/* Split a selector into compounds and the combinators between them, ignoring anything inside () or []. */
+function selParts(sel) {
+  const parts = [{ comb: '', text: '' }]; let depth = 0;
+  for (let i = 0; i < sel.length; i++) {
+    const c = sel[i]; if (c === '(' || c === '[') depth++; if (c === ')' || c === ']') depth--;
+    if (!depth && /[\s>+~]/.test(c)) { let comb = ' '; while (i < sel.length && /[\s>+~]/.test(sel[i])) { if (sel[i] !== ' ' && sel[i].trim()) comb = sel[i]; i++ } i--; parts.push({ comb, text: '' }) }
+    else parts[parts.length - 1].text += c;
+  }
+  return parts;
+}
+/* Add the state classes and attributes a forced selector asks for, on whichever part of the selector asks for them. */
 function applyForced(root, css) {
   const st = document.createElement('style'); st.textContent = css; root.appendChild(st); const sheet = st.sheet; if (!sheet) return;
   const walk = rules => [...rules].forEach(r => {
     if (r.cssRules && !r.selectorText) return walk(r.cssRules);
     if (!r.selectorText) return;
-    r.selectorText.split(',').forEach(sel => {
-      sel = sel.trim().replace(/::?[a-z-]+(\([^)]*\))?$/i, m => m.startsWith('::') ? '' : m);
-      const m = sel.match(/([^\s>+~]*)$/); const last = m ? m[1] : sel; const head = sel.slice(0, sel.length - last.length);
-      const toks = last.match(STATE_TOKEN) || []; if (!toks.length) return;
-      const base = head + last.replace(STATE_TOKEN, ''); let el; try { el = root.querySelector(base || '*') } catch { return }
-      if (!el) return;
-      toks.forEach(t => { if (t[0] === '.') el.classList.add(t.slice(1)); else { const mm = t.match(/^\[([^\]=~|^$*]+)(?:[~|^$*]?=["']?([^"'\]]*)["']?)?\]$/); if (mm) el.setAttribute(mm[1], mm[2] || '') } });
+    r.selectorText.split(/,(?![^(\[]*[)\]])/).forEach(sel => {
+      sel = sel.trim().replace(/::[a-z-]+(\([^)]*\))?$/i, '');
+      const parts = selParts(sel).map(p => {
+        const toks = []; /* tokens inside :not() describe other elements, so leave those where they are */
+        const base = p.text.replace(/(:[a-z-]+\([^)]*\))|(\.is-[a-z-]+|\[[^\]]*\])/g, (m, fn, tok) => { if (fn) return fn.replace(/\.is-(checked|disabled)/g, ':$1'); toks.push(tok); return '' });
+        return { comb: p.comb, toks, base };
+      });
+      if (!parts.some(p => p.toks.length)) return;
+      parts.forEach(p => { if (!p.base) p.base = p.toks.includes('.is-focus') ? ':is(a,button,input,select,textarea,summary,[tabindex])' : '*' });
+      const query = parts.map((p, i) => (i ? p.comb : '') + p.base).join('');
+      let found; try { found = [...root.querySelectorAll(query)] } catch { return }
+      const busy = x => x.closest('[aria-current],[aria-selected="true"],[aria-pressed="true"],[disabled],[hidden]');
+      /* Show hover and focus on an item that is not already selected, and checked styles on one that is. */
+      const on = x => x.matches(':checked, :checked + *') || !!x.querySelector(':checked'), wantsOn = sel.includes('.is-checked');
+      const free = found.filter(x => !busy(x)), fit = free.filter(x => on(x) === wantsOn);
+      let el = fit.find(x => x.getClientRects().length) || fit[0] || free[0] || found[0];
+      for (let i = parts.length - 1; el && i >= 0; i--) {
+        parts[i].toks.forEach(t => { if (t[0] === '.') el.classList.add(t.slice(1)); else { const mm = t.match(/^\[([^\]=~|^$*]+)(?:[~|^$*]?=["']?([^"'\]]*)["']?)?\]$/); if (mm) el.setAttribute(mm[1], mm[2] || '') } });
+        if (!i) break;
+        const comb = parts[i].comb, base = parts[i - 1].base;
+        let n = comb === '>' || comb === ' ' ? el.parentElement : el.previousElementSibling;
+        while (n && (comb === ' ' || comb === '~') && !n.matches(base)) n = comb === ' ' ? n.parentElement : n.previousElementSibling;
+        el = n;
+      }
     });
   });
   walk(sheet.cssRules);
 }
-const FRAME_FIX = ':host{display:block}.sheet{animation:none!important}.fr [role=menu],.fr [role=listbox],.fr [role=tooltip],.fr .pop{position:static!important;inset:auto!important;margin-top:8px!important}.fr .m-scrim{position:static!important;display:block!important;background:none!important}.fr [hidden]{display:revert}.fr .row,.fr .acts{flex-wrap:wrap}*{box-sizing:border-box}.fr{padding:20px;font:400 16px/1.6 system-ui,sans-serif;color:#0a0a0a;letter-spacing:normal}dialog{position:static!important;margin:0!important;display:block}.sheet-scrim{display:none}.sheet{position:static!important;width:min(100%,380px);border-radius:20px!important}.sr{position:absolute;width:1px;height:1px;overflow:hidden}';
+const FRAME_FIX = ':host{display:block}.sheet{animation:none!important}.fr [role=menu],.fr [role=listbox],.fr [role=tooltip],.fr .pop{position:static!important;inset:auto!important;margin-top:8px!important}.fr .m-scrim{position:static!important;display:block!important;background:none!important}.fr [hidden]{display:revert}.fr .row,.fr .acts{flex-wrap:wrap}.fr .coach{position:static!important}*{box-sizing:border-box}.fr{padding:20px;font:400 16px/1.6 system-ui,sans-serif;color:#0a0a0a;letter-spacing:normal}dialog{position:static!important;margin:0!important;display:block}.sheet-scrim{display:none}.sheet{position:static!important;width:min(100%,380px);border-radius:20px!important}.sr{position:absolute;width:1px;height:1px;overflow:hidden}';
 function renderFrames(host, e, stateIds, osList) {
   host.innerHTML = ''; host.classList.add('frames');
   const rows = (osList && osList.length ? osList : ['']);
@@ -311,32 +338,35 @@ function renderFrames(host, e, stateIds, osList) {
     const row = document.createElement('div'); row.className = 'frow';
     if (o) { const h = document.createElement('p'); h.className = 'eyebrow'; h.textContent = OS_LABEL[o]; row.appendChild(h) }
     const strip = document.createElement('div'); strip.className = 'fstrip';
+    /* Attach before building cells: a <style> has no .sheet until it is in the page, so forced states would be skipped. */
+    row.appendChild(strip); host.appendChild(row);
     states.forEach(s => {
       const cell = document.createElement('figure'); cell.className = 'fcell';
       const cap = document.createElement('figcaption'); cap.textContent = s.label.replace(/\s*\(.*\)/, ''); const box = document.createElement('div'); box.className = 'fbox';
       const root = box.attachShadow({ mode: 'open' }); const base = e.code.css + '\n' + (o ? (osBase(e, o).css || '') : '');
       root.innerHTML = `<style>${FRAME_FIX}${base}</style><div class="fr">${o ? (osBase(e, o).frame || osBase(e, o).html || e.code.frame || e.code.html) : (e.code.frame || e.code.html)}</div>`;
-      if (s.id !== 'default') applyForced(root, forceCss(s.css));
       cell.append(cap, box); strip.appendChild(cell);
+      if (s.id !== 'default') applyForced(root, forceCss(s.css));
     });
-    row.appendChild(strip); host.appendChild(row);
   });
 }
 /* "Copy HTML + CSS for Figma": the same frames shown under Variants, as one pasteable page. Overlays are shown open, pointer states are forced on, and each device variant is scoped to its own wrapper, so what lands in Figma matches what the site shows. (The working, interactive code is in the HTML / CSS / JS blocks and the .html download.) */
-const FIGMA_FIX = '.fr{display:block;padding:20px;font:400 16px/1.6 system-ui,sans-serif;color:#0a0a0a;letter-spacing:normal}.fr,.fr *{box-sizing:border-box}.fr .sheet{animation:none!important;position:static!important;width:min(100%,380px);border-radius:20px!important}.fr [role=menu],.fr [role=listbox],.fr [role=tooltip],.fr .pop{position:static!important;inset:auto!important;margin-top:8px!important}.fr .m-scrim{position:static!important;display:block!important;background:none!important}.fr [hidden]{display:revert}.fr .row,.fr .acts{flex-wrap:wrap}.fr dialog{position:static!important;margin:0!important;display:block}.fr .sheet-scrim{display:none}.fr .sr{position:absolute;width:1px;height:1px;overflow:hidden}.fs{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}';
-function figmaDoc(e, ids, os) {
+const FIGMA_FIX = '.fr{display:block;padding:20px;font:400 16px/1.6 system-ui,sans-serif;color:#0a0a0a;letter-spacing:normal}.fr,.fr *{box-sizing:border-box}.fr .sheet{animation:none!important;position:static!important;width:min(100%,380px);border-radius:20px!important}.fr [role=menu],.fr [role=listbox],.fr [role=tooltip],.fr .pop{position:static!important;inset:auto!important;margin-top:8px!important}.fr .m-scrim{position:static!important;display:block!important;background:none!important}.fr [hidden]{display:revert}.fr .row,.fr .acts{flex-wrap:wrap}.fr .coach{position:static!important}.fr dialog{position:static!important;margin:0!important;display:block}.fr .sheet-scrim{display:none}.fr .sr{position:absolute;width:1px;height:1px;overflow:hidden}.fs{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}';
+function figmaDoc(e, ids, os, wrap) {
   const rows = [''].concat(os || []), host = document.createElement('div');
   host.style.cssText = 'position:absolute;left:-9999px;top:0;width:1200px'; host.setAttribute('aria-hidden', 'true'); document.body.appendChild(host);
   try {
     renderFrames(host, e, ids, rows);
     const forced = [{ css: '' }].concat(compStates(e, ids).filter(s => s.id !== 'default')).map(s => forceCss(s.css)).join('\n');
-    let css = '', body = '';
+    let css = '', body = '', n = 0;
     $$('.frow', host).forEach((row, ri) => {
       const o = rows[ri], base = e.code.css + '\n' + (o ? (osBase(e, o).css || '') : '') + '\n' + forced;
       css += (o ? scopeCss(base, '.os-' + o) : stripComments(base)) + '\n';
-      const frames = $$('.fcell', row).map(c => { const f = $('.fr', $('.fbox', c).shadowRoot); return `<section class="fr" data-frame="${esc(e.name + (o ? ' / ' + OS_LABEL[o] : '') + ' / ' + $('figcaption', c).textContent.trim())}" style="width:${Math.ceil(f.getBoundingClientRect().width)}px">${f.innerHTML}</section>` }).join('\n');
+      const frames = $$('.fcell', row).map(c => { const f = $('.fr', $('.fbox', c).shadowRoot); return `<section class="fr" data-frame="${esc(e.name + (o ? ' / ' + OS_LABEL[o] : '') + ' / ' + $('figcaption', c).textContent.trim())}" style="width:${Math.ceil(f.getBoundingClientRect().width)}px">${uniq(f.innerHTML, '-f' + (++n))}</section>` }).join('\n');
       body += `<div class="fs${o ? ' os-' + o : ''}">\n${frames}\n</div>\n`;
     });
+    /* When several components are copied together, each gets its own wrapper so shared class names cannot restyle each other. */
+    if (wrap) { css = scopeCss(css, '.c-' + e.id); body = `<div class="c-${e.id}">\n${body}</div>\n` }
     return `<!-- ${e.name}: one frame per state, matching the Variants strip. Overlays are shown open. -->\n<style>\n${FIGMA_FIX}\n${css}</style>\n${body}`;
   } finally { host.remove(); }
 }

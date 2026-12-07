@@ -1,0 +1,65 @@
+{
+  "id": "theme-catppuccin-mocha",
+  "type": "color",
+  "name": "Catppuccin Mocha",
+  "category": "dark",
+  "summary": "Catppuccin Mocha dark theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Dark",
+  "roles": {
+    "bg": "#1e1e2e",
+    "surface": "#181825",
+    "ink": "#cdd6f4",
+    "text-secondary": "#f5e0dc",
+    "primary": "#89b4fa",
+    "primary-text": "#1e1e2e",
+    "accent": "#cba6f7",
+    "danger": "#f38ba8"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Catppuccin Mocha by https://github.com/catppuccin/catppuccin, via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/catppuccin-mocha.yaml"
+  }
+}

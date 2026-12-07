@@ -1,0 +1,13 @@
+{
+  "id": "daisyui",
+  "type": "document",
+  "name": "daisyUI",
+  "category": "Component libraries",
+  "summary": "Component classes for Tailwind CSS with built-in themes.",
+  "audience": [
+    "developers"
+  ],
+  "publisher": "daisyUI",
+  "url": "https://daisyui.com/",
+  "keywords": "tailwind themes components"
+}

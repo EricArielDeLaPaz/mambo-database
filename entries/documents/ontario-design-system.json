@@ -1,0 +1,14 @@
+{
+  "id": "ontario-design-system",
+  "type": "document",
+  "name": "Ontario Design System",
+  "category": "Design systems & guidelines",
+  "summary": "Government of Ontario components, patterns and guidance for public services.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "Government of Ontario",
+  "url": "https://designsystem.ontario.ca/",
+  "keywords": "government public service"
+}

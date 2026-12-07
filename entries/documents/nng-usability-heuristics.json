@@ -1,0 +1,13 @@
+{
+  "id": "nng-usability-heuristics",
+  "type": "document",
+  "name": "10 Usability Heuristics for User Interface Design",
+  "category": "UX research",
+  "summary": "Nielsen Norman Group article on the ten general principles for interaction design.",
+  "audience": [
+    "designers"
+  ],
+  "publisher": "Nielsen Norman Group",
+  "url": "https://www.nngroup.com/articles/ten-usability-heuristics/",
+  "keywords": "heuristics usability"
+}

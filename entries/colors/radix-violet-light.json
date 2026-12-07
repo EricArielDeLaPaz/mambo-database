@@ -1,0 +1,65 @@
+{
+  "id": "radix-violet-light",
+  "type": "color",
+  "name": "Violet light (Radix)",
+  "category": "cool",
+  "summary": "Violet with mauve grays, light mode, from Radix Colors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Light",
+  "roles": {
+    "bg": "#fdfcfd",
+    "surface": "#faf9fb",
+    "ink": "#211f26",
+    "text-secondary": "#65636d",
+    "primary": "#6e56cf",
+    "primary-text": "#ffffff",
+    "accent": "#cb1d63",
+    "danger": "#ce2c31"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Built from Radix Colors (WorkOS), MIT license.",
+    "url": "https://github.com/radix-ui/colors"
+  }
+}

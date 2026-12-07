@@ -1,0 +1,14 @@
+{
+  "id": "uswds",
+  "type": "document",
+  "name": "USWDS",
+  "category": "Design systems & guidelines",
+  "summary": "The U.S. Web Design System: accessible components, design tokens and guidance for government sites.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "U.S. General Services Administration",
+  "url": "https://designsystem.digital.gov/",
+  "keywords": "government accessible components tokens"
+}

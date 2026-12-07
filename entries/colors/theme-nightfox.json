@@ -1,0 +1,65 @@
+{
+  "id": "theme-nightfox",
+  "type": "color",
+  "name": "nightfox",
+  "category": "dark",
+  "summary": "nightfox dark theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Dark",
+  "roles": {
+    "bg": "#192330",
+    "surface": "#212e3f",
+    "ink": "#cdcecf",
+    "text-secondary": "#aeafb0",
+    "primary": "#719cd6",
+    "primary-text": "#192330",
+    "accent": "#9d79d6",
+    "danger": "#d67ad2"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "nightfox by EdenEast (https://github.com/EdenEast), via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/nightfox.yaml"
+  }
+}

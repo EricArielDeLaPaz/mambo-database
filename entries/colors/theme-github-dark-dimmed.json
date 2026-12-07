@@ -1,0 +1,65 @@
+{
+  "id": "theme-github-dark-dimmed",
+  "type": "color",
+  "name": "Github Dark Dimmed",
+  "category": "dark",
+  "summary": "Github Dark Dimmed dark theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Dark",
+  "roles": {
+    "bg": "#0d1117",
+    "surface": "#151b23",
+    "ink": "#d1d7e0",
+    "text-secondary": "#9198a1",
+    "primary": "#539bf5",
+    "primary-text": "#0d1117",
+    "accent": "#b083f0",
+    "danger": "#f47067"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Github Dark Dimmed by Tinted Theming (https://github.com/tinted-theming), via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/github-dark-dimmed.yaml"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "id": "theme-flexoki-light",
+  "type": "color",
+  "name": "Flexoki Light",
+  "category": "cool",
+  "summary": "Flexoki Light light theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Light",
+  "roles": {
+    "bg": "#fffcf0",
+    "surface": "#f2f0e5",
+    "ink": "#403e3c",
+    "text-secondary": "#282726",
+    "primary": "#205ea6",
+    "primary-text": "#ffffff",
+    "accent": "#5e409d",
+    "danger": "#af3029"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Flexoki Light by Steph Ango (https://github.com/kepano/flexoki), via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/flexoki-light.yaml"
+  }
+}

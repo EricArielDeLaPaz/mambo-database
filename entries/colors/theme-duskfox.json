@@ -1,0 +1,65 @@
+{
+  "id": "theme-duskfox",
+  "type": "color",
+  "name": "duskfox",
+  "category": "dark",
+  "summary": "duskfox dark theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Dark",
+  "roles": {
+    "bg": "#232136",
+    "surface": "#2d2a45",
+    "ink": "#e0def4",
+    "text-secondary": "#cdcbe0",
+    "primary": "#569fba",
+    "primary-text": "#232136",
+    "accent": "#c4a7e7",
+    "danger": "#eb6f92"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "duskfox by EdenEast (https://github.com/EdenEast), via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/duskfox.yaml"
+  }
+}

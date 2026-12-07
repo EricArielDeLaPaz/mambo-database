@@ -1,0 +1,65 @@
+{
+  "id": "theme-standardized-light",
+  "type": "color",
+  "name": "standardized-light",
+  "category": "cool",
+  "summary": "standardized-light light theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Light",
+  "roles": {
+    "bg": "#ffffff",
+    "surface": "#eeeeee",
+    "ink": "#444444",
+    "text-secondary": "#333333",
+    "primary": "#3173c5",
+    "primary-text": "#ffffff",
+    "accent": "#9e57c2",
+    "danger": "#d03e3e"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "standardized-light by ali (https://github.com/ali-githb/base16-standardized-scheme), via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/standardized-light.yaml"
+  }
+}

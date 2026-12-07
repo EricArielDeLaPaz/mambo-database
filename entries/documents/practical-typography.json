@@ -1,0 +1,13 @@
+{
+  "id": "practical-typography",
+  "type": "document",
+  "name": "Practical Typography",
+  "category": "Typography",
+  "summary": "Matthew Butterick's guide to typography, including a section on websites.",
+  "audience": [
+    "designers"
+  ],
+  "publisher": "Matthew Butterick",
+  "url": "https://practicaltypography.com/",
+  "keywords": "typography layout"
+}

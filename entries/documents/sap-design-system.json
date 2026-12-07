@@ -1,0 +1,14 @@
+{
+  "id": "sap-design-system",
+  "type": "document",
+  "name": "SAP Design System",
+  "category": "Design systems & guidelines",
+  "summary": "SAP Fiori and related guidance for enterprise software.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "SAP",
+  "url": "https://www.sap.com/design/design-system",
+  "keywords": "enterprise fiori"
+}

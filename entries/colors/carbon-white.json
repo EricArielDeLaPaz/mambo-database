@@ -1,0 +1,65 @@
+{
+  "id": "carbon-white",
+  "type": "color",
+  "name": "Carbon White",
+  "category": "cool",
+  "summary": "IBM Carbon White theme colors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Light",
+  "roles": {
+    "bg": "#ffffff",
+    "surface": "#f4f4f4",
+    "ink": "#161616",
+    "text-secondary": "#525252",
+    "primary": "#0f62fe",
+    "primary-text": "#ffffff",
+    "accent": "#8a3ffc",
+    "danger": "#da1e28"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Built from IBM Carbon color tokens, Apache-2.0.",
+    "url": "https://github.com/carbon-design-system/carbon"
+  }
+}

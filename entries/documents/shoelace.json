@@ -1,0 +1,13 @@
+{
+  "id": "shoelace",
+  "type": "document",
+  "name": "Shoelace",
+  "category": "Component libraries",
+  "summary": "A library of web components that work in any framework.",
+  "audience": [
+    "developers"
+  ],
+  "publisher": "Shoelace",
+  "url": "https://shoelace.style/",
+  "keywords": "web components"
+}

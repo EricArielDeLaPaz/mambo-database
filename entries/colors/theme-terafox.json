@@ -1,0 +1,65 @@
+{
+  "id": "theme-terafox",
+  "type": "color",
+  "name": "terafox",
+  "category": "dark",
+  "summary": "terafox dark theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Dark",
+  "roles": {
+    "bg": "#152528",
+    "surface": "#1d3337",
+    "ink": "#e6eaea",
+    "text-secondary": "#cbd9d8",
+    "primary": "#5a93aa",
+    "primary-text": "#152528",
+    "accent": "#ff8349",
+    "danger": "#e85c51"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "terafox by EdenEast (https://github.com/EdenEast), via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/terafox.yaml"
+  }
+}

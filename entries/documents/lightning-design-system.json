@@ -1,0 +1,14 @@
+{
+  "id": "lightning-design-system",
+  "type": "document",
+  "name": "Lightning Design System 2",
+  "category": "Design systems & guidelines",
+  "summary": "Salesforce design system with components, tokens and guidelines.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "Salesforce",
+  "url": "https://www.lightningdesignsystem.com/",
+  "keywords": "salesforce enterprise"
+}

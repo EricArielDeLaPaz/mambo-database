@@ -1,0 +1,13 @@
+{
+  "id": "gov-uk-writing-standards",
+  "type": "document",
+  "name": "GOV.UK writing to GOV.UK standards",
+  "category": "Writing & content",
+  "summary": "Style guide and clear-language guidance for public content.",
+  "audience": [
+    "designers"
+  ],
+  "publisher": "GOV.UK",
+  "url": "https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/",
+  "keywords": "plain language content style"
+}

@@ -1,0 +1,65 @@
+{
+  "id": "theme-tokyo-night-light",
+  "type": "color",
+  "name": "Tokyo Night Light",
+  "category": "cool",
+  "summary": "Tokyo Night Light light theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Light",
+  "roles": {
+    "bg": "#d5d6db",
+    "surface": "#cbccd1",
+    "ink": "#343b59",
+    "text-secondary": "#4c505e",
+    "primary": "#34548a",
+    "primary-text": "#ffffff",
+    "accent": "#5a4a78",
+    "danger": "#343b58"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Tokyo Night Light by Michaël Ball, via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/tokyo-night-light.yaml"
+  }
+}

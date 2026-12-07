@@ -1,0 +1,65 @@
+{
+  "id": "open-color-grape",
+  "type": "color",
+  "name": "Open Grape",
+  "category": "vivid",
+  "summary": "Grape primary on neutral grays, from Open Color.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Light",
+  "roles": {
+    "bg": "#ffffff",
+    "surface": "#f8f9fa",
+    "ink": "#212529",
+    "text-secondary": "#495057",
+    "primary": "#ae3ec9",
+    "primary-text": "#ffffff",
+    "accent": "#1971c2",
+    "danger": "#e03131"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Built from Open Color by heeyeun, MIT license.",
+    "url": "https://github.com/yeun/open-color"
+  }
+}

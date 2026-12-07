@@ -1,0 +1,14 @@
+{
+  "id": "android-accessibility-principles",
+  "type": "document",
+  "name": "Android accessibility principles",
+  "category": "Accessibility",
+  "summary": "Principles for improving app accessibility on Android.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "Android Developers",
+  "url": "https://developer.android.com/guide/topics/ui/accessibility/principles",
+  "keywords": "android a11y mobile"
+}

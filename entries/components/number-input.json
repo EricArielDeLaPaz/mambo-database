@@ -115,7 +115,7 @@
       "label": "Focus (keyboard)",
       "when": "all",
       "note": "",
-      "css": ".num button,.num input:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}"
+      "css": ".num button:focus-visible,.num input:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}"
     },
     {
       "id": "disabled",

@@ -1,0 +1,65 @@
+{
+  "id": "theme-ayu-mirage",
+  "type": "color",
+  "name": "Ayu Mirage",
+  "category": "dark",
+  "summary": "Ayu Mirage dark theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Dark",
+  "roles": {
+    "bg": "#1f2430",
+    "surface": "#242936",
+    "ink": "#cccac2",
+    "text-secondary": "#d9d7ce",
+    "primary": "#73d0ff",
+    "primary-text": "#1f2430",
+    "accent": "#d4bfff",
+    "danger": "#f28779"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "Ayu Mirage by Tinted Theming (https://github.com/tinted-theming), Ayu Theme (https://github.com/ayu-theme), via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/ayu-mirage.yaml"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "id": "google-fonts-knowledge",
+  "type": "document",
+  "name": "Google Fonts Knowledge",
+  "category": "Typography",
+  "summary": "Articles on type basics, using type and web fonts.",
+  "audience": [
+    "designers"
+  ],
+  "publisher": "Google Fonts",
+  "url": "https://fonts.google.com/knowledge",
+  "keywords": "typography web fonts"
+}

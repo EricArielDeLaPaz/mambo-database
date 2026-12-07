@@ -1,0 +1,14 @@
+{
+  "id": "google-developer-style-guide",
+  "type": "document",
+  "name": "Google developer documentation style guide",
+  "category": "Writing & content",
+  "summary": "Voice, tone, word list and formatting rules for technical writing.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "Google",
+  "url": "https://developers.google.com/style",
+  "keywords": "writing tone word list"
+}

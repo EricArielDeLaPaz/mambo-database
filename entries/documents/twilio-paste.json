@@ -1,0 +1,14 @@
+{
+  "id": "twilio-paste",
+  "type": "document",
+  "name": "Twilio Paste",
+  "category": "Design systems & guidelines",
+  "summary": "Twilio design system with components, tokens, typography and content guidance.",
+  "audience": [
+    "designers",
+    "developers"
+  ],
+  "publisher": "Twilio",
+  "url": "https://paste.twilio.design/",
+  "keywords": "twilio tokens content"
+}

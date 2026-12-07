@@ -1,0 +1,13 @@
+{
+  "id": "chakra-ui",
+  "type": "document",
+  "name": "Chakra UI",
+  "category": "Component libraries",
+  "summary": "Accessible React component system with theming.",
+  "audience": [
+    "developers"
+  ],
+  "publisher": "Chakra UI",
+  "url": "https://chakra-ui.com/",
+  "keywords": "react components theming"
+}

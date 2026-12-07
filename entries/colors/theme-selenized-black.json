@@ -1,0 +1,65 @@
+{
+  "id": "theme-selenized-black",
+  "type": "color",
+  "name": "selenized-black",
+  "category": "dark",
+  "summary": "selenized-black dark theme, originally made for code editors.",
+  "industries": [
+    "all"
+  ],
+  "mood": "Dark",
+  "roles": {
+    "bg": "#181818",
+    "surface": "#252525",
+    "ink": "#b9b9b9",
+    "text-secondary": "#dedede",
+    "primary": "#368aeb",
+    "primary-text": "#181818",
+    "accent": "#a580e2",
+    "danger": "#ed4a46"
+  },
+  "pairs": [
+    [
+      "ink",
+      "bg"
+    ],
+    [
+      "ink",
+      "surface"
+    ],
+    [
+      "text-secondary",
+      "bg"
+    ],
+    [
+      "text-secondary",
+      "surface"
+    ],
+    [
+      "primary-text",
+      "primary"
+    ],
+    [
+      "primary",
+      "bg"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "danger",
+      "bg"
+    ]
+  ],
+  "guidance": [
+    "Body text needs 4.5:1 against its background; large text and UI outlines need 3:1.",
+    "Use primary-text only on primary fills.",
+    "Never rely on color alone to show state; add an icon or text.",
+    "Role assignment is Mambo's; the hex values are unchanged from the source palette."
+  ],
+  "credit": {
+    "text": "selenized-black by Jan Warchol (https://github.com/jan-warchol/selenized) / adapted to base16 by ali, via Tinted Theming's scheme collection (MIT).",
+    "url": "https://github.com/tinted-theming/schemes/blob/spec-0.11/base16/selenized-black.yaml"
+  }
+}
