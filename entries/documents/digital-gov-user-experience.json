@@ -1,0 +1,13 @@
+{
+  "id": "digital-gov-user-experience",
+  "type": "document",
+  "name": "Digital.gov user experience guides",
+  "category": "UX research",
+  "summary": "U.S. government guidance on user research, usability testing and human-centered design methods, written for public-service teams.",
+  "audience": [
+    "designers"
+  ],
+  "publisher": "Digital.gov (U.S. General Services Administration)",
+  "url": "https://digital.gov/topics/user-experience/",
+  "keywords": "research methods usability testing heuristic evaluation government"
+}
