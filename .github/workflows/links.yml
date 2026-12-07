@@ -1,6 +1,10 @@
 name: Check links
 on:
   workflow_dispatch:
+    inputs:
+      urls:
+        description: "Optional: space-separated URLs to check instead of all entries"
+        required: false
   schedule:
     - cron: "23 9 * * 1"
 permissions:
@@ -13,4 +17,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: node scripts/check-links.mjs
+      - run: node scripts/check-links.mjs ${{ github.event.inputs.urls }}

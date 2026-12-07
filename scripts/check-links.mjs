@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Checks every http(s) "url" field in entries/**.json (documents first) and reports links that do not load.
-   Usage: node scripts/check-links.mjs [--type documents] [--json out.json]
+   Usage: node scripts/check-links.mjs [--type documents] [--json out.json] [url ...]  (urls given: check only those)
    Exit code 1 when any link is broken. 401/403/429 and timeouts are reported as "unverified", not broken,
    because many sites refuse automated requests while working fine in a browser. */
 import { readdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
@@ -13,7 +13,9 @@ const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Geck
 
 const walk = d => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : p.endsWith('.json') ? [p] : [] });
 const items = [];
-for (const f of walk('entries')) {
+const extra = args.filter(a => /^https?:\/\//.test(a));
+for (const u of extra) items.push({ file: 'arg', id: 'arg', url: u });
+for (const f of extra.length ? [] : walk('entries')) {
   if (only && !f.split(/[\\/]/).includes(only)) continue;
   let d; try { d = JSON.parse(readFileSync(f, 'utf8')) } catch { continue }
   const urls = new Set();
