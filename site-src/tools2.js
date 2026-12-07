@@ -879,7 +879,7 @@ function renderIconCreator(el) {
   const cellPx = () => IC_CELL[ICO.size];
   const buildGrid = () => {
     const n = ICO.size, s = cellPx();
-    grid.style.gridTemplateColumns = `repeat(${n}, ${s}px)`;
+    grid.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`; grid.style.maxWidth = (n * s + n + 1) + 'px';
     guide.style.setProperty('--m', Math.max(2, Math.round(n / 12)) * s + 'px');
     grid.innerHTML = '';
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
