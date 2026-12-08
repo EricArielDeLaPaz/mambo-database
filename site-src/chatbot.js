@@ -679,7 +679,7 @@ async function cbOpenSaved(id) {
   const i = cbEl('cb-input'); if (i) i.focus();
 }
 /* Leaves the open chat if it was just deleted. */
-function cbForgetOpen() { if (CB.busy) CB.busy.abort(); CB.busy = null; CB.msgs = []; CB.queue = []; CB.held = ''; CB.next = null; CB.now = null; CB.chatId = ''; cbPaintComposer(); cbPaintLink(); cbPaintLog(true) }
+function cbForgetOpen() { cbEndPeek(); if (CB.busy) CB.busy.abort(); CB.busy = null; CB.msgs = []; CB.queue = []; CB.held = ''; CB.next = null; CB.now = null; CB.chatId = ''; cbPaintComposer(); cbPaintLink(); cbPaintLog(true) }
 async function cbDeleteSaved(id, all) {
   const msg = all ? { title: 'Delete all saved chats?', body: 'Every saved chat and project is removed from this browser. You cannot undo this.', confirm: 'Delete all' } : { title: 'Delete this chat?', body: 'It is removed from this browser. You cannot undo this.', confirm: 'Delete chat' };
   if (!(await ask({ ...msg, danger: true }))) return;
@@ -734,10 +734,12 @@ function cbTurnOff() { CB.save = { on: false, at: '' }; CB.chatId = ''; cbSave()
 /* A column that turns into a drawer when the window gets narrow starts closed, so it never covers the chat. */
 if (!window.cbNarrowWatch) { window.cbNarrowWatch = true; matchMedia('(max-width: 900px)').addEventListener('change', e => { if (e.matches && CB.side) { CB.side = false; cbPaintSide() } }) }
 const cbNarrow = () => matchMedia('(max-width: 900px)').matches;
-function cbOpenSide() { CB.side = true; cbSave(); cbPaintSide(); if (CB.saved === null) cbLoadSaved(); if (cbNarrow()) { const c = cbEl('cb-side-x'); if (c) c.focus() } }
-function cbCloseSide(back) { CB.side = false; cbSave(); cbPaintSide(); if (back) { const h = cbEl('cb-histbtn'); if (h) h.focus() } }
+function cbOpenSide() { CB.peek = null; CB.side = true; cbSave(); cbPaintSide(); if (CB.saved === null) cbLoadSaved(); if (cbNarrow()) { const c = cbEl('cb-side-x'); if (c) c.focus() } }
+function cbCloseSide(back) { CB.side = false; cbEndPeek(); cbSave(); cbPaintSide(); if (back) { const h = cbEl('cb-histbtn'); if (h) h.focus() } }
 async function cbSideClick(e) {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'cb-peek-x' || b.id === 'cb-peek-back') return cbClosePeek();
+  if (b.dataset.cbpeek) return cbPeek(b.dataset.cbpeek);
   if (b.id === 'cb-side-x') return cbCloseSide(true);
   const k = b.dataset.cbsv, id = b.dataset.id;
   if (k === 'on') await cbTurnOn(); else if (k === 'off') cbTurnOff();
@@ -756,7 +758,57 @@ function cbPaintSide() {
   const body = side.querySelector('.cb-side-body'); if (body) body.scrollTop = top;
   if (key) { const t = side.querySelector(`[id="${key}"]`) || side.querySelector(`[data-fk="${key}"]`); if (t) t.focus({ preventScroll: true }) }
 }
+/* ---------- looking at what was added with the + button and the paperclip ---------- */
+/* A peek is "draft:key" for what sits in the message box, or "m3:key" for a sent message. Keys: task, make, personas, f<number>. */
+function cbPeekItems(src) {
+  const out = [], is = src.startsWith('draft');
+  if (is) {
+    const task = cbTask();
+    if (task) out.push({ key: 'task', name: task.name, task }); else if (CB.make) out.push({ key: 'make', name: CB_MAKE_NAME });
+    if (CB.personas.length && task && task.persona) out.push({ key: 'personas', name: `${CB.personas.length} names and pictures` });
+    CB.files.forEach(f => out.push({ key: 'f' + f.id, name: f.name, file: f }));
+  } else {
+    const m = CB.msgs[+src.slice(1)]; if (!m || m.role !== 'user') return out;
+    if (m.taskName) out.push({ key: 'task', name: m.taskName, task: CB_TASKS.find(t => t.name === m.taskName) });
+    (m.files || []).forEach((n, j) => { const f = ((m.sent && m.sent.files) || []).find(x => x.name === n) || (m.docs || []).find(d => d.name === n); out.push({ key: 'f' + j, name: n, file: f || null, kept: !!f }) });
+  }
+  return out;
+}
+function cbPeek(ref) {
+  const [src, key] = ref.split(':'); if (!cbPeekItems(src).some(x => x.key === key)) return;
+  const was = CB.peek ? CB.peek.wasOpen : CB.side;
+  CB.peek = { src, key, wasOpen: was }; CB.side = true; cbPaintSide();
+  const x = cbEl('cb-peek-x'); if (x) x.focus({ preventScroll: true });
+}
+function cbEndPeek() { if (CB.urls) { Object.values(CB.urls).forEach(u => URL.revokeObjectURL(u)); CB.urls = {} } CB.peek = null }
+function cbClosePeek() {
+  const was = CB.peek && CB.peek.wasOpen, back = CB.peek && CB.peek.src.startsWith('draft') ? 'cb-input' : 'cb-log';
+  cbEndPeek();
+  if (!was) { CB.side = false; cbPaintSide(); const t = cbEl(back); if (t) t.focus({ preventScroll: true }) }
+  else { cbPaintSide(); const h = cbEl('cb-side-x'); if (h) h.focus({ preventScroll: true }) }
+}
+function cbPeekUrl(f, blob) { CB.urls = CB.urls || {}; return CB.urls[f.id] || (CB.urls[f.id] = URL.createObjectURL(blob)) }
+function cbPeekBody(it) {
+  const f = it.file;
+  if (it.key === 'task') return it.task ? `<p>${esc(it.task.about)}.</p><h3>What it asks the model</h3>${it.task.prompt ? `<pre class="cb-peek-text">${esc(it.task.prompt)}</pre>` : '<p class="cb-none">It only turns the recording into text. No model prompt is used.</p>'}` : '<p class="cb-none">This is a prompt from the + button.</p>';
+  if (it.key === 'make') return `<p>${esc(CB_SAMPLE_ABOUT)}. Press Send and tell the chat what the sample data should be about.</p>`;
+  if (it.key === 'personas') return '<p>The names and pictures from the Persona generator. Each persona you create gets one of them.</p>';
+  if (!f) return `<p class="cb-none">${it.kept === false ? 'The contents of this file are not kept with the chat.' : 'There is nothing to show for this file.'}</p>`;
+  if (typeof f.text === 'string') { const big = f.text.length > 20000; return `<p class="cb-peek-meta">${f.text.length.toLocaleString()} characters${f.sample ? ', made-up sample' : ''}</p><pre class="cb-peek-text">${esc(big ? f.text.slice(0, 20000) : f.text)}</pre>${big ? '<p class="cb-none">Showing the first 20,000 characters.</p>' : ''}`; }
+  if (f.image instanceof Blob) return `<p class="cb-peek-meta">Picture${f.sample ? ', made-up sample' : ''}</p><img class="cb-peek-img" src="${cbPeekUrl(f, f.image)}" alt="${esc(f.name)}">`;
+  if (f.audio instanceof Blob) return `<p class="cb-peek-meta">Recording${f.sample ? ', made-up sample' : ''}</p><audio class="cb-peek-audio" controls src="${cbPeekUrl(f, f.audio)}"></audio>`;
+  return '<p class="cb-none">There is nothing to show for this file.</p>';
+}
+function cbPeekHtml() {
+  const items = cbPeekItems(CB.peek.src), it = items.find(x => x.key === CB.peek.key); if (!it) return '';
+  const others = items.filter(x => x !== it), where = CB.peek.src.startsWith('draft') ? 'Added to your message' : 'Added to this message';
+  return `<div class="cb-side-head"><h2 id="cb-side-h" class="cb-peek-title">${esc(it.name)}</h2><button type="button" class="cb-ic" id="cb-peek-x" aria-label="Close ${esc(it.name)}" title="Close">${CB_X}</button></div>
+  <div class="cb-side-body"><section aria-label="${esc(it.name)}">${cbPeekBody(it)}</section>
+  ${others.length ? `<section aria-labelledby="cb-peek-more"><div class="cb-sechead"><h3 id="cb-peek-more">${where}</h3></div><ul class="cb-peek-list">${others.map(o => `<li><button type="button" class="cb-peek" data-cbpeek="${CB.peek.src}:${o.key}" data-fk="pk-${o.key}">${esc(o.name)}</button></li>`).join('')}</ul></section>` : ''}
+  <p class="cb-acts"><button type="button" class="btn sm" id="cb-peek-back">${CB.peek.wasOpen ? 'Back to saved chats' : 'Close panel'}</button></p></div>`;
+}
 function cbSideHtml() {
+  if (CB.peek) { const h = cbPeekHtml(); if (h) return h; CB.peek = null }
   const on = CB.save.on, list = CB.saved, projs = CB.projects || [], when = t => t ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
   const chatRow = r => `<li><button type="button" class="cb-chatrow" data-cbsv="open" data-id="${esc(r.id)}" data-fk="o-${esc(r.id)}" ${r.id === CB.chatId ? 'aria-current="true"' : ''} ${CB.busy ? 'disabled' : ''}><span>${esc(r.title)}</span><small>${esc(when(r.updated))}</small></button><button type="button" class="cb-ic" data-cbsv="del" data-id="${esc(r.id)}" data-fk="d-${esc(r.id)}" aria-label="Delete chat ${esc(r.title)}" title="Delete chat">${CB_X}</button></li>`;
   const chats = pid => (list || []).filter(r => r.projectId === pid);
@@ -1281,8 +1333,8 @@ function cbModelsHtml() {
 function cbMsgHtml(m, i) {
   const restart = `<button type="button" class="cb-restart" data-cbrestart="${i}" ${CB.busy ? 'disabled' : ''}>Restart from checkpoint</button>`;
   if (m.role === 'user') {
-    const tags = (m.taskName ? [m.taskName] : []).concat(m.files || []);
-    return `<div class="cb-turn"><div class="cb-msg user"><b class="sr">You</b>${tags.length ? `<div class="cb-tags">${tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}${m.text ? `<div class="raw">${esc(m.text)}</div>` : ''}</div>${restart}</div>`;
+    const tags = (m.taskName ? [m.taskName] : []).concat(m.files || []), tagKey = j => m.taskName ? (j === 0 ? 'task' : 'f' + (j - 1)) : 'f' + j;
+    return `<div class="cb-turn"><div class="cb-msg user"><b class="sr">You</b>${tags.length ? `<div class="cb-tags">${tags.map((t, j) => `<button type="button" class="tag cb-peek" data-cbpeek="m${i}:${tagKey(j)}" aria-label="View ${esc(t)}" title="View in the side panel">${esc(t)}</button>`).join('')}</div>` : ''}${m.text ? `<div class="raw">${esc(m.text)}</div>` : ''}</div>${restart}</div>`;
   }
   const body = m.live ? `<div class="raw">${esc(m.text)}</div><p class="cb-progress"><span class="cb-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(m.progress || 'Working')}</span></p>`
     : m.error ? `<p class="cb-warn"><b><span aria-hidden="true">!</span></b> ${esc(m.error)}</p>${m.model ? `<button type="button" class="btn sm" data-cbopen="${m.model}">See how to fix it</button>` : ''}`
@@ -1338,8 +1390,8 @@ function cbPaintLive() {
 function cbPaintComposer() {
   const input = cbEl('cb-input'); if (!input) return;
   const task = cbTask(), busy = !!CB.busy;
-  const chip = (drop, name, what) => `<li class="task"><span>${name}</span><button type="button" data-cbdrop="${drop}" aria-label="Remove ${what}">✕</button></li>`;
-  cbEl('cb-picked').innerHTML = (task ? chip('task', task.name, 'task ' + task.name) : CB.make ? chip('make', CB_MAKE_NAME, CB_MAKE_NAME) : '') + (CB.personas.length && task && task.persona ? chip('personas', `${CB.personas.length} names and pictures`, 'the names and pictures from the Persona generator') : '') + CB.files.map(f => `<li><span>${esc(f.name)}</span><button type="button" data-cbdrop="${f.id}" aria-label="Remove ${esc(f.name)}">✕</button></li>`).join('');
+  const chip = (drop, name, what) => `<li class="task"><button type="button" class="cb-peek" data-cbpeek="draft:${drop}" aria-label="View ${what}" title="View in the side panel">${name}</button><button type="button" data-cbdrop="${drop}" aria-label="Remove ${what}">✕</button></li>`;
+  cbEl('cb-picked').innerHTML = (task ? chip('task', task.name, 'task ' + task.name) : CB.make ? chip('make', CB_MAKE_NAME, CB_MAKE_NAME) : '') + (CB.personas.length && task && task.persona ? chip('personas', `${CB.personas.length} names and pictures`, 'the names and pictures from the Persona generator') : '') + CB.files.map(f => `<li><button type="button" class="cb-peek" data-cbpeek="draft:f${f.id}" aria-label="View ${esc(f.name)}" title="View in the side panel">${esc(f.name)}</button><button type="button" data-cbdrop="${f.id}" aria-label="Remove ${esc(f.name)}">✕</button></li>`).join('');
   input.value = CB.draft; cbGrow(input);
   input.placeholder = !task ? (CB.make === 'new' ? 'Press Send to start' : cbAwaiting() ? 'What should the sample data be about?' : 'Message Mambo Chatbot') : task.ask ? 'Topic to find quotes about (optional)' : task.mode === 'audio' ? 'Attach a recording' : task.mode === 'image' ? 'Attach a picture' : 'Add instructions, or paste text';
   const send = cbEl('cb-send'), stop = cbEl('cb-stop'), name = busy ? 'Add to queue' : 'Send';
@@ -1348,6 +1400,7 @@ function cbPaintComposer() {
   stop.hidden = !busy;
   cbPaintQueue();
   cbStatus(cbHint());
+  if (CB.peek && CB.peek.src.startsWith('draft')) cbPaintSide();
 }
 const cbGrow = t => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 160) + 'px' };
 /* Opens the file window. A task narrows which files are offered. */
@@ -1387,7 +1440,7 @@ function cbWire(el) {
   log.onscroll = cbPaintDown; new ResizeObserver(cbPaintDown).observe(log);
   down.onclick = () => { log.focus({ preventScroll: true }); log.scrollTo({ top: log.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) };
   $('#cb-file', el).onchange = e => cbAddFiles([...e.target.files]);
-  $('#cb-picked', el).onclick = e => { const b = e.target.closest('[data-cbdrop]'); if (!b) return; CB.waiting = false; const drop = b.dataset.cbdrop;
+  $('#cb-picked', el).onclick = e => { const pk = e.target.closest('[data-cbpeek]'); if (pk) return cbPeek(pk.dataset.cbpeek); const b = e.target.closest('[data-cbdrop]'); if (!b) return; CB.waiting = false; const drop = b.dataset.cbdrop;
     if (drop === 'personas') CB.personas = [];
     else if (drop === 'task') {
       CB.task = ''; CB.personas = [];
@@ -1430,6 +1483,7 @@ function cbWire(el) {
     if (t.hasAttribute('data-cblang')) { CB.lang = t.value; cbSave() }
   };
   $('#cb-log', el).onclick = e => {
+    const pk = e.target.closest('[data-cbpeek]'); if (pk) return cbPeek(pk.dataset.cbpeek);
     const b = e.target.closest('button');
     if (b) {
       const d = b.dataset;
