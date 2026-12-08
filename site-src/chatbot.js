@@ -95,6 +95,8 @@ const cbSampleSound = () => new File([Uint8Array.from(atob(CB_SAMPLE_MP3), c => 
 /* The topic filled in beside the Find quotes sample. The visitor can change or clear it. */
 const CB_TOPIC = 'the export button';
 const CB_MAKE_NAME = 'Create sample data';
+/* A paste this long becomes its own attachment. ChatGPT does the same from 5,000 characters. */
+const CB_PASTE_MIN = 5000;
 const CB_MAKE_ASK = `I can make up sample data for you. What should it be about?
 
 1. What product or topic is it about?
@@ -591,6 +593,7 @@ const cbOneFile = f => f && f.mp3 && f.sample ? { id: f.id, name: f.name, mp3: t
 function cbPackMsg(m) {
   const o = { role: m.role, text: cbStr(m.text) };
   if (m.taskName) o.taskName = cbStr(m.taskName, 200);
+  if (m.pasted) o.pasted = cbStr(m.pasted);
   if (m.files) o.files = m.files.map(f => cbStr(f, 300));
   if (m.failed) o.failed = true;
   if (m.role === 'user') {
@@ -608,6 +611,7 @@ function cbUnpackMsg(o) {
   if (!o || (o.role !== 'user' && o.role !== 'assistant')) return null;
   const m = { role: o.role, text: cbStr(o.text) };
   if (o.taskName) m.taskName = cbStr(o.taskName, 200);
+  if (o.pasted) m.pasted = cbStr(o.pasted);
   if (o.files) m.files = cbList(o.files, f => typeof f === 'string' ? f.slice(0, 300) : null);
   if (o.failed === true) m.failed = true;
   const task = id => CB_TASKS.some(t => t.id === id) || id === 'sample' || id === 'ask' ? id : '';
@@ -738,7 +742,7 @@ function cbOpenSide() { CB.peek = null; CB.side = true; cbSave(); cbPaintSide();
 function cbCloseSide(back) { CB.side = false; cbEndPeek(); cbSave(); cbPaintSide(); if (back) { const h = cbEl('cb-histbtn'); if (h) h.focus() } }
 async function cbSideClick(e) {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.id === 'cb-peek-x' || b.id === 'cb-peek-back') return cbClosePeek();
+  if (b.id === 'cb-peek-x') return cbClosePeek();
   if (b.dataset.cbpeek) return cbPeek(b.dataset.cbpeek);
   if (b.id === 'cb-side-x') return cbCloseSide(true);
   const k = b.dataset.cbsv, id = b.dataset.id;
@@ -765,11 +769,13 @@ function cbPeekItems(src) {
   if (is) {
     const task = cbTask();
     if (task) out.push({ key: 'task', name: task.name, task }); else if (CB.make) out.push({ key: 'make', name: CB_MAKE_NAME });
-    if (CB.personas.length && task && task.persona) out.push({ key: 'personas', name: `${CB.personas.length} names and pictures` });
+    if (CB.personas.length && task && task.persona) out.push({ key: 'personas', name: `${CB.personas.length} names and pictures`, edit: true });
     CB.files.forEach(f => out.push({ key: 'f' + f.id, name: f.name, file: f }));
+    if (CB.draft.trim()) out.push({ key: 'text', name: 'Your text', edit: true });
   } else {
     const m = CB.msgs[+src.slice(1)]; if (!m || m.role !== 'user') return out;
     if (m.taskName) out.push({ key: 'task', name: m.taskName, task: CB_TASKS.find(t => t.name === m.taskName) });
+    if (m.text || m.pasted) out.push({ key: 'text', name: 'Your text', msg: m.text || m.pasted });
     (m.files || []).forEach((n, j) => { const f = ((m.sent && m.sent.files) || []).find(x => x.name === n) || (m.docs || []).find(d => d.name === n); out.push({ key: 'f' + j, name: n, file: f || null, kept: !!f }) });
   }
   return out;
@@ -792,7 +798,8 @@ function cbPeekBody(it) {
   const f = it.file;
   if (it.key === 'task') return it.task ? `<p>${esc(it.task.about)}.</p><h3>What it asks the model</h3>${it.task.prompt ? `<pre class="cb-peek-text">${esc(it.task.prompt)}</pre>` : '<p class="cb-none">It only turns the recording into text. No model prompt is used.</p>'}` : '<p class="cb-none">This is a prompt from the + button.</p>';
   if (it.key === 'make') return `<p>${esc(CB_SAMPLE_ABOUT)}. Press Send and tell the chat what the sample data should be about.</p>`;
-  if (it.key === 'personas') return '<p>The names and pictures from the Persona generator. Each persona you create gets one of them.</p>';
+  if (it.key === 'personas') return `<p>From the Persona generator. Each persona you create gets one. Click a name to change it.</p><ul class="cb-pp">${CB.personas.map((q, i) => `<li><img src="${svgUri(q.e.svg)}" alt="" width="48" height="48"><div class="cb-ppn"><label><span class="sr">First name of persona ${i + 1}</span><input type="text" data-pi="${i}" data-pf="first" value="${esc(q.first)}" maxlength="40" autocomplete="off"></label><label><span class="sr">Last name of persona ${i + 1}</span><input type="text" data-pi="${i}" data-pf="last" value="${esc(q.last)}" maxlength="40" autocomplete="off"></label></div></li>`).join('')}</ul>`;
+  if (it.key === 'text') return it.edit ? `<label class="f"><span class="f-t">Your text</span><textarea id="cb-peek-text" class="cb-peek-edit" rows="12">${esc(CB.draft)}</textarea></label><p class="cb-peek-meta">Click in the text to change it. It updates your message.</p>` : `<pre class="cb-peek-text">${esc(it.msg)}</pre>`;
   if (!f) return `<p class="cb-none">${it.kept === false ? 'The contents of this file are not kept with the chat.' : 'There is nothing to show for this file.'}</p>`;
   if (typeof f.text === 'string') { const big = f.text.length > 20000; return `<p class="cb-peek-meta">${f.text.length.toLocaleString()} characters${f.sample ? ', made-up sample' : ''}</p><pre class="cb-peek-text">${esc(big ? f.text.slice(0, 20000) : f.text)}</pre>${big ? '<p class="cb-none">Showing the first 20,000 characters.</p>' : ''}`; }
   if (f.image instanceof Blob) return `<p class="cb-peek-meta">Picture${f.sample ? ', made-up sample' : ''}</p><img class="cb-peek-img" src="${cbPeekUrl(f, f.image)}" alt="${esc(f.name)}">`;
@@ -801,11 +808,10 @@ function cbPeekBody(it) {
 }
 function cbPeekHtml() {
   const items = cbPeekItems(CB.peek.src), it = items.find(x => x.key === CB.peek.key); if (!it) return '';
-  const others = items.filter(x => x !== it), where = CB.peek.src.startsWith('draft') ? 'Added to your message' : 'Added to this message';
+  const others = items.filter(x => x !== it), where = CB.peek.src.startsWith('draft') ? 'Also in your message' : 'Also in this message';
   return `<div class="cb-side-head"><h2 id="cb-side-h" class="cb-peek-title">${esc(it.name)}</h2><button type="button" class="cb-ic" id="cb-peek-x" aria-label="Close ${esc(it.name)}" title="Close">${CB_X}</button></div>
   <div class="cb-side-body"><section aria-label="${esc(it.name)}">${cbPeekBody(it)}</section>
-  ${others.length ? `<section aria-labelledby="cb-peek-more"><div class="cb-sechead"><h3 id="cb-peek-more">${where}</h3></div><ul class="cb-peek-list">${others.map(o => `<li><button type="button" class="cb-peek" data-cbpeek="${CB.peek.src}:${o.key}" data-fk="pk-${o.key}">${esc(o.name)}</button></li>`).join('')}</ul></section>` : ''}
-  <p class="cb-acts"><button type="button" class="btn sm" id="cb-peek-back">${CB.peek.wasOpen ? 'Back to saved chats' : 'Close panel'}</button></p></div>`;
+  ${others.length ? `<section aria-labelledby="cb-peek-more"><div class="cb-sechead"><h3 id="cb-peek-more">${where}</h3></div><ul class="cb-peek-list">${others.map(o => `<li><button type="button" class="cb-peek" data-cbpeek="${CB.peek.src}:${o.key}" data-fk="pk-${o.key}">${esc(o.name)}</button></li>`).join('')}</ul></section>` : ''}</div>`;
 }
 function cbSideHtml() {
   if (CB.peek) { const h = cbPeekHtml(); if (h) return h; CB.peek = null }
@@ -956,7 +962,7 @@ async function cbStart(queued) {
   CB.waiting = false; CB.view = 'chat';
   /* With files attached, typed text adds instructions. Without files, a task treats the typed text as the material. */
   const pasted = task && !files.length && !borrowed ? text : '';
-  const user = { role: 'user', text: pasted ? '' : text, taskName: task ? task.name : making ? CB_MAKE_NAME : '', files: files.map(f => f.name).concat(pasted ? ['Pasted text'] : borrowed ? borrowed.docs.map(d => 'Earlier: ' + d.name) : []) };
+  const user = { role: 'user', text: pasted ? '' : text, pasted, taskName: task ? task.name : making ? CB_MAKE_NAME : '', files: files.map(f => f.name).concat(borrowed && !pasted ? borrowed.docs.map(d => 'Earlier: ' + d.name) : []) };
   const reply = { role: 'assistant', text: '', warn: [], check: '', transcript: '', live: true, task: task ? task.id : making ? 'sample' : '' };
   const saved = { task: from.task, files, draft: from.draft, make: from.make, suggested: from.suggested, personas: (from.personas || []).slice() };
   /* Kept with the message, so restarting from it can put everything back. */
@@ -1177,6 +1183,11 @@ function renderChatbot(el) {
   <p class="cb-notice">${CB_NOTICE}</p></div></div>
   <button type="button" id="cb-sidebg" class="cb-sidebg" aria-label="Close saved chats" tabindex="-1" hidden></button><aside id="cb-side" class="cb-side" aria-label="Saved chats" hidden></aside></div>`;
   $('#cb-new', el).onclick = () => cbBlankChat('');
+  $('#cb-side', el).oninput = e => {
+    const t = e.target;
+    if (t.id === 'cb-peek-text') { const ib = cbEl('cb-input'); CB.draft = t.value; ib.value = t.value; cbGrow(ib); cbStatus(cbHint()) }
+    else if (t.dataset.pi !== undefined) { const i = +t.dataset.pi, q = CB.personas[i]; if (q) CB.personas[i] = { ...q, [t.dataset.pf]: t.value.trim().slice(0, 40) || q[t.dataset.pf] } }
+  };
   $('#cb-side', el).onclick = cbSideClick; $('#cb-sidebg', el).onclick = () => cbCloseSide(true);
   $('#cb-side', el).onkeydown = e => { if (e.key === 'Escape' && cbNarrow()) { e.stopPropagation(); cbCloseSide(true) } };
   if (menu) $('.cb-bar', el).prepend(menu);
@@ -1334,7 +1345,7 @@ function cbMsgHtml(m, i) {
   const restart = `<button type="button" class="cb-restart" data-cbrestart="${i}" ${CB.busy ? 'disabled' : ''}>Restart from checkpoint</button>`;
   if (m.role === 'user') {
     const tags = (m.taskName ? [m.taskName] : []).concat(m.files || []), tagKey = j => m.taskName ? (j === 0 ? 'task' : 'f' + (j - 1)) : 'f' + j;
-    return `<div class="cb-turn"><div class="cb-msg user"><b class="sr">You</b>${tags.length ? `<div class="cb-tags">${tags.map((t, j) => `<button type="button" class="tag cb-peek" data-cbpeek="m${i}:${tagKey(j)}" aria-label="View ${esc(t)}" title="View in the side panel">${esc(t)}</button>`).join('')}</div>` : ''}${m.text ? `<div class="raw">${esc(m.text)}</div>` : ''}</div>${restart}</div>`;
+    return `<div class="cb-turn"><div class="cb-msg user"><b class="sr">You</b>${tags.length ? `<div class="cb-tags">${tags.map((t, j) => `<button type="button" class="tag cb-peek" data-cbpeek="m${i}:${tagKey(j)}" aria-label="View ${esc(t)}" title="View in the side panel">${esc(t)}</button>`).join('')}</div>` : ''}${m.text || m.pasted ? `<div class="raw">${esc(m.text || m.pasted)}</div>` : ''}</div>${restart}</div>`;
   }
   const body = m.live ? `<div class="raw">${esc(m.text)}</div><p class="cb-progress"><span class="cb-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(m.progress || 'Working')}</span></p>`
     : m.error ? `<p class="cb-warn"><b><span aria-hidden="true">!</span></b> ${esc(m.error)}</p>${m.model ? `<button type="button" class="btn sm" data-cbopen="${m.model}">See how to fix it</button>` : ''}`
@@ -1450,7 +1461,13 @@ function cbWire(el) {
     else CB.files = CB.files.filter(f => f.id !== drop);
     cbPaintComposer(); input.focus();
   };
-  input.oninput = () => { CB.draft = input.value; CB.waiting = false; cbGrow(input); cbStatus(cbHint()) };
+  input.oninput = () => { CB.draft = input.value; CB.waiting = false; cbGrow(input); cbStatus(cbHint()); const pt = cbEl('cb-peek-text'); if (pt && pt !== document.activeElement) pt.value = CB.draft };
+  /* Like other chat apps, a long paste becomes its own attachment instead of filling the message box. */
+  input.addEventListener('paste', e => {
+    const t = e.clipboardData ? e.clipboardData.getData('text') : ''; if (t.length < CB_PASTE_MIN) return;
+    e.preventDefault(); let n = 'Pasted text', k = 1; while (CB.files.some(f => f.name === n)) n = 'Pasted text ' + ++k;
+    CB.files.push({ id: uid(), name: n, text: t }); CB.waiting = false; cbPaintComposer(); cbStatus(`Your paste is long, so it was attached as ${n}.`);
+  });
   input.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); cbSubmit() } };
   $('#cb-form', el).onsubmit = e => { e.preventDefault(); cbSubmit() };
   $('#cb-stop', el).onclick = () => { if (CB.busy) { CB.next = null; CB.busy.abort() } };
