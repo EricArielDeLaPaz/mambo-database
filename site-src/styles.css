@@ -747,3 +747,17 @@ button.swb,button.grip,button.grip[class]{width:44px;height:44px;min-width:44px;
 .lorem-ctl>.chk{margin-top:25px;min-height:42px;align-items:center}
 .ct-tbl td,.ct-tbl th{vertical-align:middle}
 .cv-side{align-self:flex-start}.cv-side .f{margin-top:0}
+
+/* items opened from the + button or paperclip, shown in the saved-chats column */
+.cb-peek{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;cursor:pointer;text-align:left;overflow-wrap:anywhere}
+.cb-peek:hover{text-decoration-thickness:2px}
+.cb-picked li .cb-peek{width:auto;height:32px;min-width:0;max-width:100%;padding:0 4px;border-radius:999px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.cb-picked li .cb-peek:hover{background:none}
+.cb-tags .cb-peek.tag{padding:2px 8px;margin:0 4px 4px 0;text-decoration:underline;font:700 11.5px var(--font-mono);color:var(--text-2);cursor:pointer;min-height:24px}
+.cb-peek-title{overflow-wrap:anywhere;min-width:0}
+.cb-peek-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 16px;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font:400 13px/1.5 var(--font-mono);max-height:50vh;overflow:auto}
+.cb-peek-meta{margin:0 0 8px;font-size:13px;color:var(--text-2)}
+.cb-peek-img{display:block;max-width:100%;height:auto;border:1px solid var(--border);border-radius:8px;margin:0 0 16px}
+.cb-peek-audio{width:100%;margin:0 0 16px}
+.cb-side h3{margin:0 0 8px}
+.cb-peek-list{list-style:none;margin:0;padding:0}.cb-peek-list .cb-peek{display:block;width:100%;min-height:44px;padding:12px 4px;font-size:14px}
