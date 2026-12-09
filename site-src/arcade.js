@@ -5,6 +5,7 @@ const ARCADE_API = 'https://mambo-arcade.ericforall247.workers.dev';
 
 const ARCADE_CATS = [
   { id: 'taste', name: 'Taste Games', about: 'Decide what looks better, cleaner and fits the job.' },
+  { id: 'access', name: 'Accessibility Games', about: 'Build the skills and the awareness to design for everyone.' },
   { id: 'craft', name: 'Craft Games', about: 'Sharpen the eye for details, icons and layout.' },
   { id: 'know', name: 'Design Know-How', about: 'Quick-fire rounds on color, type and the language of design.' },
 ];
