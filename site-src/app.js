@@ -25,10 +25,11 @@ function render() {
   if (r.view === 'systems') renderSystems();
   else if (r.view === 'guides') renderGuides();
   else if (r.view === 'tools') renderTools();
+  else if (r.view === 'arcade') renderArcade();
   else if ($('#lay')) showDetail(); /* same Browse page: only the right panel changes */
   else renderBrowse();
 }
-$$('.tab').forEach(t => t.onclick = () => { if (t.dataset.view === 'feed') { location.hash = '#/feed'; return } go({ systems: '#/systems', guides: '#/guides', tools: '#/tools' }[t.dataset.view] || '#/') });
+$$('.tab').forEach(t => t.onclick = () => { if (t.dataset.view === 'feed') { location.hash = '#/feed'; return } go({ systems: '#/systems', guides: '#/guides', tools: '#/tools', arcade: '#/arcade' }[t.dataset.view] || '#/') });
 window.addEventListener('hashchange', render);
 function renderFooter() {
   const fonts = DATA.filter(e => e.type === 'typeface').sort((a, b) => a.name.localeCompare(b.name));
