@@ -260,21 +260,22 @@ const A_AUD = [
   { id: 'zoom', name: 'Viewport tag', why: 'It blocks pinch zoom, which many low vision users rely on.', bad: ['<span class="arc-note">Pinch to zoom is off</span>', '<meta name="viewport" content="width=device-width, user-scalable=no">'], good: ['<span class="arc-note">Pinch to zoom works</span>', '<meta name="viewport" content="width=device-width, initial-scale=1">'] },
 ];
 aDef({
-  id: 'audit-the-page', cat: 'access', name: 'Audit the Page', points: 150, about: 'Ten parts of a web page, five accessibility bugs. Flag the bugs.',
-  how: 'The mini browser shows ten parts of a page, each with a few lines of its markup. Five have an accessibility bug. Press Flag on the ones you think are bugs. Wrong flags turn red. Find all five with no more than two wrong flags.',
-  make() {
-    const picks = aShuffle(A_AUD).slice(0, 10), bugs = new Set(aShuffle(picks.map(p => p.id)).slice(0, 5)), topic = aPick(AUI.topics);
+  id: 'audit-the-page', cat: 'access', name: 'Audit the Page', points: 150, diff: true, about: 'Parts of a web page, some with accessibility bugs. Flag the bugs.',
+  how: 'The mini browser shows parts of a page, each with a few lines of its markup. Press Flag on the ones you think have a bug. Wrong flags turn red. Easy: 8 parts and 4 bugs. Medium: 10 parts and 5 bugs. Hard: 12 parts and 6 bugs, the markup is hidden until you press Show markup, and you only get two wrong flags.',
+  make(level) {
+    const parts = [8, 10, 12][level - 1], nb = [4, 5, 6][level - 1], maxWrong = [3, 3, 2][level - 1], picks = aShuffle(A_AUD).slice(0, parts), bugs = new Set(aShuffle(picks.map(p => p.id)).slice(0, nb)), topic = aPick(AUI.topics);
     return {
-      key: [...bugs].sort().join('') + picks.map(p => p.id).sort().join(''),
+      key: level + [...bugs].sort().join('') + picks.map(p => p.id).sort().join(''),
       build(host, done) {
-        host.innerHTML = `<p class="arc-q">Flag the five parts of <b>${esc(topic.n)}</b> that have an accessibility bug.</p><div class="arc-br"><div class="arc-brbar" aria-hidden="true"><i></i><i></i><i></i><span>example.com/${esc(topic.n.toLowerCase().replace(/[^a-z]+/g, '-'))}</span></div><div class="arc-brpage">${picks.map((p, i) => { const v = bugs.has(p.id) ? p.bad : p.good; return `<div class="arc-part" data-i="${i}"><div class="arc-parthead"><b>${esc(p.name)}</b><button type="button" class="arc-flag" aria-pressed="false" aria-label="Flag ${esc(p.name)} as a bug">Flag</button></div><div class="arc-demo">${v[0]}</div><code>${esc(v[1])}</code><span class="arc-res" aria-live="polite"></span></div>` }).join('')}</div></div><p class="note" id="au-count">Found 0 of 5. Wrong flags: 0 of 3.</p>`;
+        host.innerHTML = `<p class="arc-q">Flag the ${nb} parts of <b>${esc(topic.n)}</b> that have an accessibility bug.</p><div class="arc-br"><div class="arc-brbar" aria-hidden="true"><i></i><i></i><i></i><span>example.com/${esc(topic.n.toLowerCase().replace(/[^a-z]+/g, '-'))}</span></div><div class="arc-brpage">${picks.map((p, i) => { const v = bugs.has(p.id) ? p.bad : p.good; return `<div class="arc-part" data-i="${i}"><div class="arc-parthead"><b>${esc(p.name)}</b><button type="button" class="arc-flag" aria-pressed="false" aria-label="Flag ${esc(p.name)} as a bug">Flag</button></div><div class="arc-demo">${v[0]}</div>${level === 3 ? `<button type="button" class="arc-src" aria-expanded="false" aria-label="Show markup for ${esc(p.name)}">Show markup</button><code hidden>${esc(v[1])}</code>` : `<code>${esc(v[1])}</code>`}<span class="arc-res" aria-live="polite"></span></div>` }).join('')}</div></div><p class="note" id="au-count">Found 0 of ${nb}. Wrong flags: 0 of ${maxWrong}.</p>`;
         let found = 0, wrong = 0, over = false;
-        const finish = () => { over = true; picks.forEach((p, i) => { const part = $(`[data-i="${i}"]`, host), b = bugs.has(p.id); if (b && !part.classList.contains('hit')) { part.classList.add('missed'); $('.arc-res', part).textContent = 'Missed bug' } }); const list = picks.filter(p => bugs.has(p.id)); done({ ok: found === 5 && wrong <= 2, explain: `<p>The five bugs were:</p><ul>${list.map(p => `<li><b>${esc(p.name)}</b>: ${esc(p.why)}</li>`).join('')}</ul>` }) };
+        host.querySelectorAll('.arc-src').forEach(b => b.onclick = () => { const c = b.nextElementSibling, on = c.hidden; c.hidden = !on; b.setAttribute('aria-expanded', on); b.textContent = on ? 'Hide markup' : 'Show markup' });
+        const finish = () => { over = true; picks.forEach((p, i) => { const part = $(`[data-i="${i}"]`, host), b = bugs.has(p.id); if (b && !part.classList.contains('hit')) { part.classList.add('missed'); $('.arc-res', part).textContent = 'Missed bug' } const c = $('code', part); if (c) c.hidden = false }); const list = picks.filter(p => bugs.has(p.id)); done({ ok: found === nb, explain: `<p>The ${nb} bugs were:</p><ul>${list.map(p => `<li><b>${esc(p.name)}</b>: ${esc(p.why)}</li>`).join('')}</ul>` }) };
         host.querySelectorAll('.arc-flag').forEach(b => b.onclick = () => {
-          if (over) return; const i = +b.closest('.arc-part').dataset.i, p = picks[i], part = b.closest('.arc-part'); if (b.getAttribute('aria-pressed') === 'true') return;
+          if (over) return; const part = b.closest('.arc-part'), p = picks[+part.dataset.i]; if (b.getAttribute('aria-pressed') === 'true') return;
           b.setAttribute('aria-pressed', 'true'); b.disabled = true; const bug = bugs.has(p.id); part.classList.add(bug ? 'hit' : 'miss'); $('.arc-res', part).textContent = bug ? 'Bug found' : 'Not a bug';
-          if (bug) found++; else wrong++; $('#au-count', host).textContent = `Found ${found} of 5. Wrong flags: ${wrong} of 3.`;
-          if (found === 5 || wrong >= 3) finish();
+          if (bug) found++; else wrong++; $('#au-count', host).textContent = `Found ${found} of ${nb}. Wrong flags: ${wrong} of ${maxWrong}.`;
+          if (found === nb || wrong >= maxWrong) finish();
         });
       }
     };
