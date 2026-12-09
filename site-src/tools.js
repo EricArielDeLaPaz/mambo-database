@@ -40,7 +40,7 @@ const toolsNarrow = matchMedia('(max-width:820px)');
 let toolPicked = false;
 function openToolMenu() {
   const side = $('#tside'), button = $('#tmenu'); if (!side || !button) return;
-  side.classList.add('open'); side.setAttribute('role', 'dialog'); side.setAttribute('aria-modal', 'true'); side.setAttribute('aria-label', 'Tools menu');
+  side.classList.add('open'); side.setAttribute('role', 'dialog'); side.setAttribute('aria-modal', 'true'); side.setAttribute('aria-label', side.dataset.label || 'Tools menu');
   $('#tback').hidden = false; button.setAttribute('aria-expanded', 'true'); document.body.classList.add('tmenu-open');
   /* Everything behind the menu is out of reach until it closes. */
   [$('#main'), ...document.body.children].filter(el => el.id !== 'app' && el.tagName !== 'SCRIPT' && !el.inert).forEach(el => { el.inert = true; el.dataset.behind = '1' });
