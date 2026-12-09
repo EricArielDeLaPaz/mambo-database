@@ -799,3 +799,4 @@ button.swb,button.grip,button.grip[class]{width:44px;height:44px;min-width:44px;
 @media (max-width:640px){.arc-panel{padding:16px}}
 @media (prefers-reduced-motion:no-preference){.arc-card{transition:border-color .15s}}
 .seg button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.tab[hidden]{display:none!important}
