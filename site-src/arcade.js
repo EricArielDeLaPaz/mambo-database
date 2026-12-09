@@ -1,7 +1,7 @@
 /* ===== Arcade: short games that train a designer's eye. Single player. Scores go to a leaderboard per game and mode. ===== */
 
 /* After the Cloudflare Worker is set up, put its address here (no trailing slash). While it is empty, scores stay on this device. */
-const ARCADE_API = '';
+const ARCADE_API = 'https://mambo-arcade.ericforall247.workers.dev';
 
 const ARCADE_CATS = [
   { id: 'taste', name: 'Taste Games', about: 'Decide what looks better, cleaner and fits the job.' },
