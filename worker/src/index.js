@@ -4,7 +4,7 @@
    Set ALLOWED_ORIGIN (for example https://ericarieldelapaz.github.io) so only the site can post. Scores are unverified: anyone can send one,
    so this guards against abuse (limits, name checks) but cannot prove a score was earned. */
 const BLOCKED = ['fuck', 'shit', 'cunt', 'bitch', 'nigg', 'fag', 'rape', 'nazi', 'hitler', 'whore', 'slut'];
-const MAX_SCORE = { timed: 30000, untimed: 4500 };
+const MAX_SCORE = { timed: 80000, untimed: 400000 };
 const clean = n => String(n || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
 const flat = n => n.toLowerCase().replace(/[01345$@!]/g, c => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', $: 's', '@': 'a', '!': 'i' }[c])).replace(/[^a-z]/g, '');
 
@@ -32,7 +32,7 @@ export default {
     if (!/^[a-z0-9-]{1,40}$/.test(game) || !['timed', 'untimed'].includes(board)) return json({ error: 'Bad request' }, 400);
     if (!name) return json({ error: 'Type a name first' }, 400);
     if (BLOCKED.some(w => flat(name).includes(w))) return json({ error: 'Please pick a different name' }, 400);
-    if (!(score >= 0 && score <= MAX_SCORE[board]) || !(ms >= 3000 && ms < 3600000) || rounds < 0 || rounds > 500) return json({ error: 'That score looks wrong' }, 400);
+    if (!(score >= 0 && score <= MAX_SCORE[board]) || !(ms >= 3000 && ms < 3600000) || rounds < 0 || rounds > 5000) return json({ error: 'That score looks wrong' }, 400);
     /* too fast to be a person: at most 6 answers a second */
     if (rounds && ms / rounds < 400) return json({ error: 'That score looks wrong' }, 400);
 
