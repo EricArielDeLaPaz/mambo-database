@@ -858,3 +858,4 @@ button.swb,button.grip,button.grip[class]{width:44px;height:44px;min-width:44px;
 @media (prefers-reduced-motion:reduce){.arc-card,.arc-chev{transition:none}.arc-card:hover{transform:none}}
 .arc .dbhead{justify-content:flex-start;flex-wrap:nowrap}.arc .dbhead h1{margin:0}
 .arc-grp summary{gap:8px;font-size:13px}.arc-grp summary .arc-ico{width:28px;height:28px}.arc-grp>ul{margin-left:16px}
+@media (min-width:821px){#tside.arc-side{display:flex;flex-direction:column}#tside.arc-side .arc-nav{order:1}#tside.arc-side .thead{order:2;margin-top:24px;padding-top:16px;border-top:1px solid var(--border)}}
