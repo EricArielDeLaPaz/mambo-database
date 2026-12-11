@@ -43,7 +43,7 @@ const aTile = (c, s, a, scale = 1) => `<span class="arc-tilein" style="zoom:${sc
 
 /* ============ Component States Bingo ============ */
 aDef({
-  id: 'component-states-bingo', cat: 'comp', name: 'Component States Bingo', points: 120, diff: true, about: 'Find every tile in the state that was called.',
+  id: 'component-states-bingo', time: 10, cat: 'comp', name: 'Component States Bingo', points: 120, diff: true, about: 'Find every tile in the state that was called.',
   how: 'A card of nine components appears and a state is called, such as Disabled. Select every tile that is in that state, then press Bingo. Easy: one kind of component. Medium: three kinds. Hard: all kinds, and more look-alike states such as hover, pressed and focus.',
   make(level) {
     const a = aPick(AUI.accents), comps = aShuffle(A_COMP_IDS).slice(0, level === 1 ? 1 : level === 2 ? 3 : 6), pool = level === 3 ? ['hover', 'focus', 'pressed', 'selected', 'default'] : ['focus', 'disabled', 'selected', 'error', 'loading', 'filled', 'hover', 'default'];
@@ -55,7 +55,7 @@ aDef({
     return {
       key: target + a + level + tiles.map(t => t.c + t.s).join('.'),
       build(host, done) {
-        host.innerHTML = `<p class="arc-q">Called: <b>${esc(aStateName(target))}</b>. Select every tile in that state.</p><div class="arc-bingo">${order.map((ti, n) => `<button type="button" class="arc-btile" data-t="${ti}" aria-pressed="false" aria-label="Tile ${n + 1}, ${A_COMP[tiles[ti].c].name}">${aTile(tiles[ti].c, tiles[ti].s, a)}</button>`).join('')}</div><p><button type="button" class="btn solid" id="bi-go">Bingo</button></p>`;
+        host.innerHTML = `<p class="arc-q">Select every <b>${esc(aStateName(target))}</b> tile.</p><div class="arc-bingo">${order.map((ti, n) => `<button type="button" class="arc-btile" data-t="${ti}" aria-pressed="false" aria-label="Tile ${n + 1}, ${A_COMP[tiles[ti].c].name}">${aTile(tiles[ti].c, tiles[ti].s, a)}</button>`).join('')}</div><p><button type="button" class="btn solid" id="bi-go">Bingo</button></p>`;
         const sel = new Set(); host.querySelectorAll('.arc-btile').forEach(b => b.onclick = () => { const i = +b.dataset.t; sel.has(i) ? sel.delete(i) : sel.add(i); b.setAttribute('aria-pressed', sel.has(i)) });
         $('#bi-go', host).onclick = () => {
           const want = new Set(tiles.map((t, i) => t.s === target ? i : -1).filter(i => i >= 0)), ok = want.size === sel.size && [...want].every(i => sel.has(i));
@@ -70,7 +70,7 @@ aDef({
 /* ============ State Detective ============ */
 const A_CONFUSE = { hover: ['focus', 'pressed'], focus: ['hover', 'selected'], pressed: ['hover', 'selected'], selected: ['focus', 'hover'], disabled: ['default', 'filled'], loading: ['disabled', 'pressed'], error: ['filled', 'focus'], filled: ['default', 'error'], default: ['disabled', 'hover'] };
 aDef({
-  id: 'state-detective', cat: 'comp', name: 'State Detective', points: 100, diff: true, about: 'Look closely and name the state this component is in.',
+  id: 'state-detective', time: 4, cat: 'comp', name: 'State Detective', points: 100, diff: true, about: 'Look closely and name the state this component is in.',
   how: 'One component is shown. Pick the state it is in. Easy: the choices are very different. Medium and hard: the wrong choices are states that look similar, so look at the border, the fill, the ring and the text.',
   make(level) {
     const c = aPick(A_COMP_IDS), st = aPick(A_COMP[c].states), a = aPick(AUI.accents), all = A_COMP[c].states.filter(s => s !== st), near = (A_CONFUSE[st] || []).filter(s => all.includes(s));
@@ -88,7 +88,7 @@ aDef({
 /* ============ Missing State ============ */
 const A_MISS_POOL = ['default', 'hover', 'focus', 'pressed', 'disabled', 'loading', 'selected', 'error', 'filled'];
 aDef({
-  id: 'missing-state', cat: 'comp', name: 'Missing State', points: 100, diff: true, about: 'A component spec is missing one state. Which one?',
+  id: 'missing-state', time: 4, cat: 'comp', name: 'Missing State', points: 100, diff: true, about: 'A component spec is missing one state. Which one?',
   how: 'The set shows a component in each of its states, with one slot empty. Pick the state that belongs in the empty slot. A complete spec covers every state a person can meet. Easy: the other choices do not apply to this component. Hard: they are real states for other components.',
   make(level) {
     const c = aPick(A_COMP_IDS), a = aPick(AUI.accents), states = A_COMP[c].states, miss = aPick(states.filter(s => s !== 'default')), others = A_MISS_POOL.filter(s => !states.includes(s)), hard = level === 3 ? A_MISS_POOL.filter(s => s !== miss && !states.includes(s)) : others;
@@ -96,7 +96,7 @@ aDef({
     return {
       key: c + miss + a + level,
       build(host, done) {
-        host.innerHTML = `<p class="arc-q">This ${esc(A_COMP[c].name)} set is missing a state. Which one?</p><div class="arc-specrow">${states.map((s, i) => `<div class="arc-spec${i === idx ? ' gap' : ''}"><div class="arc-specbox">${i === idx ? '<span aria-hidden="true">?</span><span class="sr">Missing state</span>' : aTile(c, s, a)}</div><span class="arc-speclab">${i === idx ? 'Missing' : esc(aStateName(s))}</span></div>`).join('')}</div><div class="arc-opts">${opts.map((o, i) => `<button type="button" class="btn" data-i="${i}">${esc(aStateName(o))}</button>`).join('')}</div>`;
+        host.innerHTML = `<p class="arc-q">Which state is missing from this ${esc(A_COMP[c].name)}?</p><div class="arc-specrow">${states.map((s, i) => `<div class="arc-spec${i === idx ? ' gap' : ''}"><div class="arc-specbox">${i === idx ? '<span aria-hidden="true">?</span><span class="sr">Missing state</span>' : aTile(c, s, a)}</div><span class="arc-speclab">${i === idx ? 'Missing' : esc(aStateName(s))}</span></div>`).join('')}</div><div class="arc-opts">${opts.map((o, i) => `<button type="button" class="btn" data-i="${i}">${esc(aStateName(o))}</button>`).join('')}</div>`;
         host.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const i = +b.dataset.i, ok = opts[i] === miss; b.classList.add(ok ? 'right' : 'wrong'); host.querySelector(`[data-i="${opts.indexOf(miss)}"]`).classList.add('right'); $('.arc-spec.gap .arc-specbox', host).innerHTML = aTile(c, miss, a); done({ ok, explain: `<p>The missing state is <b>${esc(aStateName(miss).toLowerCase())}</b>. ${esc(A_STATE_INFO[miss][1])}</p>` }) });
       }
     };

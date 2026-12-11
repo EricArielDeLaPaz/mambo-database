@@ -6,7 +6,7 @@ const A_FONT_MED = [...A_FONT_EASY, 'Nunito', 'Work Sans', 'Rubik', 'DM Sans', '
 const aFontNorm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const A_W_NAME = { 400: 'Regular', 700: 'Bold' };
 aDef({
-  id: 'name-that-font', cat: 'know', name: 'Name That Font', points: 130, diff: true, about: 'Look at a sample and type the name of the font.',
+  id: 'name-that-font', time: 10, cat: 'know', name: 'Name That Font', points: 130, diff: true, about: 'Look at a sample and type the name of the font.',
   how: 'A sample is set in a Google Font in Regular or Bold. Type the font family name and press Enter. Capital letters and spaces do not matter, so "playfairdisplay" works. You can also add the weight, such as "Inter Bold". Easy: 20 well-known fonts with a list to help you. Medium: about 50 fonts. Hard: any font in the Mambo library.',
   make(level) {
     const all = DATA.filter(e => e.type === 'typeface' && !/^Noto (Sans|Serif) (JP|KR|SC|Arabic|Devanagari|Hebrew|Thai)|Naskh/.test(e.name) && e.category !== 'monospace'), names = level === 1 ? A_FONT_EASY : level === 2 ? A_FONT_MED : all.map(e => e.name), pick = aPick(names.filter(n => all.some(x => x.name === n))), e = all.find(x => x.name === pick), w = (e.weights || []).includes(700) && Math.random() < .5 ? 700 : (e.weights || []).includes(400) ? 400 : e.weights[0];
@@ -14,7 +14,7 @@ aDef({
       key: e.name + w + level,
       build(host, done) {
         loadFontCss(e.name); const id = 'ntf' + Math.random().toString(36).slice(2, 6);
-        host.innerHTML = `<div class="arc-fontbox" id="${id}-s"><p class="note">Loading the font</p></div><form id="${id}-f" class="arc-fontform"><label class="f"><span class="f-t">Font name</span><input type="text" id="${id}-i" autocomplete="off" autocapitalize="off" spellcheck="false" ${level === 1 ? `list="${id}-l"` : ''} required></label>${level === 1 ? `<datalist id="${id}-l">${aShuffle(A_FONT_EASY).map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}<button type="submit" class="btn solid">Check</button></form><p class="note">Shown in ${A_W_NAME[w] || w}. Press Enter to check.</p>`;
+        host.innerHTML = `<p class="arc-q">Name this font.</p><div class="arc-fontbox" id="${id}-s"><p class="note">Loading the font</p></div><form id="${id}-f" class="arc-fontform"><label class="f"><span class="f-t">Font name</span><input type="text" id="${id}-i" autocomplete="off" autocapitalize="off" spellcheck="false" ${level === 1 ? `list="${id}-l"` : ''} required></label>${level === 1 ? `<datalist id="${id}-l">${aShuffle(A_FONT_EASY).map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}<button type="submit" class="btn solid">Check</button></form><p class="note">Shown in ${A_W_NAME[w] || w}. Press Enter to check.</p>`;
         const show = () => { $(`#${id}-s`, host).innerHTML = `<div style="font:${w} 56px/1.1 '${e.name}',${aFall(e)};word-break:break-word">Hamburgefonstiv</div><div style="font:${w} 24px/1.4 '${e.name}',${aFall(e)};margin-top:12px">Quick zephyrs blow, vexing daft Jim. 0123456789</div>` };
         (document.fonts ? Promise.race([document.fonts.load(`${w} 40px "${e.name}"`), new Promise(r => setTimeout(r, 2500))]) : Promise.resolve()).catch(() => { }).then(show);
         const inp = $(`#${id}-i`, host); inp.focus();
@@ -41,7 +41,7 @@ const A_LAWS = [
   ['Postel\'s Law', 'Be liberal in what you accept from others and conservative in what you send.', ['A phone field accepts spaces, dashes and brackets, then saves the number in one clean format.', 'A date field accepts 3/4/26 and March 4, 2026, and stores one standard date.']],
   ['Tesler\'s Law', 'Every system has some complexity that cannot be removed. Someone has to deal with it, the designer or the user.', ['A team decides to build a smart default for a complicated tax form so users do not have to understand it.', 'The designers take on the work of detecting the person\'s country so the form does not have to ask.']],
   ['Peak-End Rule', 'People judge an experience mostly by its most intense moment and by how it ended.', ['After a long sign-up, a team adds a warm, clear confirmation screen so the experience ends on a good note.', 'A delivery app focuses on making the last step, the handoff and the thank you, feel great.']],
-  ['Zeigarnik Effect', 'People remember unfinished tasks better than finished ones.', ['A profile page shows "Profile 70% complete" with a bar, which nudges people to finish.', 'A learning app shows an unfinished lesson on the home screen to bring learners back.']],
+  ['Zeigarnik Effect', 'People remember unfinished tasks better than finished ones.', ['A to-do app keeps unfinished tasks pinned at the top, where they stay on people\'s minds.', 'A learning app shows an unfinished lesson on the home screen to bring learners back.']],
   ['Goal-Gradient Effect', 'The closer people get to a goal, the more motivated they are to finish.', ['A loyalty card comes with two stamps already filled in, so it feels closer to done.', 'A checkout shows "Step 3 of 4" so people feel they are almost there.']],
   ['Serial Position Effect', 'People remember the first and last items in a list best.', ['A navigation bar puts the most important links at the start and the end, with less important ones in the middle.', 'A mobile tab bar puts Home first and Account last, and the less used tabs between them.']],
   ['Aesthetic-Usability Effect', 'People see attractive designs as easier to use, and are more forgiving of small problems.', ['A team polishes the look of a prototype and testers say it feels simpler, even though the flow did not change.', 'Users forgive a slow page more readily when the design looks clean and well made.']],
@@ -49,15 +49,15 @@ const A_LAWS = [
   ['Parkinson\'s Law', 'A task expands to fill the time available for it.', ['A product manager sets short deadlines for design reviews so the work does not drag on.', 'A team that has two weeks for a simple task notices it takes the whole two weeks.']],
 ];
 aDef({
-  id: 'ux-law-match', cat: 'know', name: 'UX Law Match', points: 100, about: 'Match a design decision to the UX law behind it.',
+  id: 'ux-law-match', time: 6, cat: 'know', name: 'UX Law Match', points: 100, about: 'Match a design decision to the UX law behind it.',
   how: 'Each round describes a design decision. Pick the law, effect or principle that explains it. The laws come from psychology and design, and the explanations list what each one says.',
   make() {
-    const i = aInt(0, A_LAWS.length - 1), L = A_LAWS[i], s = aInt(0, L[2].length - 1), similar = { 0: [1, 13], 1: [0, 3], 5: [4, 6], 4: [5, 6], 6: [4, 5], 12: [13, 11], 13: [12, 11], 7: [15, 14], 14: [15, 7] }, near = (similar[i] || []).map(k => A_LAWS[k]);
-    const wrong = [...near, ...aShuffle(A_LAWS.filter(x => x !== L && !near.includes(x)))].slice(0, 3), opts = aShuffle([L, ...wrong]);
+    const i = aInt(0, A_LAWS.length - 1), L = A_LAWS[i], s = aInt(0, L[2].length - 1), clash = [[1, 3], [4, 5, 6, 7], [8, 15], [9, 10], [11, 12, 13, 14], [16, 17]].find(c => c.includes(i)) || [], skip = clash.map(k => A_LAWS[k]);
+    const wrong = aShuffle(A_LAWS.filter(x => !skip.includes(x) && x !== L)).slice(0, 3), opts = aShuffle([L, ...wrong]);
     return {
       key: i + '.' + s,
       build(host, done) {
-        host.innerHTML = `<p class="arc-q">${esc(L[2][s])}</p><p>Which law is at work?</p><div class="arc-opts">${opts.map((o, k) => `<button type="button" class="btn" data-i="${k}">${esc(o[0])}</button>`).join('')}</div>`;
+        host.innerHTML = `<p class="arc-q">Which law explains this?</p><p class="arc-scn">${esc(L[2][s])}</p><div class="arc-opts">${opts.map((o, k) => `<button type="button" class="btn" data-i="${k}">${esc(o[0])}</button>`).join('')}</div>`;
         host.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const k = +b.dataset.i, ok = opts[k] === L; b.classList.add(ok ? 'right' : 'wrong'); host.querySelector(`[data-i="${opts.indexOf(L)}"]`).classList.add('right'); done({ ok, explain: `<p>It is <b>${esc(L[0])}</b>. ${esc(L[1])}${ok ? '' : ` You chose ${esc(opts[k][0])}: ${esc(opts[k][1])}`}</p>` }) });
       }
     };
@@ -89,7 +89,7 @@ const A_PATTERNS = [
   { n: 'Badge', g: 'feed', d: 'A small count or dot on an icon that signals something new or unread.', m: () => aPx('<span style="position:relative;display:inline-grid;place-items:center;width:44px;height:44px;border:1.5px solid #404040;border-radius:10px">🔔<span style="position:absolute;top:-8px;right:-8px;min-width:20px;height:20px;padding:0 4px;box-sizing:border-box;border-radius:10px;background:#B91C1C;color:#fff;font:700 12px/20px Inter,sans-serif;text-align:center">3</span></span>') },
 ];
 aDef({
-  id: 'pattern-name', cat: 'know', name: 'Pattern Name', points: 100, diff: true, about: 'Name the UI pattern you are looking at.',
+  id: 'pattern-name', time: 4, cat: 'know', name: 'Pattern Name', points: 100, diff: true, about: 'Name the UI pattern you are looking at.',
   how: 'A small interface piece is shown. Pick its name. Easy: the choices are very different. Medium and hard: the choices come from the same family, such as the overlays or the navigation patterns, so you need to know the exact name.',
   make(level) {
     const P = aPick(A_PATTERNS), same = A_PATTERNS.filter(x => x !== P && x.g === P.g), diff = A_PATTERNS.filter(x => x !== P && x.g !== P.g), wrong = (level === 1 ? aShuffle(diff) : [...aShuffle(same).slice(0, level === 3 ? 3 : 2), ...aShuffle(diff)]).slice(0, 3), opts = aShuffle([P, ...wrong]);
@@ -139,7 +139,7 @@ const A_WORD_PAIRS = [
   ['hint', 'Help under a password field', { l: 'Password', t: 'Use 8 or more characters with a number.' }, { l: 'Password', t: 'Password must satisfy complexity requirements.' }, 'Say the rule in plain words before people break it.'],
 ];
 aDef({
-  id: 'word-choice', cat: 'know', name: 'Word Choice', points: 100, about: 'Two ways to say it. Pick the words that serve people best.',
+  id: 'word-choice', time: 4, cat: 'know', name: 'Word Choice', points: 100, about: 'Two ways to say it. Pick the words that serve people best.',
   how: 'Each round shows the same interface moment with two different texts. Pick the one that is clearer, kinder and more useful. Good microcopy is specific, says what happens next, uses everyday words and never blames the person.',
   make() {
     const i = aInt(0, A_WORD_PAIRS.length - 1), [kind, ctx, good, bad, why] = A_WORD_PAIRS[i], flip = aSide();

@@ -11,10 +11,11 @@ const aLvl = level => Math.max(1, Math.min(3, level));
 
 /* ============ Which is Better? ============ */
 aDef({
-  id: 'which-is-better', cat: 'taste', name: 'Which is Better?', about: 'Two designs, one brief. Pick the one that does the job better.',
+  id: 'which-is-better', time: 3, cat: 'taste', name: 'Which is Better?', about: 'Two designs, one brief. Pick the one that does the job better.', diff: true,
   how: 'Read the brief, then choose the design that suits it best. The designs change every round: different components, brands, colors, fonts and flaws. Look at contrast, spacing, alignment, consistency and touch targets.',
-  make() {
-    const fid = aPick(aui.flawIds.filter(f => f !== 'offscale')), f = aui.flaws[fid], good = aui.base(), s = aPick([1, 1, 2]), bad = f.apply(good, s), flip = aSide();
+  make(level) {
+    let fid, f, good, s = aLvl(level), bad; for (let t = 0; t < 30; t++) { fid = aPick(aui.flawIds.filter(f => f !== 'offscale')); f = aui.flaws[fid]; good = aui.base(); bad = f.apply(good, s); if (aui.render(good) !== aui.render(bad)) break }
+    const flip = aSide();
     return {
       key: aui.sig(good) + fid + s,
       build(host, done) {
@@ -27,17 +28,17 @@ aDef({
 
 /* ============ Cleaner Wins ============ */
 aDef({
-  id: 'cleaner-wins', cat: 'taste', name: 'Cleaner Wins', about: 'Four versions of one design. Rank them from cleanest to messiest.',
+  id: 'cleaner-wins', time: 8, cat: 'taste', name: 'Cleaner Wins', about: 'Four versions of one design. Rank them from cleanest to messiest.', diff: true,
   how: 'Click the designs in order, starting with the cleanest and ending with the messiest. Each version has more problems than the one before it.',
-  make() {
-    const ids = aShuffle(aui.flawIds.filter(f => !['offscale', 'hierarchy'].includes(f))).slice(0, 3), v = [aui.base()];
-    ids.forEach(id => v.push(aui.flaws[id].apply(v[v.length - 1], 2)));
+  make(level) {
+    let ids, v, st = Math.min(2, aLvl(level));
+    for (let t = 0; t < 30; t++) { ids = aShuffle(aui.flawIds.filter(f => !['offscale', 'hierarchy'].includes(f))).slice(0, 3); v = [aui.base()]; ids.forEach(id => v.push(aui.flaws[id].apply(v[v.length - 1], st))); if (new Set(v.map(aui.render)).size === 4) break }
     const order = aShuffle([0, 1, 2, 3]);
     return {
       key: aui.sig(v[0]) + ids.join(''),
       build(host, done) {
         let picked = [];
-        host.innerHTML = `<p class="arc-q">Click these ${aui.noun(v[0])}s in order: cleanest first, messiest last.</p><div class="arc-pair four">${order.map((k, i) => `<button type="button" class="arc-pick" data-k="${k}"><span class="arc-tag rank" aria-hidden="true"></span><span class="sr">Design ${i + 1}</span><span class="arc-in">${aui.render(v[k])}</span></button>`).join('')}</div><p><button type="button" class="btn" id="cw-reset">Start the order again</button></p>`;
+        host.innerHTML = `<p class="arc-q">Click from cleanest to messiest.</p><div class="arc-pair four">${order.map((k, i) => `<button type="button" class="arc-pick" data-k="${k}"><span class="arc-tag rank" aria-hidden="true"></span><span class="sr">Design ${i + 1}</span><span class="arc-in">${aui.render(v[k])}</span></button>`).join('')}</div><p><button type="button" class="btn" id="cw-reset">Start the order again</button></p>`;
         const paint = () => host.querySelectorAll('[data-k]').forEach(b => { const n = picked.indexOf(+b.dataset.k); b.querySelector('.rank').textContent = n >= 0 ? n + 1 : ''; b.classList.toggle('picked', n >= 0); b.setAttribute('aria-pressed', n >= 0) });
         host.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
           const k = +b.dataset.k; if (picked.includes(k)) return; picked.push(k); paint();
@@ -54,7 +55,7 @@ aDef({
 
 /* ============ Spot the Off One ============ */
 aDef({
-  id: 'spot-the-off-one', cat: 'taste', name: 'Spot the Off One', about: 'Four designs that look the same. One has a flaw.', diff: true,
+  id: 'spot-the-off-one', time: 4, cat: 'taste', name: 'Spot the Off One', about: 'Four designs that look the same. One has a flaw.', diff: true,
   how: 'Three of the designs are identical and one has a design flaw. Click the odd one. On easy the flaw is clear. On hard it is subtle.',
   make(level) {
     const fid = aPick(aui.flawIds.filter(f => !['hierarchy'].includes(f))), f = aui.flaws[fid], b = aui.base(), odd = aInt(0, 3), bad = f.apply(b, aLvl(level));
@@ -62,7 +63,7 @@ aDef({
       key: aui.sig(b) + fid + level,
       build(host, done) {
         const cards = [0, 1, 2, 3].map(i => aui.render(i === odd ? bad : b));
-        aPicks(host, `One ${aui.noun(b)} has ${f.name}. Which one?`, cards, odd, () => `<p>Design ${odd + 1} was the odd one. ${f.why(b, bad)}</p>`, done, { numbers: true });
+        aPicks(host, `Which one has ${f.name}?`, cards, odd, () => `<p>Design ${odd + 1} was the odd one. ${f.why(b, bad)}</p>`, done, { numbers: true });
       }
     };
   }
@@ -70,7 +71,7 @@ aDef({
 
 /* ============ Squint Test ============ */
 aDef({
-  id: 'squint-test', cat: 'taste', name: 'Squint Test', about: 'Blur the details. Which design still shows you where to look?', diff: true,
+  id: 'squint-test', time: 3, cat: 'taste', name: 'Squint Test', about: 'Blur the details. Which design still shows you where to look?', diff: true,
   how: 'Both designs are blurred, like squinting at them. Without reading the words, decide which one makes the main action easiest to find. Size, weight, color and a filled button guide the eye even when the text is fuzzy.',
   make(level) {
     const kinds = ['card', 'notice', 'pricing', 'product', 'tabs', 'player'], good = { ...aui.base(), kind: aPick(kinds) }, bad = aui.flaws.hierarchy.apply(good, aLvl(level)), flip = aSide();
@@ -78,7 +79,7 @@ aDef({
       key: aui.sig(good) + level,
       build(host, done) {
         const pair = flip ? [bad, good] : [good, bad], ans = flip ? 1 : 0;
-        aPicks(host, `Squint. Which ${aui.noun(good)} makes the main action easiest to find?`, pair.map(aui.render), ans, () => `<p>Design ${'AB'[ans]} is clearer. ${aui.flaws.hierarchy.why(good, bad)} Here they are without the blur:</p><div class="arc-pair">${pair.map(aui.render).map(h => `<div class="arc-in">${h}</div>`).join('')}</div>`, done, { style: 'filter:blur(2.6px) grayscale(.25)' });
+        aPicks(host, 'Squint. Which main action stands out most?', pair.map(aui.render), ans, () => `<p>Design ${'AB'[ans]} is clearer. ${aui.flaws.hierarchy.why(good, bad)} Here they are without the blur:</p><div class="arc-pair">${pair.map(aui.render).map(h => `<div class="arc-in">${h}</div>`).join('')}</div>`, done, { style: 'filter:blur(2.6px) grayscale(.25)' });
       }
     };
   }
@@ -86,7 +87,7 @@ aDef({
 
 /* ============ Spacing Sense ============ */
 aDef({
-  id: 'spacing-sense', cat: 'taste', name: 'Spacing Sense', about: 'Which design has the better rhythm?', diff: true,
+  id: 'spacing-sense', time: 3, cat: 'taste', name: 'Spacing Sense', about: 'Which design has the better rhythm?', diff: true,
   how: 'One design uses steady spacing on the 4-point scale (4, 8, 12, 16, 20, 24, 32). The other has gaps that jump around or sit between the steps. Pick the one with the better rhythm. On hard the difference is a pixel or two.',
   make(level) {
     const fid = aPick(['uneven', 'offscale']), f = aui.flaws[fid], good = { ...aui.base(), kind: aPick(['list', 'form', 'stats', 'toggles', 'pricing', 'tabs', 'card', 'profile']) }, bad = f.apply(good, aLvl(level)), flip = aSide();
@@ -94,7 +95,7 @@ aDef({
       key: aui.sig(good) + fid + level,
       build(host, done) {
         const pair = flip ? [bad, good] : [good, bad], ans = flip ? 1 : 0;
-        aPicks(host, `Which ${aui.noun(good)} uses spacing better?`, pair.map(aui.render), ans, () => `<p>Design ${'AB'[ans]} is better. ${f.why(good, bad)}</p>`, done);
+        aPicks(host, 'Which one has better spacing?', pair.map(aui.render), ans, () => `<p>Design ${'AB'[ans]} is better. ${f.why(good, bad)}</p>`, done);
       }
     };
   }
@@ -102,7 +103,7 @@ aDef({
 
 /* ============ Mood Match ============ */
 aDef({
-  id: 'mood-match', cat: 'taste', name: 'Mood Match', about: 'Match the design to the brand it was made for.',
+  id: 'mood-match', time: 4, cat: 'taste', name: 'Mood Match', about: 'Match the design to the brand it was made for.',
   how: 'You get a brand. Four designs show the same content in different styles. Pick the one whose colors, type and shapes fit the brand.',
   make() {
     const mood = aPick(A_MOODS), others = aShuffle(A_MOODS.filter(m => m !== mood)).slice(0, 3), all = aShuffle([mood, ...others]), base = aui.base(), kind = aPick(['card', 'notice', 'list', 'pricing', 'product', 'profile', 'tabs', 'stats']);
@@ -117,7 +118,7 @@ aDef({
 /* ============ Palette Fit ============ */
 const aWord = s => s.replace(/-/g, ' and ').replace('food and beverage', 'food and drink');
 aDef({
-  id: 'palette-fit', cat: 'taste', name: 'Palette Fit', about: 'Pick the color set that suits the product.',
+  id: 'palette-fit', time: 4, cat: 'taste', name: 'Palette Fit', about: 'Pick the color set that suits the product.',
   how: 'Read what the product is and the feeling it needs. Pick the color set that fits. The palettes come from the Mambo color library, which lists the industries and moods each one suits.',
   make() {
     const sets = DATA.filter(e => e.type === 'color' && (e.industries || []).some(i => i !== 'all') && e.mood), ans = aPick(sets), ind = ans.industries.find(i => i !== 'all'), mood = ans.mood.split(',')[0].trim().toLowerCase();
@@ -126,7 +127,7 @@ aDef({
     const draw = e => { const r = e.roles; return aui.render({ ...base, bg: r.bg, ink: r.ink, sub: r['text-secondary'], line: r.surface, acc: r.primary, accInk: r['primary-text'], ghost: false }) };
     return {
       key: ans.id + base.kind,
-      build(host, done) { aPicks(host, `Which palette suits a ${esc(aWord(ind))} product that should feel ${esc(mood)}?`, all.map(draw), all.indexOf(ans), () => `<p>Design ${all.indexOf(ans) + 1} is <b>${esc(ans.name)}</b>. ${esc(ans.summary)} It suits ${esc(ans.industries.filter(i => i !== 'all').map(aWord).join(', '))} and reads as ${esc(ans.mood.toLowerCase())}.</p>`, done, { numbers: true }) }
+      build(host, done) { aPicks(host, `Best palette for a ${esc(aWord(ind))} product that feels ${esc(mood)}?`, all.map(draw), all.indexOf(ans), () => `<p>Design ${all.indexOf(ans) + 1} is <b>${esc(ans.name)}</b>. ${esc(ans.summary)} It suits ${esc(ans.industries.filter(i => i !== 'all').map(aWord).join(', '))} and reads as ${esc(ans.mood.toLowerCase())}.</p>`, done, { numbers: true }) }
     };
   }
 });
@@ -156,7 +157,7 @@ aui.readFlaws = {
   justify: { name: 'justified text in a narrow column', apply: () => ({ align: 'justify' }), why: () => 'Justified text in a narrow column leaves uneven gaps between words. Left-aligned text keeps the spacing steady.' },
 };
 aDef({
-  id: 'readability-duel', cat: 'taste', name: 'Readability Duel', about: 'Same words, two ways to set them. Which is easier to read?', diff: true,
+  id: 'readability-duel', time: 3, cat: 'taste', name: 'Readability Duel', about: 'Same words, two ways to set them. Which is easier to read?', diff: true,
   how: 'Both blocks say exactly the same thing. Pick the one that is easier to read. Look at size, line spacing, contrast, weight and letter spacing. On hard the difference is small.',
   make(level) {
     const fid = aPick(Object.keys(aui.readFlaws)), f = aui.readFlaws[fid], txt = aPick(A_PASSAGES), font = aPick(AUI.fonts), s = fid === 'caps' || fid === 'justify' ? 1 : aLvl(level);
@@ -164,7 +165,7 @@ aDef({
     const draw = p => `<div style="background:#fff;border:1px solid #E5E5E5;border-radius:12px;padding:20px;font:${p.wt} ${p.size}px/${p.lh} ${font};color:${p.color};letter-spacing:${p.ls};text-align:${p.align};${p.caps ? 'text-transform:uppercase;' : ''}hyphens:none">${esc(txt)}</div>`;
     return {
       key: fid + s + font + txt.slice(0, 18),
-      build(host, done) { const pair = flip ? [bad, good] : [good, bad], ans = flip ? 1 : 0; aPicks(host, 'Which one is easier to read?', pair.map(draw), ans, () => `<p>Design ${'AB'[ans]} is easier to read. The other has ${f.name}. ${f.why(s, good)}</p>`, done) }
+      build(host, done) { const pair = flip ? [bad, good] : [good, bad], ans = flip ? 1 : 0; aPicks(host, 'Which is easier to read?', pair.map(draw), ans, () => `<p>Design ${'AB'[ans]} is easier to read. The other has ${f.name}. ${f.why(s, good)}</p>`, done) }
     };
   }
 });
@@ -172,7 +173,7 @@ aDef({
 /* ============ Type Pair ============ */
 const aFall = e => ({ serif: 'serif', monospace: 'monospace', handwriting: 'cursive', display: 'serif' })[e.category] || 'sans-serif';
 aDef({
-  id: 'type-pair', cat: 'taste', name: 'Type Pair', about: 'Pick the body font that pairs best with a headline font.',
+  id: 'type-pair', time: 5, cat: 'taste', name: 'Type Pair', about: 'Pick the body font that pairs best with a headline font.',
   how: 'A headline is set in one font. Choose the body font that works best with it. Good pairs differ clearly in role or feel without clashing. Poor pairs are too alike, too decorative to read, or fight for attention. Read the guide on typefaces for the full story.',
   make() {
     const faces = DATA.filter(e => e.type === 'typeface'), byName = new Map(faces.map(e => [e.name, e]));
@@ -186,7 +187,7 @@ aDef({
     return {
       key: head.id + good.id + opts.map(o => o.e.id).join(''),
       build(host, done) {
-        aPicks(host, `Headline font: <b>${esc(head.name)}</b>. Which body font pairs best with it?`, opts.map(o => `<div style="background:#fff;border:1px solid #E5E5E5;border-radius:12px;padding:20px;color:#0A0A0A"><div style="font:${(head.weights || []).includes(700) ? 700 : (head.weights || [400])[0]} 26px/1.2 '${head.name}', ${aFall(head)};margin-bottom:8px">${esc(line)}</div><div style="font:400 15px/1.55 '${o.e.name}', ${aFall(o.e)};color:#262626">${esc(body)}</div></div>`), ans, () => `<p>Design ${ans + 1} pairs best. ${opts.map((o, i) => `<b>Design ${i + 1}</b> uses ${esc(o.e.name)}: ${o.why}`).join(' ')}</p>`, done, { numbers: true });
+        aPicks(host, `Best body font to pair with <b>${esc(head.name)}</b>?`, opts.map(o => `<div style="background:#fff;border:1px solid #E5E5E5;border-radius:12px;padding:20px;color:#0A0A0A"><div style="font:${(head.weights || []).includes(700) ? 700 : (head.weights || [400])[0]} 26px/1.2 '${head.name}', ${aFall(head)};margin-bottom:8px">${esc(line)}</div><div style="font:400 15px/1.55 '${o.e.name}', ${aFall(o.e)};color:#262626">${esc(body)}</div></div>`), ans, () => `<p>Design ${ans + 1} pairs best. ${opts.map((o, i) => `<b>Design ${i + 1}</b> uses ${esc(o.e.name)}: ${o.why}`).join(' ')}</p>`, done, { numbers: true });
       }
     };
   }
@@ -208,7 +209,7 @@ const aDevUI = {
   tv: (a, f, t) => `<div style="width:240px;height:135px;border-radius:6px;border:5px solid #1F1F1F;background:#0F172A;color:#fff;padding:12px;font-family:${f}"><div style="font:800 20px ${f}">${esc(t.n)}</div><div style="display:flex;gap:10px;margin-top:14px">${[0, 1, 2].map(i => `<div style="width:68px;height:56px;border-radius:8px;background:${i ? '#1E293B' : a};outline:${i ? 'none' : '3px solid #fff'};outline-offset:2px;display:grid;place-items:center;font:700 13px ${f}">${esc(t.items[i].split(' ')[0])}</div>`).join('')}</div></div>`,
 };
 aDef({
-  id: 'device-match', cat: 'taste', name: 'Device Match', about: 'Drag each design onto the device it was made for.',
+  id: 'device-match', time: 12, cat: 'taste', name: 'Device Match', about: 'Drag each design onto the device it was made for.',
   how: 'Three designs are shown. Drag each one onto the device it suits, or pick a device from the list under it. Then press Check. Think about screen size, how far away people are, and whether they use a finger, a mouse or a remote.',
   make() {
     const devs = aShuffle(Object.keys(A_DEV)).slice(0, 3), t = aPick(AUI.topics), a = aPick(AUI.accents), f = aPick(AUI.fonts), order = aShuffle(devs.slice());
