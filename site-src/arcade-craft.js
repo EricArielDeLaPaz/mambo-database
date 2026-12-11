@@ -36,7 +36,7 @@ const A_DARK = [
     good: (t, a) => aMBox(`<b style="font-size:22px">Free for 7 days</b><span>Then $79.99 per year. We will email you 3 days before you are charged.</span>${aMB(a, 'Start free trial')}`) },
 ];
 aDef({
-  id: 'dark-pattern-spotter', cat: 'craft', name: 'Dark Pattern Spotter', points: 120, about: 'Spot the tricks that work against the people using them.',
+  id: 'dark-pattern-spotter', time: 5, cat: 'craft', name: 'Dark Pattern Spotter', points: 120, about: 'Spot the tricks that work against the people using them.',
   how: 'Some rounds show a screen and ask you to name the dark pattern from four choices. Others show two versions of the same screen and ask which one treats people honestly. Dark patterns, also called deceptive patterns, trick people into choices they did not mean to make.',
   make() {
     const p = aPick(A_DARK), t = aPick(AUI.topics), a = aPick(AUI.accents), kind = Math.random() < .5 ? 'name' : 'fair', flip = aSide();
@@ -45,7 +45,7 @@ aDef({
       build(host, done) {
         if (kind === 'fair') {
           const pair = flip ? [p.bad, p.good] : [p.good, p.bad], ans = flip ? 1 : 0;
-          return aPicks(host, 'Which screen treats people honestly?', pair.map(f => `<div class="arc-miniui">${f(t, a)}</div>`), ans, () => `<p>Design ${'AB'[ans]} is the honest one. The other is <b>${esc(p.name)}</b>: ${esc(p.what)}</p>`, done);
+          return aPicks(host, 'Which screen is honest?', pair.map(f => `<div class="arc-miniui">${f(t, a)}</div>`), ans, () => `<p>Design ${'AB'[ans]} is the honest one. The other is <b>${esc(p.name)}</b>: ${esc(p.what)}</p>`, done);
         }
         const opts = aShuffle([p, ...aShuffle(A_DARK.filter(x => x !== p)).slice(0, 3)]);
         host.innerHTML = `<div class="arc-miniui arc-solo">${p.bad(t, a)}</div><p class="arc-q">Which dark pattern is this?</p><div class="arc-opts">${opts.map((o, i) => `<button type="button" class="btn" data-i="${i}">${esc(o.name)}</button>`).join('')}</div>`;
@@ -106,14 +106,14 @@ const A_RS_WHY = {
   tight: 'It stacks correctly but the text, spacing and touch targets are too small. Keep body text near 16px and targets at least 44px.',
 };
 aDef({
-  id: 'responsive-squeeze', cat: 'craft', name: 'Responsive Squeeze', points: 120, diff: true, about: 'Pick the layout that adapts best to a small phone screen.',
+  id: 'responsive-squeeze', time: 5, cat: 'craft', name: 'Responsive Squeeze', points: 120, diff: true, about: 'Pick the layout that adapts best to a small phone screen.',
   how: 'You are told how a layout looks on desktop. Each option shows it on a 320px phone. Pick the one that adapts well: content stacked, text still readable, touch targets large, nothing cut off. Wrong answers squeeze the desktop layout, let it run off the edge, or (on hard) stack it with text and targets that are too small.',
   make(level) {
     const kind = aPick(Object.keys(A_RS)), t = aPick(AUI.topics), a = aPick(AUI.accents), bads = level === 1 ? ['shrunk', 'clipped'] : level === 2 ? ['shrunk', 'clipped', 'tight'] : ['tight', 'shrunk'], opts = aShuffle(['good', ...bads]), ans = opts.indexOf('good'), K = A_RS[kind];
     return {
       key: kind + t.n + a + opts.join('') + level,
       build(host, done) {
-        aPicks(host, `On desktop this is ${K.desk}. Which version works best on a 320px phone?`, opts.map(m => `<div class="arc-phone"><div class="arc-phonein">${K.render(m, a, t)}</div></div>`), ans, () => `<p>Design ${ans + 1} works. It stacks the content, keeps text at a readable size and uses large touch targets. ${opts.map((m, i) => m === 'good' ? '' : `<b>Design ${i + 1}</b>: ${A_RS_WHY[m]}`).join(' ')}</p>`, done, { numbers: true });
+        aPicks(host, `Desktop: ${K.desk}. Best on a 320px phone?`, opts.map(m => `<div class="arc-phone"><div class="arc-phonein">${K.render(m, a, t)}</div></div>`), ans, () => `<p>Design ${ans + 1} works. It stacks the content, keeps text at a readable size and uses large touch targets. ${opts.map((m, i) => m === 'good' ? '' : `<b>Design ${i + 1}</b>: ${A_RS_WHY[m]}`).join(' ')}</p>`, done, { numbers: true });
       }
     };
   }

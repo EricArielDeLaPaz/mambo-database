@@ -8,4 +8,4 @@ const A_GAME_ICON = {
   'component-states-bingo': 'check', 'state-detective': 'zoom-in', 'missing-state': 'help',
   'hex-hunter': 'hash', 'contrast-guesser': 'sliders', 'name-that-font': 'bookmark', 'ux-law-match': 'flag', 'pattern-name': 'sidebar', 'word-choice': 'message',
 };
-const aIconOf = g => g.random ? 'shuffle' : A_GAME_ICON[g.id] || 'star';
+const aIconOf = g => g.icon || A_GAME_ICON[g.id] || 'star';

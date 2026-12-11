@@ -95,7 +95,7 @@ const A_KB_TASKS = {
   },
 };
 aDef({
-  id: 'keyboard-only', cat: 'access', name: 'Keyboard Only', points: 120, about: 'The mouse is off. Finish the task with the keyboard alone.',
+  id: 'keyboard-only', time: 15, cat: 'access', name: 'Keyboard Only', points: 120, about: 'The mouse is off. Finish the task with the keyboard alone.',
   how: 'Each round shows a small interface and a task. The mouse does not work here, as for many people who cannot use one. Use Tab and Shift+Tab to move, Space and Enter to press things, and the arrow keys inside groups, lists and menus. If you are stuck, use Show me how.',
   make() {
     const name = aPick(Object.keys(A_KB_TASKS)), T = A_KB_TASKS[name]();
@@ -136,7 +136,7 @@ const A_STATUS = [
 const A_STATUS_WORDS = [['Good', '#15803D', '✓'], ['Slow', '#B45309', '▲'], ['Down', '#B91C1C', '✕']];
 const A_ACCESS_LENS = {};
 aDef({
-  id: 'colorblind-lens', cat: 'access', name: 'Colorblind Lens', points: 100, diff: true, about: 'Spot the colors and designs that fail for people with color vision differences.',
+  id: 'colorblind-lens', time: 5, cat: 'access', name: 'Colorblind Lens', points: 100, diff: true, about: 'Spot the colors and designs that fail for people with color vision differences.',
   how: 'You get a type of color blindness, such as deuteranopia (no green cones). Some rounds show four colors and ask which two look almost the same to that person. Others ask which design still works when color is not enough. About 1 in 12 men and 1 in 200 women have a color vision difference.',
   make(level) {
     const r = Math.random(), kind = r < .5 ? 'pair' : r < .75 ? 'status' : 'legend', type = kind === 'pair' ? aPick(A_CVD_TYPES) : aPick(['protanopia', 'deuteranopia']), c = CVD[type], who = `${c.label} (${c.about})`;
@@ -147,7 +147,7 @@ aDef({
         return {
           key: cols.join('') + type,
           build(host, done) {
-            host.innerHTML = `<p class="arc-q">A person with <b>${esc(who)}</b> sees these colors. Which <b>two</b> look almost the same to them?</p><div class="arc-opts sw big">${sw.map((h, i) => `<button type="button" class="arc-sw" data-i="${i}" aria-pressed="false" aria-label="Color ${i + 1}, ${h}" style="background:${h};color:${aInk(h)}"><span aria-hidden="true">${i + 1}</span></button>`).join('')}</div><p class="note">Choose two colors.</p>`;
+            host.innerHTML = `<p class="arc-q">With <b>${esc(who)}</b>, which <b>two</b> colors look alike?</p><div class="arc-opts sw big">${sw.map((h, i) => `<button type="button" class="arc-sw" data-i="${i}" aria-pressed="false" aria-label="Color ${i + 1}, ${h}" style="background:${h};color:${aInk(h)}"><span aria-hidden="true">${i + 1}</span></button>`).join('')}</div><p class="note">Choose two colors.</p>`;
             const sel = []; host.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
               const i = +b.dataset.i, k = sel.indexOf(i); if (k >= 0) { sel.splice(k, 1); b.setAttribute('aria-pressed', 'false'); return } if (sel.length >= 2) return; sel.push(i); b.setAttribute('aria-pressed', 'true');
               if (sel.length === 2) { const got = sel.slice().sort(), ok = got[0] === ans[0] && got[1] === ans[1]; done({ ok, explain: `<p>Colors ${ans[0] + 1} and ${ans[1] + 1} are the pair. With ${esc(c.label.toLowerCase())} they become the nearly identical colors below, so color alone cannot tell them apart.</p><div class="arc-opts sw">${sw.map(h => `<span class="arc-sw show" style="background:${simHex(h, type)}"></span>`).join('')}</div>` }) }
@@ -166,7 +166,7 @@ aDef({
       key: kind + type + rows.join('') + stat.join(''),
       build(host, done) {
         const pair = flip ? [goodH, badH] : [badH, goodH], ans = flip ? 0 : 1;
-        aPicks(host, `Which ${useLegend ? 'chart' : 'status list'} still works for a person with <b>${esc(who)}</b>?`, pair.map(h => `<div class="arc-miniui">${h}</div>`), ans, () => `<p>Design ${ans + 1} works. ${useLegend ? 'The lines differ by dash pattern and have labels at their ends, so nobody has to tell red from green.' : 'Each status has a word and a shape next to its color.'} The other uses red and green alone, and for ${esc(c.label.toLowerCase())} those colors can look alike. Color should never be the only way to show something.</p>`, done);
+        aPicks(host, `Which ${useLegend ? 'chart' : 'status list'} works with <b>${esc(who)}</b>?`, pair.map(h => `<div class="arc-miniui">${h}</div>`), ans, () => `<p>Design ${ans + 1} works. ${useLegend ? 'The lines differ by dash pattern and have labels at their ends, so nobody has to tell red from green.' : 'Each status has a word and a shape next to its color.'} The other uses red and green alone, and for ${esc(c.label.toLowerCase())} those colors can look alike. Color should never be the only way to show something.</p>`, done);
       }
     };
   }
@@ -188,7 +188,7 @@ function aTapLoop(arena, badge, level) {
   requestAnimationFrame(step);
 }
 aDef({
-  id: 'tap-target-trial', cat: 'access', name: 'Tap Target Trial', points: 200, diff: true, about: 'Hit small buttons, sometimes with shaky hands. Feel why target size matters.',
+  id: 'tap-target-trial', time: 6, cat: 'access', name: 'Tap Target Trial', points: 200, diff: true, about: 'Hit small buttons, sometimes with shaky hands. Feel why target size matters.',
   how: 'You are told which icon to tap. The buttons get smaller and closer together on harder levels. If Shaky hands is on, the screen jitters from time to time, the way a hand tremor can make a finger drift. Many people have tremors, limited movement, or use a phone one-handed on a bus. This game gives extra points because it is hard on purpose.',
   make(level) {
     const size = [48, 32, 24][level - 1], gap = [16, 8, 4][level - 1], icons = aShuffle(DATA.filter(e => e.type === 'icon' && e.set === 'Lucide')).slice(0, 6), t = aInt(0, 5), sizes = icons.map((_, i) => i === t ? size : size + aPick([0, 4, 8, 12]));
@@ -216,7 +216,7 @@ const A_DOC_KINDS = [
   { id: 'ui', req: 3, label: 'a button outline and icon (a user interface part)', sample: (t, c) => `<span style="display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 20px;border:2px solid ${c};border-radius:8px;color:${c};font:600 16px Inter,system-ui,sans-serif"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>${esc(t.cta)}</span>` },
 ];
 aDef({
-  id: 'contrast-doctor', cat: 'access', name: 'Contrast Doctor', points: 120, diff: true, about: 'Fix failing text colors with the smallest change that passes.',
+  id: 'contrast-doctor', time: 10, cat: 'access', name: 'Contrast Doctor', points: 120, diff: true, about: 'Fix failing text colors with the smallest change that passes.',
   how: 'The text color on this page fails WCAG contrast. Move the slider to change its lightness until it passes, then press Check. Make the smallest change you can: the color should stay close to the original. Normal text needs 4.5:1. Large text and interface parts need 3:1. Easy shows the ratio live. Medium and hard do not.',
   make(level) {
     const k = aPick(A_DOC_KINDS), t = aPick(AUI.topics), dark = Math.random() < .35, hue = aInt(0, 359), sat = aInt(35, 85);
@@ -229,7 +229,7 @@ aDef({
     return {
       key: bg + hue + sat + k.id + start,
       build(host, done) {
-        host.innerHTML = `<p class="arc-q">This ${k.label} fails. Fix it with the smallest change.${level === 1 ? ` It needs <b>${k.req}:1</b>.` : ''}</p><div class="arc-sample doc" style="background:${bg}" id="cd-sample">${k.sample(t, col(start))}</div><div class="f"><label class="f-t" for="cd-l">Text lightness</label><input type="range" id="cd-l" min="0" max="100" step="1" value="${start}" aria-describedby="cd-r"><output id="cd-r" class="mono" for="cd-l">${level === 1 ? `${fmtRatio(ratio(col(start), bg))}:1` : 'Hidden'}</output></div><p><button type="button" class="btn solid" id="cd-check">Check</button></p>`;
+        host.innerHTML = `<p class="arc-q">Fix this ${k.label} with the smallest change.${level === 1 ? ` Needs <b>${k.req}:1</b>.` : ''}</p><div class="arc-sample doc" style="background:${bg}" id="cd-sample">${k.sample(t, col(start))}</div><div class="f"><label class="f-t" for="cd-l">Text lightness</label><input type="range" id="cd-l" min="0" max="100" step="1" value="${start}" aria-describedby="cd-r"><output id="cd-r" class="mono" for="cd-l">${level === 1 ? `${fmtRatio(ratio(col(start), bg))}:1` : 'Hidden'}</output></div><p><button type="button" class="btn solid" id="cd-check">Check</button></p>`;
         const sl = $('#cd-l', host), draw = () => { const c = col(+sl.value); $('#cd-sample', host).innerHTML = k.sample(t, c); if (level === 1) $('#cd-r', host).textContent = `${fmtRatio(ratio(c, bg))}:1` };
         sl.oninput = draw;
         $('#cd-check', host).onclick = () => {
@@ -260,14 +260,14 @@ const A_AUD = [
   { id: 'zoom', name: 'Viewport tag', why: 'It blocks pinch zoom, which many low vision users rely on.', bad: ['<span class="arc-note">Pinch to zoom is off</span>', '<meta name="viewport" content="width=device-width, user-scalable=no">'], good: ['<span class="arc-note">Pinch to zoom works</span>', '<meta name="viewport" content="width=device-width, initial-scale=1">'] },
 ];
 aDef({
-  id: 'audit-the-page', cat: 'access', name: 'Audit the Page', points: 150, diff: true, about: 'Parts of a web page, some with accessibility bugs. Flag the bugs.',
+  id: 'audit-the-page', time: 20, cat: 'access', name: 'Audit the Page', points: 150, diff: true, about: 'Parts of a web page, some with accessibility bugs. Flag the bugs.',
   how: 'The mini browser shows parts of a page, each with a few lines of its markup. Press Flag on the ones you think have a bug. Wrong flags turn red. Easy: 8 parts and 4 bugs. Medium: 10 parts and 5 bugs. Hard: 12 parts and 6 bugs, the markup is hidden until you press Show markup, and you only get two wrong flags.',
   make(level) {
     const parts = [8, 10, 12][level - 1], nb = [4, 5, 6][level - 1], maxWrong = [3, 3, 2][level - 1], picks = aShuffle(A_AUD).slice(0, parts), bugs = new Set(aShuffle(picks.map(p => p.id)).slice(0, nb)), topic = aPick(AUI.topics);
     return {
       key: level + [...bugs].sort().join('') + picks.map(p => p.id).sort().join(''),
       build(host, done) {
-        host.innerHTML = `<p class="arc-q">Flag the ${nb} parts of <b>${esc(topic.n)}</b> that have an accessibility bug.</p><div class="arc-br"><div class="arc-brbar" aria-hidden="true"><i></i><i></i><i></i><span>example.com/${esc(topic.n.toLowerCase().replace(/[^a-z]+/g, '-'))}</span></div><div class="arc-brpage">${picks.map((p, i) => { const v = bugs.has(p.id) ? p.bad : p.good; return `<div class="arc-part" data-i="${i}"><div class="arc-parthead"><b>${esc(p.name)}</b><button type="button" class="arc-flag" aria-pressed="false" aria-label="Flag ${esc(p.name)} as a bug">Flag</button></div><div class="arc-demo">${v[0]}</div>${level === 3 ? `<button type="button" class="arc-src" aria-expanded="false" aria-label="Show markup for ${esc(p.name)}">Show markup</button><code hidden>${esc(v[1])}</code>` : `<code>${esc(v[1])}</code>`}<span class="arc-res" aria-live="polite"></span></div>` }).join('')}</div></div><p class="note" id="au-count">Found 0 of ${nb}. Wrong flags: 0 of ${maxWrong}.</p>`;
+        host.innerHTML = `<p class="arc-q">Flag the ${nb} accessibility bugs on <b>${esc(topic.n)}</b>.</p><div class="arc-br"><div class="arc-brbar" aria-hidden="true"><i></i><i></i><i></i><span>example.com/${esc(topic.n.toLowerCase().replace(/[^a-z]+/g, '-'))}</span></div><div class="arc-brpage">${picks.map((p, i) => { const v = bugs.has(p.id) ? p.bad : p.good; return `<div class="arc-part" data-i="${i}"><div class="arc-parthead"><b>${esc(p.name)}</b><button type="button" class="arc-flag" aria-pressed="false" aria-label="Flag ${esc(p.name)} as a bug">Flag</button></div><div class="arc-demo">${v[0]}</div>${level === 3 ? `<button type="button" class="arc-src" aria-expanded="false" aria-label="Show markup for ${esc(p.name)}">Show markup</button><code hidden>${esc(v[1])}</code>` : `<code>${esc(v[1])}</code>`}<span class="arc-res" aria-live="polite"></span></div>` }).join('')}</div></div><p class="note" id="au-count">Found 0 of ${nb}. Wrong flags: 0 of ${maxWrong}.</p>`;
         let found = 0, wrong = 0, over = false;
         host.querySelectorAll('.arc-src').forEach(b => b.onclick = () => { const c = b.nextElementSibling, on = c.hidden; c.hidden = !on; b.setAttribute('aria-expanded', on); b.textContent = on ? 'Hide markup' : 'Show markup' });
         const finish = () => { over = true; picks.forEach((p, i) => { const part = $(`[data-i="${i}"]`, host), b = bugs.has(p.id); if (b && !part.classList.contains('hit')) { part.classList.add('missed'); $('.arc-res', part).textContent = 'Missed bug' } const c = $('code', part); if (c) c.hidden = false }); const list = picks.filter(p => bugs.has(p.id)); done({ ok: found === nb, explain: `<p>The ${nb} bugs were:</p><ul>${list.map(p => `<li><b>${esc(p.name)}</b>: ${esc(p.why)}</li>`).join('')}</ul>` }) };
