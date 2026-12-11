@@ -1,5 +1,7 @@
-import { calendar, filterOrder, highlights } from './lib/compose.mjs?v=__BUILD__';
 
+/* Daily feed view (one page app, same as the other tabs). Feed text comes from third parties, so everything is built with textContent. */
+const FEED = (() => {
+let calendar, filterOrder, highlights;
 const STORE = 'mambo-feed-filters-v1';
 const ACCESS_STORE = 'mambo-feed-access-v1';
 let access = { free: true, members: true };
@@ -54,7 +56,7 @@ function save() {
 }
 
 async function getData() {
-  for (const [file, fell] of [['data/latest.json', false], ['data/sample.json', true]]) {
+  for (const [file, fell] of [['feed/data/latest.json', false], ['feed/data/sample.json', true]]) {
     try {
       const r = await fetch(file, { cache: 'no-cache' });
       if (r.ok) { const j = await r.json(); j.fellBack = fell; return j; }
@@ -107,9 +109,9 @@ function initPanes(lay) {
 
 /* ---------- filters panel ---------- */
 function buildSide() {
-  const side = $('#side');
+  const side = $('#fvside');
   side.replaceChildren();
-  const logo = el('img', { src: '../mambo.png', alt: '', decoding: 'async' });
+  const logo = el('img', { src: 'mambo.png', alt: '', decoding: 'async' });
   logo.addEventListener('error', () => logo.remove());
   side.append(el('p', { class: 'wordmark' }, logo, 'Daily feed'));
   const reset = el('button', { type: 'button', class: 'btn sm', id: 'reset', text: 'Suggested filters' });
@@ -146,7 +148,7 @@ function buildSide() {
 }
 
 function syncChecks() {
-  for (const i of document.querySelectorAll('#side input[type=checkbox]')) {
+  for (const i of document.querySelectorAll('#fvside input[type=checkbox]')) {
     i.checked = i.dataset.access ? access[i.dataset.access] : selected.has(i.value);
   }
 }
@@ -276,11 +278,11 @@ function itemCard(it) {
 const X_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
 function showPost() {
-  const lay = $('#lay'), d = $('#detail');
+  const lay = $('#fvlay'), d = $('#fvdetail');
   const day = openDate ? cal().find((x) => x.date === openDate) : null;
   const open = !!(day && day.count);
   lay.classList.toggle('has-detail', open);
-  d.hidden = !open; $('.rz-r', lay).hidden = !open; $('#dbd').hidden = !open;
+  d.hidden = !open; $('.rz-r', lay).hidden = !open; $('#fvbd').hidden = !open;
   document.body.classList.toggle('sheet-open', open);
   for (const c of document.querySelectorAll('button.daycard')) c.setAttribute('aria-pressed', String(open && c.dataset.date === openDate));
   if (!open) { d.replaceChildren(); return; }
@@ -316,7 +318,7 @@ function showPost() {
 function openDay(date) {
   openDate = date;
   showPost();
-  if (location.hash !== '#' + date) history.replaceState(null, '', '#' + date);
+  if (location.hash !== '#/feed/' + date) history.replaceState(null, '', '#/feed/' + date);
   const body = $('#dbody');
   if (body) { body.scrollTop = 0; body.focus({ preventScroll: true }); }
   $('#status').textContent = `Opened the post for ${longDate(date)}.`;
@@ -325,9 +327,9 @@ function openDay(date) {
 function closeDay() {
   openDate = null;
   showPost();
-  history.replaceState(null, '', location.pathname + location.search);
+  history.replaceState(null, '', '#/feed');
   const card = lastDate ? document.querySelector(`button.daycard[data-date="${lastDate}"]`) : null;
-  (card || $('#main')).focus({ preventScroll: true });
+  (card || $('#fvmain')).focus({ preventScroll: true });
 }
 
 function changed() {
@@ -335,50 +337,47 @@ function changed() {
 }
 
 function fromHash() {
-  const m = /^#(\d{4}-\d{2}-\d{2})$/.exec(location.hash);
-  if (!m) return;
+  const m = /^#\/feed\/(\d{4}-\d{2}-\d{2})$/.exec(location.hash);
+  if (!m) { if (openDate) { openDate = null; showPost(); } return; }
   const d = cal().find((x) => x.date === m[1]);
   if (d && d.count) { openDate = m[1]; showPost(); }
   else if (openDate) { openDate = null; showPost(); }
 }
 
-// On narrow screens the tabs scroll sideways: show the current one, and any tab that gets keyboard focus.
-function initNav() {
-  const here = $('.nav .tab[aria-current]');
-  const nav = $('.nav');
-  const edges = () => {
-    nav.classList.toggle('more-l', nav.scrollLeft > 1);
-    nav.classList.toggle('more-r', nav.scrollLeft < nav.scrollWidth - nav.clientWidth - 1);
-  };
-  const show = () => { if (here) here.scrollIntoView({ inline: 'center', block: 'nearest' }); edges(); };
-  nav.addEventListener('scroll', edges, { passive: true });
-  window.addEventListener('resize', edges);
-  show();
-  document.fonts.ready.then(show);
-  nav.addEventListener('focusin', (e) => e.target.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
-}
-
-async function init() {
-  initNav();
+let loaded = null;
+async function mount() {
+  const app = document.getElementById('app');
+  app.innerHTML = `<div class="layout3" id="fvlay"><aside id="fvside" aria-label="Feed filters"></aside>
+  <div class="rz" data-rz="left" role="separator" aria-orientation="vertical" aria-label="Resize filters panel. Use left and right arrow keys." tabindex="0"></div>
+  <main id="fvmain" tabindex="-1"><div class="dbhead"><div><p class="eyebrow">Feed</p><h1>Daily feed</h1></div><p class="empty" id="count" role="status"></p></div>
+  <p class="lede">What is new in tech and design, one short post per day. Turn on a filter to add its section to your posts, then open a day to read it.</p>
+  <div id="banner" class="advice" hidden></div><p id="status" class="sr" role="status" aria-live="polite"></p><div id="out"><p class="msg">Loading the feed&hellip;</p></div></main>
+  <div class="rz rz-r" data-rz="right" role="separator" aria-orientation="vertical" aria-label="Resize post panel. Use left and right arrow keys." tabindex="0" hidden></div>
+  <aside id="fvdetail" class="dpanel" aria-label="Post" hidden></aside></div><div class="sheet-bd" id="fvbd" hidden></div>`;
+  document.title = 'Daily feed · Mambo Database';
+  const lay = $('#fvlay');
   try {
-    data = await getData();
+    if (!loaded) loaded = Promise.all([import('./feed/lib/compose.mjs?v=__BUILD__'), getData()]);
+    const [mod, d] = await loaded;
+    ({ calendar, filterOrder, highlights } = mod); data = d;
   } catch {
-    $('#out').replaceChildren(el('p', { class: 'msg' }, el('strong', { text: 'The feed could not load. ' }), 'Open this page from a web server (for example "npx serve" in the repo) instead of a file, and check that feed/data/latest.json exists.'));
+    loaded = null;
+    if ($('#fvlay') === lay) $('#out').replaceChildren(el('p', { class: 'msg' }, el('strong', { text: 'The feed could not load. ' }), 'Check your connection and try again.'));
     return;
   }
+  if ($('#fvlay') !== lay) return; /* the person already moved to another tab */
   readAccess();
   const ready = readyIds();
   const saved = readSaved();
   selected = saved === null ? suggested() : new Set(saved.filter((id) => ready.has(id)));
-
-  initPanes($('#lay'));
+  openDate = null; shown = STEP;
+  initPanes(lay);
   buildSide();
   setBanner();
   renderDays();
   fromHash();
-  $('#dbd').addEventListener('click', closeDay);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openDate) closeDay(); });
-  window.addEventListener('hashchange', () => { if (!location.hash) { openDate = null; showPost(); } else fromHash(); });
+  $('#fvbd').addEventListener('click', closeDay);
 }
-
-init();
+if (!window.__feedKeys) { window.__feedKeys = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openDate && $('#fvlay')) closeDay(); }); }
+return { mount, sync: () => { if (data) fromHash(); } };
+})();

@@ -11,7 +11,7 @@ const ARCADE_CATS = [
   { id: 'know', icon: 'book', name: 'Know-How Game', about: 'Quick-fire rounds on color, type, laws and the language of design.' },
 ];
 const ARCADE = { games: [], timer: null, run: null };
-const A_START_TIME = 60, A_BONUS = 3;
+const A_START_TIME = 120, A_BONUS = 3;
 const aBonus = g => g.time || A_BONUS, aPenalty = g => Math.max(3, Math.ceil(aBonus(g) * .7));
 const aPick = (arr, r = Math.random) => arr[Math.floor(r() * arr.length)];
 const aShuffle = (arr, r = Math.random) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] } return a };
@@ -62,13 +62,13 @@ function renderArcade() {
 function aHome() {
   const cats = ARCADE_CATS.filter(c => aGames(c.id).length), kinds = ARCADE.games.length;
   return `<div class="arc-hero"><p class="lede">Five short games that train your design eye. Every round is a surprise. Play against the clock or take your time, then put your name on the leaderboard.</p><p class="arc-herostats"><span><b>${cats.length}</b> games</span><span><b>${kinds}</b> kinds of rounds</span><span><b>2</b> leaderboards each</span></p></div>
-  <ul class="arc-grid arc-biggrid">${cats.map(c => { const g = aFind(c.id); return `<li><a class="arc-card tone-${c.id}" href="#/arcade/${c.id}"><span class="arc-ico lg" aria-hidden="true">${aIco(c.icon, 28)}</span><b>${esc(c.name)}</b><span class="arc-about">${esc(c.about)}</span><span class="arc-inside">${g.minis.map(m => `<span class="arc-tag-chip">${esc(m.name)}</span>`).join('')}</span></a></li>` }).join('')}</ul>`;
+  <ul class="arc-grid arc-biggrid">${cats.map(c => { return `<li><a class="arc-card tone-${c.id}" href="#/arcade/${c.id}"><span class="arc-ico lg" aria-hidden="true">${aIco(c.icon, 28)}</span><b>${esc(c.name)}</b><span class="arc-about">${esc(c.about)}</span></a></li>` }).join('')}</ul>`;
 }
 function aGamePage(g) {
   const st = aSettings(), body = $('#arc-body');
   body.innerHTML = `<p class="lede">${esc(g.about)}</p>
   <div class="arc-panel" id="arc-stage"><section aria-labelledby="ap-how" class="arc-how"><h2 id="ap-how">${aIco('info', 20)} How to play</h2><p>Each round is a different kind of challenge and tells you what to do. Right answers add ${g.tmin === g.tmax ? g.tmin : g.tmin + ' to ' + g.tmax} seconds, depending on the task. Wrong answers take some away.</p><h3 class="arc-inh">What is inside</h3><ul class="arc-inside-list">${g.minis.map(m => `<li><span class="arc-ico sm tone-${g.id}" aria-hidden="true">${aIco(aIconOf(m), 16)}</span><span><b>${esc(m.name)}</b> <span class="note">${esc(m.about)}</span></span></li>`).join('')}</ul></section>
-  <form class="arc-set" id="arc-set"><fieldset><legend class="f-t">Mode</legend><div class="arc-modes"><label class="chk arc-mode"><input type="radio" name="mode" value="timed" ${st.mode === 'timed' ? 'checked' : ''}><span class="arc-modeb"><b>${aIco('clock', 18)} Timed</b><span>${A_START_TIME} seconds to start. Right answers add time and wrong ones take some away.</span></span></label><label class="chk arc-mode"><input type="radio" name="mode" value="untimed" ${st.mode === 'untimed' ? 'checked' : ''}><span class="arc-modeb"><b>${aIco('repeat', 18)} No timer</b><span>Unlimited levels. Play as long as you like, then press Finish.</span></span></label></div></fieldset>
+  <form class="arc-set" id="arc-set"><fieldset><legend class="f-t">Mode</legend><div class="arc-modes"><label class="chk arc-mode"><input type="radio" name="mode" value="timed" ${st.mode === 'timed' ? 'checked' : ''}><span class="arc-modeb"><b>${aIco('clock', 18)} Timed</b><span>${A_START_TIME / 60} minutes to start. Right answers add time and wrong ones take some away.</span></span></label><label class="chk arc-mode"><input type="radio" name="mode" value="untimed" ${st.mode === 'untimed' ? 'checked' : ''}><span class="arc-modeb"><b>${aIco('repeat', 18)} No timer</b><span>Unlimited levels. Play as long as you like, then press Finish.</span></span></label></div></fieldset>
   ${g.diff ? `<fieldset><legend class="f-t">Difficulty</legend><div class="seg" role="group" aria-label="Difficulty">${[['Easy', 1], ['Medium', 2], ['Hard', 3]].map(([n, v]) => `<button type="button" aria-pressed="${st.level === v}" data-level="${v}">${n} <span class="x">×${v} points</span></button>`).join('')}</div></fieldset>` : ''}
   <label class="chk"><input type="checkbox" id="arc-show" ${st.show ? 'checked' : ''}> Show the right answer when I get one wrong</label>
   <p><button class="btn solid big arc-play" type="submit">${aIco('play', 20)} Play</button></p></form></div>

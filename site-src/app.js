@@ -17,7 +17,6 @@ document.fonts.ready.then(showTab); /* tab widths change when the web font arriv
 /* keyboard focus on a half-hidden tab brings all of it, and its outline, into view */
 $('.nav').addEventListener('focusin', e => e.target.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
 function render() {
-  if (/^#\/feed\/?$/.test(location.hash)) { location.replace('feed/'); return } /* the Feed is its own page; #/feed is the same address style as the other tabs */
   closeCtx(); tip.hidden = true; if (ddOpen) ddOpen.close(); closeToolMenu();
   const r = route();
   $$('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.view === r.view));
@@ -26,10 +25,11 @@ function render() {
   else if (r.view === 'guides') renderGuides();
   else if (r.view === 'tools') renderTools();
   else if (r.view === 'arcade') renderArcade();
+  else if (r.view === 'feed') { if ($('#fvlay')) FEED.sync(); else FEED.mount() }
   else if ($('#lay')) showDetail(); /* same Browse page: only the right panel changes */
   else renderBrowse();
 }
-$$('.tab').forEach(t => t.onclick = () => { if (t.dataset.view === 'feed') { location.hash = '#/feed'; return } go({ systems: '#/systems', guides: '#/guides', tools: '#/tools', arcade: '#/arcade' }[t.dataset.view] || '#/') });
+$$('.tab').forEach(t => t.onclick = () => { go({ systems: '#/systems', guides: '#/guides', tools: '#/tools', arcade: '#/arcade', feed: '#/feed' }[t.dataset.view] || '#/') });
 window.addEventListener('hashchange', render);
 function renderFooter() {
   const fonts = DATA.filter(e => e.type === 'typeface').sort((a, b) => a.name.localeCompare(b.name));
