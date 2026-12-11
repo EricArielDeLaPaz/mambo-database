@@ -4,37 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Daily feed | Mambo Database</title>
-<meta name="description" content="A short daily post of what is new in tech and design. Pick your filters, then open a day to read it.">
-<link rel="icon" type="image/png" href="../mambo.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="feed.css?v=__BUILD__">
+<meta http-equiv="refresh" content="0; url=../#/feed">
+<link rel="canonical" href="../#/feed">
 </head>
 <body>
-<a class="skip" href="#main">Skip to the days</a>
-<div class="nav-wrap"><nav class="nav" aria-label="Sections">
-  <a class="tab" href="../#/">Browse</a>
-  <a class="tab" href="../#/systems">Design Systems</a>
-  <a class="tab" href="../#/guides">Guides</a>
-  <a class="tab" href="../#/tools">Tools</a>
-  <a class="tab" href="./" aria-current="page">Feed</a>
-</nav></div>
-
-<div class="layout3" id="lay">
-  <aside id="side" aria-label="Feed filters"></aside>
-  <div class="rz" data-rz="left" role="separator" aria-orientation="vertical" aria-label="Resize filters panel. Use left and right arrow keys." tabindex="0"></div>
-  <main id="main" tabindex="-1">
-    <div class="dbhead"><div><p class="eyebrow">Feed</p><h1>Daily feed</h1></div><p class="empty" id="count" role="status"></p></div>
-    <p class="lede">What is new in tech and design, one short post per day. Turn on a filter to add its section to your posts, then open a day to read it.</p>
-    <div id="banner" class="advice" hidden></div>
-    <p id="status" class="sr" role="status" aria-live="polite"></p>
-    <div id="out"><p class="msg">Loading the feed&hellip;</p></div>
-  </main>
-  <div class="rz rz-r" data-rz="right" role="separator" aria-orientation="vertical" aria-label="Resize post panel. Use left and right arrow keys." tabindex="0" hidden></div>
-  <aside id="detail" class="dpanel" aria-label="Post" hidden></aside>
-</div>
-<div class="sheet-bd" id="dbd" hidden></div>
-<noscript><p class="msg">This page needs JavaScript to show the feed.</p></noscript>
-<script type="module" src="feed.js?v=__BUILD__"></script>
+<p>The feed now lives inside the site. <a href="../#/feed">Open the daily feed</a>.</p>
+<script>location.replace('../#/feed' + (/^#\d{4}-\d{2}-\d{2}$/.test(location.hash) ? location.hash.slice(1) && '/' + location.hash.slice(1) : ''))</script>
 </body>
 </html>

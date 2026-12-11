@@ -48,10 +48,10 @@ jobs:
           (cd figma-plugin && zip -qr ../_site/figma-plugin.zip manifest.json code.js ui.html README.md)
           cp -r dist/skill _site/skill
           mkdir -p _site/feed
-          cp feed/index.html feed/feed.js feed/feed.css _site/feed/
+          cp feed/index.html _site/feed/
           cp -r feed/lib feed/data _site/feed/
           # stamp the build into the script, style and module addresses so browsers never keep an old copy
-          sed -i "s/__BUILD__/${GITHUB_SHA::10}/g" _site/feed/index.html _site/feed/feed.js
+          sed -i "s/__BUILD__/${GITHUB_SHA::10}/g" _site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

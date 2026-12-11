@@ -48,7 +48,7 @@ The workflow runs `node scripts/feed.mjs` (a failure does not block the deploy; 
 
 ```yaml
           mkdir -p _site/feed
-          cp feed/index.html feed/feed.js feed/feed.css _site/feed/
+          cp feed/index.html _site/feed/
           cp -r feed/lib feed/data _site/feed/
 ```
 
