@@ -49,11 +49,12 @@ const A_LAWS = [
   ['Parkinson\'s Law', 'A task expands to fill the time available for it.', ['A product manager sets short deadlines for design reviews so the work does not drag on.', 'A team that has two weeks for a simple task notices it takes the whole two weeks.']],
 ];
 aDef({
-  id: 'ux-law-match', time: 6, cat: 'know', name: 'UX Law Match', points: 100, about: 'Match a design decision to the UX law behind it.',
+  id: 'ux-law-match', time: 6, cat: 'know', name: 'UX Law Match', points: 100, diff: true, about: 'Match a design decision to the UX law behind it.',
   how: 'Each round describes a design decision. Pick the law, effect or principle that explains it. The laws come from psychology and design, and the explanations list what each one says.',
-  make() {
+  make(level) {
     const i = aInt(0, A_LAWS.length - 1), L = A_LAWS[i], s = aInt(0, L[2].length - 1), clash = [[1, 3], [4, 5, 6, 7], [8, 15], [9, 10], [11, 12, 13, 14], [16, 17]].find(c => c.includes(i)) || [], skip = clash.map(k => A_LAWS[k]);
-    const wrong = aShuffle(A_LAWS.filter(x => !skip.includes(x) && x !== L)).slice(0, 3), opts = aShuffle([L, ...wrong]);
+    fam = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 15, 9, 10], [11, 12, 13, 14], [16, 17]].find(c => c.includes(i)) || [], ok = A_LAWS.filter(x => !skip.includes(x) && x !== L), same = ok.filter(x => fam.includes(A_LAWS.indexOf(x))), other = ok.filter(x => !fam.includes(A_LAWS.indexOf(x)));
+    const wrong = (level === 1 ? [...aShuffle(other), ...aShuffle(same)] : level === 2 ? aShuffle(ok) : [...aShuffle(same), ...aShuffle(other)]).slice(0, 3), opts = aShuffle([L, ...wrong]);
     return {
       key: i + '.' + s,
       build(host, done) {
@@ -139,10 +140,10 @@ const A_WORD_PAIRS = [
   ['hint', 'Help under a password field', { l: 'Password', t: 'Use 8 or more characters with a number.' }, { l: 'Password', t: 'Password must satisfy complexity requirements.' }, 'Say the rule in plain words before people break it.'],
 ];
 aDef({
-  id: 'word-choice', time: 4, cat: 'know', name: 'Word Choice', points: 100, about: 'Two ways to say it. Pick the words that serve people best.',
+  id: 'word-choice', time: 4, cat: 'know', name: 'Word Choice', points: 100, diff: true, about: 'Two ways to say it. Pick the words that serve people best.',
   how: 'Each round shows the same interface moment with two different texts. Pick the one that is clearer, kinder and more useful. Good microcopy is specific, says what happens next, uses everyday words and never blames the person.',
-  make() {
-    const i = aInt(0, A_WORD_PAIRS.length - 1), [kind, ctx, good, bad, why] = A_WORD_PAIRS[i], flip = aSide();
+  make(level) {
+    const tier = [[2, 3, 6, 9, 12, 16, 19, 21], [0, 1, 5, 7, 10, 15, 17], [4, 8, 11, 13, 14, 18, 20]][level - 1], i = aPick(tier), [kind, ctx, good, bad, why] = A_WORD_PAIRS[i], flip = aSide();
     return {
       key: i + (flip ? 'f' : ''),
       build(host, done) {

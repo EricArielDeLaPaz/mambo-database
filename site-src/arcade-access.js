@@ -95,10 +95,10 @@ const A_KB_TASKS = {
   },
 };
 aDef({
-  id: 'keyboard-only', time: 15, cat: 'access', name: 'Keyboard Only', points: 120, about: 'The mouse is off. Finish the task with the keyboard alone.',
+  id: 'keyboard-only', time: 15, cat: 'access', name: 'Keyboard Only', points: 120, diff: true, about: 'The mouse is off. Finish the task with the keyboard alone.',
   how: 'Each round shows a small interface and a task. The mouse does not work here, as for many people who cannot use one. Use Tab and Shift+Tab to move, Space and Enter to press things, and the arrow keys inside groups, lists and menus. If you are stuck, use Show me how.',
-  make() {
-    const name = aPick(Object.keys(A_KB_TASKS)), T = A_KB_TASKS[name]();
+  make(level) {
+    const name = aPick([['toggle', 'select'], ['radio', 'tabs'], ['menu', 'skip']][level - 1]), T = A_KB_TASKS[name]();
     return {
       key: T.key,
       build(host, done) {
