@@ -43,7 +43,7 @@ const aTile = (c, s, a, scale = 1) => `<span class="arc-tilein" style="zoom:${sc
 
 /* ============ Component States Bingo ============ */
 aDef({
-  id: 'component-states-bingo', time: 10, cat: 'comp', name: 'Component States Bingo', points: 120, diff: true, about: 'Find every tile in the state that was called.',
+  id: 'component-states-bingo', time: 10, cat: 'know', name: 'Component States Bingo', points: 120, diff: true, about: 'Find every tile in the state that was called.',
   how: 'A card of nine components appears and a state is called, such as Disabled. Select every tile that is in that state, then press Bingo. Easy: one kind of component. Medium: three kinds. Hard: all kinds, and more look-alike states such as hover, pressed and focus.',
   make(level) {
     const a = aPick(AUI.accents), comps = aShuffle(A_COMP_IDS).slice(0, level === 1 ? 1 : level === 2 ? 3 : 6), pool = level === 3 ? ['hover', 'focus', 'pressed', 'selected', 'default'] : ['focus', 'disabled', 'selected', 'error', 'loading', 'filled', 'hover', 'default'];
@@ -70,7 +70,7 @@ aDef({
 /* ============ State Detective ============ */
 const A_CONFUSE = { hover: ['focus', 'pressed'], focus: ['hover', 'selected'], pressed: ['hover', 'selected'], selected: ['focus', 'hover'], disabled: ['default', 'filled'], loading: ['disabled', 'pressed'], error: ['filled', 'focus'], filled: ['default', 'error'], default: ['disabled', 'hover'] };
 aDef({
-  id: 'state-detective', time: 4, cat: 'comp', name: 'State Detective', points: 100, diff: true, about: 'Look closely and name the state this component is in.',
+  id: 'state-detective', time: 4, cat: 'know', name: 'State Detective', points: 100, diff: true, about: 'Look closely and name the state this component is in.',
   how: 'One component is shown. Pick the state it is in. Easy: the choices are very different. Medium and hard: the wrong choices are states that look similar, so look at the border, the fill, the ring and the text.',
   make(level) {
     const c = aPick(A_COMP_IDS), st = aPick(A_COMP[c].states), a = aPick(AUI.accents), all = A_COMP[c].states.filter(s => s !== st), near = (A_CONFUSE[st] || []).filter(s => all.includes(s));
@@ -88,7 +88,7 @@ aDef({
 /* ============ Missing State ============ */
 const A_MISS_POOL = ['default', 'hover', 'focus', 'pressed', 'disabled', 'loading', 'selected', 'error', 'filled'];
 aDef({
-  id: 'missing-state', time: 4, cat: 'comp', name: 'Missing State', points: 100, diff: true, about: 'A component spec is missing one state. Which one?',
+  id: 'missing-state', time: 4, cat: 'know', name: 'Missing State', points: 100, diff: true, about: 'A component spec is missing one state. Which one?',
   how: 'The set shows a component in each of its states, with one slot empty. Pick the state that belongs in the empty slot. A complete spec covers every state a person can meet. Easy: the other choices do not apply to this component. Hard: they are real states for other components.',
   make(level) {
     const c = aPick(A_COMP_IDS), a = aPick(AUI.accents), states = A_COMP[c].states, miss = aPick(states.filter(s => s !== 'default')), others = A_MISS_POOL.filter(s => !states.includes(s)), hard = level === 3 ? A_MISS_POOL.filter(s => s !== miss && !states.includes(s)) : others;

@@ -38,7 +38,7 @@ aDef({
       key: aui.sig(v[0]) + ids.join(''),
       build(host, done) {
         let picked = [];
-        host.innerHTML = `<p class="arc-q">Click from cleanest to messiest.</p><div class="arc-pair four">${order.map((k, i) => `<button type="button" class="arc-pick" data-k="${k}"><span class="arc-tag rank" aria-hidden="true"></span><span class="sr">Design ${i + 1}</span><span class="arc-in">${aui.render(v[k])}</span></button>`).join('')}</div><p><button type="button" class="btn" id="cw-reset">Start the order again</button></p>`;
+        host.innerHTML = `<p class="arc-q">Click from cleanest to messiest.</p><div class="arc-pair four">${order.map((k, i) => `<button type="button" class="arc-pick" data-k="${k}"><span class="arc-tag rank" aria-hidden="true"></span><span class="sr">Design ${i + 1}</span><span class="arc-in">${aui.render(v[k])}</span></button>`).join('')}</div>`;
         const paint = () => host.querySelectorAll('[data-k]').forEach(b => { const n = picked.indexOf(+b.dataset.k); b.querySelector('.rank').textContent = n >= 0 ? n + 1 : ''; b.classList.toggle('picked', n >= 0); b.setAttribute('aria-pressed', n >= 0) });
         host.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
           const k = +b.dataset.k; if (picked.includes(k)) return; picked.push(k); paint();
@@ -47,7 +47,6 @@ aDef({
             done({ ok, explain: `<p>From cleanest to messiest: ${v.map((_, i) => `<b>version ${order.indexOf(i) + 1}</b>${i ? ' (adds ' + names[i] + ')' : ' (no problems)'}`).join(', then ')}. Each step adds one more problem.</p>` });
           }
         });
-        $('#cw-reset', host).onclick = () => { picked = []; paint() };
       }
     };
   }
@@ -103,10 +102,11 @@ aDef({
 
 /* ============ Mood Match ============ */
 aDef({
-  id: 'mood-match', time: 4, cat: 'taste', name: 'Mood Match', about: 'Match the design to the brand it was made for.',
+  id: 'mood-match', time: 4, cat: 'taste', name: 'Mood Match', about: 'Match the design to the brand it was made for.', diff: true,
   how: 'You get a brand. Four designs show the same content in different styles. Pick the one whose colors, type and shapes fit the brand.',
-  make() {
-    const mood = aPick(A_MOODS), others = aShuffle(A_MOODS.filter(m => m !== mood)).slice(0, 3), all = aShuffle([mood, ...others]), base = aui.base(), kind = aPick(['card', 'notice', 'list', 'pricing', 'product', 'profile', 'tabs', 'stats']);
+  make(level) {
+    const mood = aPick(A_MOODS), gap = m => Math.abs(Math.log(ratio(m.p.bg, mood.p.bg))) * 2 + Math.abs(m.p.r - mood.p.r) / 12 + (m.p.font === mood.p.font ? 0 : 1) + (m.p.acc === mood.p.acc ? 0 : .5);
+    const far = A_MOODS.filter(m => m !== mood).sort((a, b) => gap(b) - gap(a)), others = (level === 1 ? aShuffle(far.slice(0, 6)) : level === 2 ? aShuffle(far) : aShuffle(far.slice(-5))).slice(0, 3), all = aShuffle([mood, ...others]), base = aui.base(), kind = aPick(['card', 'notice', 'list', 'pricing', 'product', 'profile', 'tabs', 'stats']);
     const draw = m => aui.render({ ...base, accInk: '#FFFFFF', ...m.p, kind, ghost: false }), ans = all.indexOf(mood);
     return {
       key: mood.id + kind + base.t.n + all.map(m => m.id).join(''),
@@ -118,12 +118,12 @@ aDef({
 /* ============ Palette Fit ============ */
 const aWord = s => s.replace(/-/g, ' and ').replace('food and beverage', 'food and drink');
 aDef({
-  id: 'palette-fit', time: 4, cat: 'taste', name: 'Palette Fit', about: 'Pick the color set that suits the product.',
+  id: 'palette-fit', time: 4, cat: 'taste', name: 'Palette Fit', about: 'Pick the color set that suits the product.', diff: true,
   how: 'Read what the product is and the feeling it needs. Pick the color set that fits. The palettes come from the Mambo color library, which lists the industries and moods each one suits.',
-  make() {
+  make(level) {
     const sets = DATA.filter(e => e.type === 'color' && (e.industries || []).some(i => i !== 'all') && e.mood), ans = aPick(sets), ind = ans.industries.find(i => i !== 'all'), mood = ans.mood.split(',')[0].trim().toLowerCase();
     const words = e => e.mood.toLowerCase().split(/[\s,]+/);
-    const others = aShuffle(sets.filter(e => e !== ans && !e.industries.includes(ind) && !words(e).some(w => words(ans).includes(w)) && e.category !== ans.category)).slice(0, 3), all = aShuffle([ans, ...others]), base = { ...aui.base(), kind: aPick(['card', 'notice', 'list', 'pricing', 'product', 'tabs', 'stats', 'profile']) };
+    const pool = level === 1 ? sets.filter(e => e !== ans && !e.industries.includes(ind) && !words(e).some(w => words(ans).includes(w)) && e.category !== ans.category) : level === 2 ? sets.filter(e => e !== ans && !e.industries.includes(ind) && !words(e).some(w => words(ans).includes(w))) : sets.filter(e => e !== ans && !e.industries.includes(ind) && !words(e).some(w => words(ans).includes(w)) && e.category === ans.category), others = aShuffle(pool.length >= 3 ? pool : sets.filter(e => e !== ans && !e.industries.includes(ind) && !words(e).some(w => words(ans).includes(w)))).slice(0, 3), all = aShuffle([ans, ...others]), base = { ...aui.base(), kind: aPick(['card', 'notice', 'list', 'pricing', 'product', 'tabs', 'stats', 'profile']) };
     const draw = e => { const r = e.roles; return aui.render({ ...base, bg: r.bg, ink: r.ink, sub: r['text-secondary'], line: r.surface, acc: r.primary, accInk: r['primary-text'], ghost: false }) };
     return {
       key: ans.id + base.kind,
@@ -173,15 +173,16 @@ aDef({
 /* ============ Type Pair ============ */
 const aFall = e => ({ serif: 'serif', monospace: 'monospace', handwriting: 'cursive', display: 'serif' })[e.category] || 'sans-serif';
 aDef({
-  id: 'type-pair', time: 5, cat: 'taste', name: 'Type Pair', about: 'Pick the body font that pairs best with a headline font.',
+  id: 'type-pair', time: 5, cat: 'taste', name: 'Type Pair', about: 'Pick the body font that pairs best with a headline font.', diff: true,
   how: 'A headline is set in one font. Choose the body font that works best with it. Good pairs differ clearly in role or feel without clashing. Poor pairs are too alike, too decorative to read, or fight for attention. Read the guide on typefaces for the full story.',
-  make() {
+  make(level) {
     const faces = DATA.filter(e => e.type === 'typeface'), byName = new Map(faces.map(e => [e.name, e]));
     const heads = faces.filter(e => (e.pairings || []).some(p => p.role === 'body' && byName.has(p.family)) && !(e.category === 'monospace'));
     const head = aPick(heads), goodP = aPick(head.pairings.filter(p => p.role === 'body' && byName.has(p.family))), good = byName.get(goodP.family), partners = new Set(head.pairings.map(p => p.family));
     const pool = faces.filter(e => e !== head && e !== good && !partners.has(e.name) && (e.weights || []).length);
     const twin = aPick(pool.filter(e => e.category === head.category)) || aPick(pool), fancy = aPick(pool.filter(e => ['handwriting', 'display'].includes(e.category) && e !== twin)) || aPick(pool), mono = aPick(pool.filter(e => e.category === 'monospace' && e !== twin && e !== fancy)) || aPick(pool);
-    const opts = aShuffle([{ e: good, why: `${esc(good.name)} is a recommended partner. ${esc(goodP.why)}` }, { e: twin, why: `${esc(twin.name)} is a ${esc(twin.category)} like ${esc(head.name)}, so the two look like a near miss: too alike to show a clear hierarchy.` }, { e: fancy, why: `${esc(fancy.name)} is a ${esc(fancy.category)} face. It is too decorative for paragraphs, and two statement fonts compete.` }, { e: mono, why: `${esc(mono.name)} is a ${esc(mono.category)} face. Its even letter widths suit code, not long reading, and it clashes with ${esc(head.name)}.` }].filter(o => o.e)).slice(0, 4);
+    const twins = aShuffle(pool.filter(e => e.category === head.category && e !== twin)), alike = e => ({ e, why: `${esc(e.name)} is a ${esc(e.category)} like ${esc(head.name)}, so the two look like a near miss: too alike to show a clear hierarchy.` }), swap = good.category !== head.category;
+    const opts = aShuffle([{ e: good, why: `${esc(good.name)} is a recommended partner. ${esc(goodP.why)}` }, { e: twin, why: `${esc(twin.name)} is a ${esc(twin.category)} like ${esc(head.name)}, so the two look like a near miss: too alike to show a clear hierarchy.` }, level === 3 && swap && twins[0] ? alike(twins[0]) : { e: fancy, why: `${esc(fancy.name)} is a ${esc(fancy.category)} face. It is too decorative for paragraphs, and two statement fonts compete.` }, level >= 2 && swap && twins[level === 3 ? 1 : 0] ? alike(twins[level === 3 ? 1 : 0]) : { e: mono, why: `${esc(mono.name)} is a ${esc(mono.category)} face. Its even letter widths suit code, not long reading, and it clashes with ${esc(head.name)}.` }].filter(o => o.e)).slice(0, 4);
     [head, ...opts.map(o => o.e)].forEach(e => loadFontCss(e.name));
     const ans = opts.findIndex(o => o.e === good), line = aPick(['Fresh bread, baked every morning', 'Plan your week with calm', 'The city after dark', 'Quiet tools for loud ideas', 'Grow something good']), body = aPick(['We bake in small batches and sell out most days, so come early and say hello.', 'Everything you need to plan, track and finish the week without the noise.', 'Maps, stories and good places to eat, picked by people who live there.', 'Simple software that stays out of your way and gets better every month.']);
     return {
@@ -209,10 +210,10 @@ const aDevUI = {
   tv: (a, f, t) => `<div style="width:240px;height:135px;border-radius:6px;border:5px solid #1F1F1F;background:#0F172A;color:#fff;padding:12px;font-family:${f}"><div style="font:800 20px ${f}">${esc(t.n)}</div><div style="display:flex;gap:10px;margin-top:14px">${[0, 1, 2].map(i => `<div style="width:68px;height:56px;border-radius:8px;background:${i ? '#1E293B' : a};outline:${i ? 'none' : '3px solid #fff'};outline-offset:2px;display:grid;place-items:center;font:700 13px ${f}">${esc(t.items[i].split(' ')[0])}</div>`).join('')}</div></div>`,
 };
 aDef({
-  id: 'device-match', time: 12, cat: 'taste', name: 'Device Match', about: 'Drag each design onto the device it was made for.',
+  id: 'device-match', time: 12, cat: 'taste', name: 'Device Match', about: 'Drag each design onto the device it was made for.', diff: true,
   how: 'Three designs are shown. Drag each one onto the device it suits, or pick a device from the list under it. Then press Check. Think about screen size, how far away people are, and whether they use a finger, a mouse or a remote.',
-  make() {
-    const devs = aShuffle(Object.keys(A_DEV)).slice(0, 3), t = aPick(AUI.topics), a = aPick(AUI.accents), f = aPick(AUI.fonts), order = aShuffle(devs.slice());
+  make(level) {
+    const devs = aShuffle(level === 1 ? aPick([['watch', 'phone', 'tv'], ['watch', 'desktop', 'phone'], ['watch', 'tablet', 'tv'], ['tv', 'phone', 'desktop']]) : level === 2 ? Object.keys(A_DEV) : ['phone', 'tablet', 'desktop']).slice(0, 3), t = aPick(AUI.topics), a = aPick(AUI.accents), f = aPick(AUI.fonts), order = aShuffle(devs.slice());
     return {
       key: devs.slice().sort().join('') + t.n + a,
       build(host, done) {

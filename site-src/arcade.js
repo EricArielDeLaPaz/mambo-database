@@ -4,11 +4,9 @@
 const ARCADE_API = 'https://mambo-arcade.ericforall247.workers.dev';
 
 const ARCADE_CATS = [
-  { id: 'taste', icon: 'heart', name: 'Taste Game', about: 'Decide what looks better, cleaner and fits the job.' },
-  { id: 'access', icon: 'users', name: 'Accessibility Game', about: 'Build the skills and the awareness to design for everyone.' },
-  { id: 'craft', icon: 'edit', name: 'Craft Game', about: 'Sharpen your eye for details, icons, layout and honest design.' },
-  { id: 'comp', icon: 'layers', name: 'Component Game', about: 'Know every state a component needs.' },
-  { id: 'know', icon: 'book', name: 'Know-How Game', about: 'Quick-fire rounds on color, type, laws and the language of design.' },
+  { id: 'taste', icon: 'heart', name: 'Taste Game', guides: ['spacing-and-grids', 'typefaces-and-pairing', 'color-formats'], about: 'Decide what looks better, cleaner and fits the job.' },
+  { id: 'access', icon: 'users', name: 'Accessibility Game', guides: ['accessibility-basics', 'contrast-and-wcag', 'color-blindness', 'dark-patterns', 'component-states'], about: 'Design for everyone: contrast, keyboards, touch, honest screens and details that hold up.' },
+  { id: 'know', icon: 'book', name: 'Know-How Game', guides: ['ux-laws', 'component-states', 'hex-colors-explained', 'color-formats', 'typefaces-and-pairing'], about: 'Know the language: color, type, laws, patterns and the states every component needs.' },
 ];
 const ARCADE = { games: [], timer: null, run: null };
 const A_START_TIME = 120, A_BONUS = 3;
@@ -23,7 +21,7 @@ const aDef = g => ARCADE.games.push(g);
 const aCatOf = id => ARCADE_CATS.find(c => c.id === id);
 /* A category game mixes every round type in its category. aMini finds one round type by id. */
 const aMini = id => ARCADE.games.find(g => g.id === id);
-const aFind = id => { const c = aCatOf(id); if (!c || !aGames(c.id).length) return null; const minis = aGames(c.id), times = minis.map(aBonus); return { id: c.id, cat: c.id, name: c.name, about: c.about, icon: c.icon, minis, diff: true, tmin: Math.min(...times), tmax: Math.max(...times) } };
+const aFind = id => { const c = aCatOf(id); if (!c || !aGames(c.id).length) return null; const minis = aGames(c.id), times = minis.map(aBonus); return { id: c.id, cat: c.id, name: c.name, about: c.about, icon: c.icon, minis, guides: c.guides || [], diff: true, tmin: Math.min(...times), tmax: Math.max(...times) } };
 
 /* ---------- saving: settings and scores ---------- */
 function aLoad() { try { return JSON.parse(localStorage.getItem('mambo-arcade-v1')) || {} } catch { return {} } }
@@ -61,13 +59,13 @@ function renderArcade() {
 }
 function aHome() {
   const cats = ARCADE_CATS.filter(c => aGames(c.id).length), kinds = ARCADE.games.length;
-  return `<div class="arc-hero"><p class="lede">Five short games that train your design eye. Every round is a surprise. Play against the clock or take your time, then put your name on the leaderboard.</p><p class="arc-herostats"><span><b>${cats.length}</b> games</span><span><b>${kinds}</b> kinds of rounds</span><span><b>2</b> leaderboards each</span></p></div>
+  return `<div class="arc-hero"><p class="lede">Three short games that train your design eye. Every round is a surprise. Play against the clock or take your time, then put your name on the leaderboard.</p><p class="arc-herostats"><span><b>${cats.length}</b> games</span><span><b>${kinds}</b> kinds of rounds</span><span><b>2</b> leaderboards each</span></p></div>
   <ul class="arc-grid arc-biggrid">${cats.map(c => { return `<li><a class="arc-card tone-${c.id}" href="#/arcade/${c.id}"><span class="arc-ico lg" aria-hidden="true">${aIco(c.icon, 28)}</span><b>${esc(c.name)}</b><span class="arc-about">${esc(c.about)}</span></a></li>` }).join('')}</ul>`;
 }
 function aGamePage(g) {
   const st = aSettings(), body = $('#arc-body');
   body.innerHTML = `<p class="lede">${esc(g.about)}</p>
-  <div class="arc-panel" id="arc-stage"><section aria-labelledby="ap-how" class="arc-how"><h2 id="ap-how">${aIco('info', 20)} How to play</h2><p>Each round is a different kind of challenge and tells you what to do. Right answers add ${g.tmin === g.tmax ? g.tmin : g.tmin + ' to ' + g.tmax} seconds, depending on the task. Wrong answers take some away.</p><h3 class="arc-inh">What is inside</h3><ul class="arc-inside-list">${g.minis.map(m => `<li><span class="arc-ico sm tone-${g.id}" aria-hidden="true">${aIco(aIconOf(m), 16)}</span><span><b>${esc(m.name)}</b> <span class="note">${esc(m.about)}</span></span></li>`).join('')}</ul></section>
+  <div class="arc-panel" id="arc-stage"><section aria-labelledby="ap-how" class="arc-how"><h2 id="ap-how">${aIco('info', 20)} How to play</h2><p>Each round is a different kind of challenge and tells you what to do. Right answers add ${g.tmin === g.tmax ? g.tmin : g.tmin + ' to ' + g.tmax} seconds, depending on the task. Wrong answers take some away.</p><h3 class="arc-inh">What is inside</h3><ul class="arc-inside-list">${g.minis.map(m => `<li><span class="arc-ico sm tone-${g.id}" aria-hidden="true">${aIco(aIconOf(m), 16)}</span><span><b>${esc(m.name)}</b> <span class="note">${esc(m.about)}</span></span></li>`).join('')}</ul>${g.guides.length ? `<h3 class="arc-inh">Learn it first</h3><ul class="arc-guides">${g.guides.map(gById).filter(Boolean).map(x => `<li><a href="#/guide/${esc(x.id)}">${aIco('book', 16)} ${esc(x.title)}</a></li>`).join('')}</ul>` : ''}</section>
   <form class="arc-set" id="arc-set"><fieldset><legend class="f-t">Mode</legend><div class="arc-modes"><label class="chk arc-mode"><input type="radio" name="mode" value="timed" ${st.mode === 'timed' ? 'checked' : ''}><span class="arc-modeb"><b>${aIco('clock', 18)} Timed</b><span>${A_START_TIME / 60} minutes to start. Right answers add time and wrong ones take some away.</span></span></label><label class="chk arc-mode"><input type="radio" name="mode" value="untimed" ${st.mode === 'untimed' ? 'checked' : ''}><span class="arc-modeb"><b>${aIco('repeat', 18)} No timer</b><span>Unlimited levels. Play as long as you like, then press Finish.</span></span></label></div></fieldset>
   ${g.diff ? `<fieldset><legend class="f-t">Difficulty</legend><div class="seg" role="group" aria-label="Difficulty">${[['Easy', 1], ['Medium', 2], ['Hard', 3]].map(([n, v]) => `<button type="button" aria-pressed="${st.level === v}" data-level="${v}">${n} <span class="x">×${v} points</span></button>`).join('')}</div></fieldset>` : ''}
   <label class="chk"><input type="checkbox" id="arc-show" ${st.show ? 'checked' : ''}> Show the right answer when I get one wrong</label>
@@ -121,12 +119,17 @@ function aDistinct(host, game) {
   const btns = [...host.querySelectorAll('.arc-opts > button.btn')].map(e => e.textContent.trim());
   return same(picks) && same(btns);
 }
+/* every round type is dealt once, in random order, before any comes round again */
+function aBag(R) {
+  if (!R.bag || !R.bag.length) { let b = aShuffle(R.pool); if (R.cur && b.length > 1 && b[0] === R.cur) b.push(b.shift()); R.bag = b }
+  return R.bag.shift();
+}
 function aNext(R) {
   if (R.over) return;
   const host = $('#a-round'); R.n++;
-  let game, round;
+  const game = aBag(R); let round;
   for (let t = 0; t < 12; t++) {
-    game = aPick(R.pool.length > 1 ? R.pool.filter(m => m !== R.cur) : R.pool); round = aDeal(game, R.level); host.innerHTML = '';
+    round = aDeal(game, R.level); host.innerHTML = '';
     const me = round; round.build(host, res => { if (R.over || R.answered === me) return; R.answered = me; aAnswer(R, game, res, host) });
     if (aDistinct(host, game)) break;
   }
@@ -135,7 +138,7 @@ function aNext(R) {
   host.insertAdjacentHTML('afterbegin', `<div class="arc-roundtag tone-${game.cat}"><span class="arc-ico sm" aria-hidden="true">${aIco(aIconOf(game), 16)}</span><b>${esc(game.name)}</b>${R.timed ? `<span class="arc-rtime">+${aBonus(game)}s</span>` : ''}<details class="arc-help"><summary>How to play</summary><p>${esc(game.how)}</p></details></div>`);
 }
 function aAnswer(R, game, res, host) {
-  const mult = game.diff ? R.level : 1, base = (game.points || 100) * mult;
+  const mult = R.level, base = (game.points || 100) * mult;
   const gain = aBonus(game), loss = aPenalty(game);
   if (res.ok) { R.right++; R.streak++; R.score += base + Math.min(50, (R.streak - 1) * 10); if (R.timed) R.left += gain * 1000 }
   else { R.wrong++; R.streak = 0; if (R.timed) R.left -= loss * 1000 }
@@ -164,15 +167,15 @@ function aEnd(R) {
 /* ---------- shared pieces for games ---------- */
 /* ============ GAME: Contrast Guesser ============ */
 aDef({
-  id: 'contrast-guesser', time: 5, cat: 'know', name: 'Contrast Guesser', about: 'Guess how much contrast a text color has against its background.',
+  id: 'contrast-guesser', time: 5, cat: 'know', name: 'Contrast Guesser', about: 'Guess how much contrast a text color has against its background.', diff: true,
   how: 'You see text on a background. Pick the range its contrast ratio falls in. 3:1 is the minimum for large text and icons, 4.5:1 for normal text, 7:1 is the stricter AAA level.',
-  make() {
-    const bands = [['Below 3:1', 1, 3], ['3:1 to 4.5:1', 3, 4.5], ['4.5:1 to 7:1', 4.5, 7], ['7:1 or more', 7, 21]];
+  make(level) {
+    const gap = [.45, .3, .12][level - 1], bands = [['Below 3:1', 1, 3], ['3:1 to 4.5:1', 3, 4.5], ['4.5:1 to 7:1', 4.5, 7], ['7:1 or more', 7, 21]];
     let fg, bg, r;
     for (let i = 0; i < 400; i++) {
       const hue = aInt(0, 359), dark = Math.random() < .5, c = (l, s) => aHex(aHsl(hue + aInt(-30, 30), s, l));
       bg = dark ? c(aInt(8, 30), aInt(10, 60)) : c(aInt(88, 98), aInt(10, 60)); fg = c(aInt(8, 95), aInt(20, 80)); r = ratio(fg, bg);
-      if (bands.every(b => Math.abs(r - b[1]) > .35 || b[1] === 1) && r < 15) break;
+      if (bands.every(b => Math.abs(r - b[1]) > gap || b[1] === 1) && r < 15) break;
     }
     const key = fg + bg, ans = bands.findIndex(b => r >= b[1] && r < b[2]);
     return {
@@ -208,7 +211,7 @@ aDef({
 const A_STROKE_SETS = ['Lucide', 'Feather', 'Tabler Icons', 'Iconoir'];
 function aStrokeChange(svg, to) { return svg.replace(/stroke-width="[\d.]+"/g, `stroke-width="${to}"`) }
 aDef({
-  id: 'odd-icon-out', time: 4, cat: 'craft', name: 'Odd Icon Out', about: 'Four icons, one does not belong. Spot it.', diff: true,
+  id: 'odd-icon-out', time: 4, cat: 'access', name: 'Odd Icon Out', about: 'Four icons, one does not belong. Spot it.', diff: true,
   how: 'Three of the icons share a style and one is different. Click the odd one. Easy: filled next to outline. Medium: a clearly thicker or thinner line. Hard: a small difference in line weight.',
   make(level) {
     const icons = DATA.filter(e => e.type === 'icon');
