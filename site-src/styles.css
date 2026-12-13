@@ -975,3 +975,9 @@ body.resizing{cursor:col-resize;user-select:none}
 .arc-guides{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .arc-guides a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid var(--border);border-radius:999px;font:600 14px var(--font-body);text-decoration:none;color:var(--text)}
 .arc-guides a:hover{border-color:var(--text)}
+.arc-kbslide{display:flex;align-items:center;gap:16px}.arc-kbslide input{flex:1;min-height:44px}.arc-kbslide output{min-width:32px;font:700 16px var(--font-mono);text-align:right}
+.arc-kbacc h3{margin:0;font-size:16px}.arc-kbacc h3 button{width:100%;min-height:44px;padding:0 16px;display:flex;justify-content:space-between;align-items:center;border:1px solid var(--border);border-radius:8px;background:var(--surface);font:600 14px var(--font-body);color:var(--text);cursor:pointer;text-align:left}
+.arc-kbacc h3 button::after{content:"+";font-weight:700}.arc-kbacc h3 button[aria-expanded=true]::after{content:"\2212"}
+.arc-kbacc [role=region]{padding:12px 16px;display:grid;gap:12px;justify-items:start}.arc-kbacc>*+*{margin-top:8px}.arc-kbacc [role=region]{margin-top:4px}
+.arc-kbacc [role=region][hidden]{display:none}
+.arc-kbslide input[type=range]{accent-color:var(--text)}
