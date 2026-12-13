@@ -21,6 +21,42 @@ const aDef = g => ARCADE.games.push(g);
 const aCatOf = id => ARCADE_CATS.find(c => c.id === id);
 /* A category game mixes every round type in its category. aMini finds one round type by id. */
 const aMini = id => ARCADE.games.find(g => g.id === id);
+
+/* ---------- sources: only pages that were opened and read while writing the explanations ---------- */
+const A_SRC = {
+  'wcag-141': ['WCAG 2.2: Use of Color (1.4.1)', 'https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html'],
+  'wcag-143': ['WCAG 2.2: Contrast (Minimum) (1.4.3)', 'https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html'],
+  'wcag-144': ['WCAG 2.1: Resize Text (1.4.4)', 'https://www.w3.org/WAI/WCAG21/Understanding/resize-text'],
+  'wcag-1411': ['WCAG 2.2: Non-text Contrast (1.4.11)', 'https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast'],
+  'wcag-222': ['WCAG 2.2: Pause, Stop, Hide (2.2.2)', 'https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide'],
+  'wcag-244': ['WCAG 2.1: Link Purpose (In Context) (2.4.4)', 'https://www.w3.org/WAI/WCAG21/Understanding/link-purpose-in-context'],
+  'wcag-247': ['WCAG 2.2: Focus Visible (2.4.7)', 'https://www.w3.org/WAI/WCAG22/Understanding/focus-visible'],
+  'wcag-255': ['WCAG 2.2: Target Size (Enhanced) (2.5.5)', 'https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced'],
+  'wcag-258': ['WCAG 2.2: Target Size (Minimum) (2.5.8)', 'https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum'],
+  'wcag-332': ['WCAG 2.1: Labels or Instructions (3.3.2)', 'https://www.w3.org/WAI/WCAG21/Understanding/labels-or-instructions'],
+  'wcag-412': ['WCAG 2.1: Name, Role, Value (4.1.2)', 'https://www.w3.org/WAI/WCAG21/Understanding/name-role-value'],
+  'wai-alt': ['W3C WAI: An alt decision tree', 'https://www.w3.org/WAI/tutorials/images/decision-tree/'],
+  'wai-forms': ['W3C WAI: Form instructions', 'https://www.w3.org/WAI/tutorials/forms/instructions'],
+  'wai-headings': ['W3C WAI: Headings', 'https://www.w3.org/WAI/tutorials/page-structure/headings/'],
+  'wai-tables': ['W3C WAI: Tables tutorial', 'https://www.w3.org/WAI/tutorials/tables/'],
+  'apg-accordion': ['WAI-ARIA Authoring Practices: Accordion', 'https://www.w3.org/WAI/ARIA/apg/patterns/accordion/'],
+  'apg-dialog': ['WAI-ARIA Authoring Practices: Modal dialog', 'https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/'],
+  'apg-menu-button': ['WAI-ARIA Authoring Practices: Menu button', 'https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/'],
+  'apg-radio': ['WAI-ARIA Authoring Practices: Radio group', 'https://www.w3.org/WAI/ARIA/apg/patterns/radio/'],
+  'apg-slider': ['WAI-ARIA Authoring Practices: Slider', 'https://www.w3.org/WAI/ARIA/apg/patterns/slider/'],
+  'apg-tabs': ['WAI-ARIA Authoring Practices: Tabs', 'https://www.w3.org/WAI/ARIA/apg/patterns/tabs/'],
+  'nih-cvd': ['MedlinePlus (NIH): Color vision deficiency', 'https://medlineplus.gov/genetics/condition/color-vision-deficiency'],
+  'ftc-dark': ['US FTC: Report on dark patterns', 'https://www.ftc.gov/news-events/news/press-releases/2022/09/ftc-report-shows-rise-sophisticated-dark-patterns-designed-trick-trap-consumers'],
+  'edpb-dark': ['EDPB: Guidelines 03/2022 on deceptive design patterns', 'https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-032022-deceptive-design-patterns-social-media_en'],
+  'gov-accordion': ['GOV.UK Design System: Accordion', 'https://design-system.service.gov.uk/components/accordion'],
+  'gov-breadcrumbs': ['GOV.UK Design System: Breadcrumbs', 'https://design-system.service.gov.uk/components/breadcrumbs/'],
+  'gov-pagination': ['GOV.UK Design System: Pagination', 'https://design-system.service.gov.uk/components/pagination'],
+  'gov-banner': ['GOV.UK Design System: Notification banner', 'https://design-system.service.gov.uk/components/notification-banner'],
+  'gov-tabs': ['GOV.UK Design System: Tabs', 'https://design-system.service.gov.uk/components/tabs'],
+  'uswds-step': ['USWDS: Step indicator', 'https://designsystem.digital.gov/components/step-indicator/'],
+};
+/* aSrc(['wcag-143', ...]) returns a short "Sources" line with links, or an empty string */
+const aSrc = ids => { const l = [...new Set([].concat(ids || []))].filter(i => A_SRC[i]); return l.length ? `<span class="note arc-srcs">Sources: ${l.map(i => `<a href="${A_SRC[i][1]}" target="_blank" rel="noopener noreferrer">${esc(A_SRC[i][0])}<span class="sr"> (opens in a new tab)</span></a>`).join(' · ')}</span>` : '' };
 const aFind = id => { const c = aCatOf(id); if (!c || !aGames(c.id).length) return null; const minis = aGames(c.id), times = minis.map(aBonus); return { id: c.id, cat: c.id, name: c.name, about: c.about, icon: c.icon, minis, guides: c.guides || [], diff: true, tmin: Math.min(...times), tmax: Math.max(...times) } };
 
 /* ---------- saving: settings and scores ---------- */
@@ -182,7 +218,7 @@ aDef({
       key,
       build(host, done) {
         host.innerHTML = `<div class="arc-sample" style="background:${bg};color:${fg}"><b>The quick brown fox</b><span>jumps over the lazy dog. Contrast depends on the two colors together.</span></div><p class="arc-q">What is the contrast ratio?</p><div class="arc-opts">${bands.map((b, i) => `<button class="btn" type="button" data-i="${i}">${b[0]}</button>`).join('')}</div>`;
-        host.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const i = +b.dataset.i; done({ ok: i === ans, explain: `<p>It is <b>${r.toFixed(2)}:1</b> (${fg} on ${bg}), in the range <b>${bands[ans][0]}</b>. ${r >= 4.5 ? 'That passes AA for normal text.' : r >= 3 ? 'That only passes for large text and UI parts.' : 'That fails AA.'}</p>` }) });
+        host.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const i = +b.dataset.i; done({ ok: i === ans, explain: `<p>It is <b>${r.toFixed(2)}:1</b> (${fg} on ${bg}), in the range <b>${bands[ans][0]}</b>. ${r >= 4.5 ? 'That passes AA for normal text.' : r >= 3 ? 'That only passes for large text and UI parts.' : 'That fails AA.'} The WCAG minimums are 4.5:1 for normal text and 3:1 for large text and interface parts.</p>${aSrc(['wcag-143', 'wcag-1411'])}` }) });
       }
     };
   }
