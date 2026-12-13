@@ -150,10 +150,10 @@ const A_PASSAGES = [
 aui.readFlaws = {
   size: { name: 'tiny text', apply: (s) => ({ size: [10, 12, 13][s - 1] }), why: (s, g) => `Text at ${[10, 12, 13][s - 1]}px is hard to read. Body text should be about ${g.size}px or larger.` },
   leading: { name: 'cramped line spacing', apply: s => ({ lh: [1.0, 1.15, 1.28][s - 1] }), why: (s, g) => `A line height of ${[1.0, 1.15, 1.28][s - 1]} packs the lines together. Around ${g.lh} lets the eye find the next line.` },
-  contrast: { name: 'low contrast', apply: s => ({ color: ['#BDBDBD', '#9C9C9C', '#858585'][s - 1] }), why: s => `The text color ${['#BDBDBD', '#9C9C9C', '#858585'][s - 1]} on white is about ${ratio(['#BDBDBD', '#9C9C9C', '#858585'][s - 1], '#FFFFFF').toFixed(1)}:1. Body text needs 4.5:1 at least.` },
+  contrast: { name: 'low contrast', apply: s => ({ color: ['#BDBDBD', '#9C9C9C', '#858585'][s - 1] }), why: s => `The text color ${['#BDBDBD', '#9C9C9C', '#858585'][s - 1]} on white is about ${ratio(['#BDBDBD', '#9C9C9C', '#858585'][s - 1], '#FFFFFF').toFixed(1)}:1. WCAG AA needs 4.5:1 for body text.` + aSrc('wcag-143') },
   weight: { name: 'hairline weight', apply: s => ({ wt: [100, 200, 300][s - 1] }), why: s => `A very thin weight (${[100, 200, 300][s - 1]}) fades into the background at small sizes. Regular weight (400) holds up better.` },
   tracking: { name: 'squeezed letters', apply: s => ({ ls: ['-0.07em', '-0.05em', '-0.03em'][s - 1] }), why: () => 'Pulling the letters too close makes them run together. Normal spacing keeps each letter clear.' },
-  caps: { name: 'all capitals', apply: s => ({ caps: true, ls: s === 1 ? '0' : '0.02em' }), why: () => 'A full paragraph in capitals is slower to read because every word has the same shape. Sentence case is faster.' },
+  caps: { name: 'all capitals', apply: s => ({ caps: true, ls: s === 1 ? '0' : '0.02em' }), why: () => 'A full paragraph in capitals is slower to read because words lose their varied shapes. Sentence case is faster.' },
   justify: { name: 'justified text in a narrow column', apply: () => ({ align: 'justify' }), why: () => 'Justified text in a narrow column leaves uneven gaps between words. Left-aligned text keeps the spacing steady.' },
 };
 aDef({

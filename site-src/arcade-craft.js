@@ -64,7 +64,7 @@ aDef({
         }
         const opts = aShuffle([p0, ...aShuffle(A_DARK.filter(x => x !== p0)).slice(0, 3)]);
         host.innerHTML = `<div class="arc-miniui arc-solo">${p.bad(t, a)}</div><p class="arc-q">Which dark pattern is this?</p><div class="arc-opts">${opts.map((o, i) => `<button type="button" class="btn" data-i="${i}">${esc(o.name)}</button>`).join('')}</div>`;
-        host.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const i = +b.dataset.i, ok = opts[i] === p0; b.classList.add(ok ? 'right' : 'wrong'); host.querySelector(`[data-i="${opts.indexOf(p0)}"]`).classList.add('right'); done({ ok, explain: `<p>It is <b>${esc(p.name)}</b>. ${esc(p.what)} ${esc(p.fix)}</p>` }) });
+        host.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const i = +b.dataset.i, ok = opts[i] === p0; b.classList.add(ok ? 'right' : 'wrong'); host.querySelector(`[data-i="${opts.indexOf(p0)}"]`).classList.add('right'); done({ ok, explain: `<p>It is <b>${esc(p.name)}</b>. ${esc(p.what)} ${esc(p.fix)}</p>${aSrc([...(['urgency', 'disguised-ad', 'hidden-costs', 'roach-motel', 'sneak'].includes(p0.id) ? ['ftc-dark'] : []), 'edpb-dark'])}` }) });
       }
     };
   }

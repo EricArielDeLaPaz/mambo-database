@@ -10,6 +10,7 @@ const A_STATE_INFO = {
   error: ['Error', 'Something is wrong. Show it with text and an icon, not only a red color.'],
   filled: ['Filled', 'It holds a value the person entered.'],
 };
+const A_STATE_SRC = { focus: ['wcag-247', 'wcag-1411'], selected: ['wcag-141'], error: ['wcag-141'] };
 const A_RING = 'outline:3px solid #1D4ED8;outline-offset:2px;';
 const aSpin = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9" opacity=".9"/></svg>';
 const A_COMP = {
@@ -60,7 +61,7 @@ aDef({
         $('#bi-go', host).onclick = () => {
           const want = new Set(tiles.map((t, i) => t.s === target ? i : -1).filter(i => i >= 0)), ok = want.size === sel.size && [...want].every(i => sel.has(i));
           host.querySelectorAll('.arc-btile').forEach(b => { const i = +b.dataset.t; if (want.has(i)) b.classList.add('right'); else if (sel.has(i)) b.classList.add('wrong') });
-          done({ ok, explain: `<p>${want.size} tile${want.size > 1 ? 's were' : ' was'} in the ${esc(aStateName(target).toLowerCase())} state. ${esc(A_STATE_INFO[target][1])}${ok ? '' : ` You selected ${sel.size}.`}</p>` });
+          done({ ok, explain: `<p>${want.size} tile${want.size > 1 ? 's were' : ' was'} in the ${esc(aStateName(target).toLowerCase())} state. ${esc(A_STATE_INFO[target][1])}${ok ? '' : ` You selected ${sel.size}.`}</p>${aSrc(A_STATE_SRC[target])}` });
         };
       }
     };
@@ -79,7 +80,7 @@ aDef({
       key: c + st + a + level,
       build(host, done) {
         host.innerHTML = `<div class="arc-detective">${aTile(c, st, a, 1.4)}</div><p class="arc-q">What state is this ${esc(A_COMP[c].name)} in?</p><div class="arc-opts">${opts.map((o, i) => `<button type="button" class="btn" data-i="${i}">${esc(aStateName(o))}</button>`).join('')}</div>`;
-        host.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const i = +b.dataset.i, ok = opts[i] === st; b.classList.add(ok ? 'right' : 'wrong'); host.querySelector(`[data-i="${opts.indexOf(st)}"]`).classList.add('right'); done({ ok, explain: `<p>It is the <b>${esc(aStateName(st).toLowerCase())}</b> state. ${esc(A_STATE_INFO[st][1])}</p>` }) });
+        host.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const i = +b.dataset.i, ok = opts[i] === st; b.classList.add(ok ? 'right' : 'wrong'); host.querySelector(`[data-i="${opts.indexOf(st)}"]`).classList.add('right'); done({ ok, explain: `<p>It is the <b>${esc(aStateName(st).toLowerCase())}</b> state. ${esc(A_STATE_INFO[st][1])}</p>${aSrc(A_STATE_SRC[st])}` }) });
       }
     };
   }
@@ -97,7 +98,7 @@ aDef({
       key: c + miss + a + level,
       build(host, done) {
         host.innerHTML = `<p class="arc-q">Which state is missing from this ${esc(A_COMP[c].name)}?</p><div class="arc-specrow">${states.map((s, i) => `<div class="arc-spec${i === idx ? ' gap' : ''}"><div class="arc-specbox">${i === idx ? '<span aria-hidden="true">?</span><span class="sr">Missing state</span>' : aTile(c, s, a)}</div><span class="arc-speclab">${i === idx ? 'Missing' : esc(aStateName(s))}</span></div>`).join('')}</div><div class="arc-opts">${opts.map((o, i) => `<button type="button" class="btn" data-i="${i}">${esc(aStateName(o))}</button>`).join('')}</div>`;
-        host.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const i = +b.dataset.i, ok = opts[i] === miss; b.classList.add(ok ? 'right' : 'wrong'); host.querySelector(`[data-i="${opts.indexOf(miss)}"]`).classList.add('right'); $('.arc-spec.gap .arc-specbox', host).innerHTML = aTile(c, miss, a); done({ ok, explain: `<p>The missing state is <b>${esc(aStateName(miss).toLowerCase())}</b>. ${esc(A_STATE_INFO[miss][1])}</p>` }) });
+        host.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const i = +b.dataset.i, ok = opts[i] === miss; b.classList.add(ok ? 'right' : 'wrong'); host.querySelector(`[data-i="${opts.indexOf(miss)}"]`).classList.add('right'); $('.arc-spec.gap .arc-specbox', host).innerHTML = aTile(c, miss, a); done({ ok, explain: `<p>The missing state is <b>${esc(aStateName(miss).toLowerCase())}</b>. ${esc(A_STATE_INFO[miss][1])}</p>${aSrc(A_STATE_SRC[miss])}` }) });
       }
     };
   }
