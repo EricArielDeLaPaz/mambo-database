@@ -24,7 +24,7 @@ const A_DARK = [
     good: (t, a) => aMBox(`<div style="display:flex;justify-content:space-between"><span>${esc(t.title)}</span><b>$68</b></div><label style="display:flex;gap:12px;align-items:center"><span style="flex:none;width:20px;height:20px;border-radius:4px;border:2px solid #404040"></span><span>Add protection plan <b>+$19</b></span></label>${aMB(a, 'Checkout')}`) },
   { id: 'misdirection', name: 'Misdirection', what: 'Size and color steer you to the option the company wants, while the other choice fades away.', fix: 'Honest version: equal choices with equal weight.',
     bad: (t, a) => aMBox(`<b>We use cookies to track you across sites.</b>${aMB(a, 'Accept all', { h: 52, sz: 16 })}<span style="font-size:11px;color:#BDBDBD">Manage settings</span>`),
-    good: (t, a) => aMBox(`<b>We use cookies to track you across sites.</b><div style="display:flex;gap:12px">${aMB(a, 'Accept all')}${aMB(a, 'Reject all', { ghost: 1, line: 1 })}</div>`) },
+    good: (t, a) => aMBox(`<b>We use cookies to track you across sites.</b><div style="display:flex;gap:12px">${aMB(a, 'Accept all')}${aMB(a, 'Reject all')}</div>`) },
   { id: 'nagging', name: 'Nagging', what: 'The same request comes back again and again, with no way to say never.', fix: 'Honest version: let people say no for good.',
     bad: (t, a) => aMBox(`<b style="font-size:16px">Enjoying ${esc(t.n)}? Rate us now!</b>${aMB(a, 'Rate now')}${aMB(a, 'Remind me tomorrow', { ghost: 1 })}`),
     good: (t, a) => aMBox(`<b style="font-size:16px">Enjoying ${esc(t.n)}?</b>${aMB(a, 'Rate the app')}<div style="display:flex;gap:12px">${aMB(a, 'Not now', { ghost: 1, line: 1 })}${aMB(a, 'Never ask', { ghost: 1, line: 1 })}</div>`) },
@@ -35,21 +35,36 @@ const A_DARK = [
     bad: (t, a) => aMBox(`<b style="font-size:22px">Free for 7 days</b>${aMB(a, 'Start free trial')}<span style="font-size:10px;color:#BDBDBD">Then $79.99 per year, billed automatically.</span>`),
     good: (t, a) => aMBox(`<b style="font-size:22px">Free for 7 days</b><span>Then $79.99 per year. We will email you 3 days before you are charged.</span>${aMB(a, 'Start free trial')}`) },
 ];
+
+/* second layouts for the best-known patterns, based on documented real cases (FTC "Bringing Dark Patterns to Light", CNIL cookie banner rulings) */
+const A_DARK_ALT = {
+  confirmshaming: { bad: (t, a) => aMBox(`<b style="font-size:16px">Never miss an update</b><span>Join the ${esc(t.n)} newsletter.</span>${aMB(a, 'Sign me up')}${aMB(a, 'No, I would rather stay uninformed', { ghost: 1 })}`),
+    good: (t, a) => aMBox(`<b style="font-size:16px">Never miss an update</b><span>Join the ${esc(t.n)} newsletter.</span>${aMB(a, 'Sign me up')}${aMB(a, 'No thanks', { ghost: 1, line: 1 })}`) },
+  urgency: { bad: (t, a) => aMBox(`<b style="font-size:16px">Your cart</b><span style="color:#B91C1C;font-weight:700">Hurry! Your cart is reserved for 04:59</span><span style="color:#B91C1C">Prices go up when the timer ends</span>${aMB(a, 'Check out now')}`),
+    good: (t, a) => aMBox(`<b style="font-size:16px">Your cart</b><span style="color:#525252">Items in your cart are not reserved. Stock can change.</span>${aMB(a, 'Check out')}`) },
+  'hidden-costs': { bad: (t, a) => aMBox(`<b style="font-size:16px">Concert ticket</b><div style="display:flex;justify-content:space-between"><span>Ticket</span><b>$40.00</b></div><span style="font-size:11px;color:#BDBDBD">Fees and taxes are added at payment.</span>${aMB(a, 'Continue')}`),
+    good: (t, a) => aMBox(`<b style="font-size:16px">Concert ticket</b><div style="display:flex;justify-content:space-between"><span>Ticket</span><span>$40.00</span></div><div style="display:flex;justify-content:space-between"><span>Fees and taxes</span><span>$12.50</span></div><div style="display:flex;justify-content:space-between"><b>Total</b><b>$52.50</b></div>${aMB(a, 'Continue')}`) },
+  'roach-motel': { bad: (t, a) => aMBox(`<b style="font-size:16px">Cancel ${esc(t.n)} Plus?</b><span>Wait. You will lose your saved items and 40% off.</span>${aMB(a, 'Keep my plan', { h: 52, sz: 16 })}<span style="font-size:11px;color:#A3A3A3;text-decoration:underline">Continue to cancel (step 1 of 6)</span>`),
+    good: (t, a) => aMBox(`<b style="font-size:16px">Cancel ${esc(t.n)} Plus?</b><span>You keep access until the end of this month.</span><div style="display:flex;gap:12px">${aMB(a, 'Keep my plan', { ghost: 1, line: 1 })}${aMB(a, 'Cancel plan')}</div>`) },
+  misdirection: { bad: (t, a) => aMBox(`<b>Your privacy</b><span>We and our partners store data on your device.</span>${aMB(a, 'Agree and continue', { h: 52, sz: 16 })}<span style="font-size:11px;color:#BDBDBD;text-decoration:underline">I decline non-essential purposes</span>`),
+    good: (t, a) => aMBox(`<b>Your privacy</b><span>We and our partners store data on your device.</span><div style="display:flex;gap:12px">${aMB(a, 'Accept')}${aMB(a, 'Reject')}</div>`) },
+};
+for (const p of A_DARK) if (A_DARK_ALT[p.id]) p.alt = A_DARK_ALT[p.id];
 aDef({
   id: 'dark-pattern-spotter', time: 5, cat: 'access', name: 'Dark Pattern Spotter', points: 120, diff: true, about: 'Spot the tricks that work against the people using them.',
   how: 'Some rounds show a screen and ask you to name the dark pattern from four choices. Others show two versions of the same screen and ask which one treats people honestly. Dark patterns, also called deceptive patterns, trick people into choices they did not mean to make.',
   make(level) {
-    const p = aPick(A_DARK), t = aPick(AUI.topics), a = aPick(AUI.accents), kind = level === 1 ? 'fair' : level === 3 ? 'name' : Math.random() < .5 ? 'name' : 'fair', flip = aSide();
+    const p0 = aPick(A_DARK), v = p0.alt && Math.random() < .5 ? 1 : 0, p = v ? { ...p0, bad: p0.alt.bad, good: p0.alt.good } : p0, t = aPick(AUI.topics), a = aPick(AUI.accents), kind = level === 1 ? 'fair' : level === 3 ? 'name' : Math.random() < .5 ? 'name' : 'fair', flip = aSide();
     return {
-      key: p.id + kind + t.n + a,
+      key: p0.id + v + kind + t.n + a,
       build(host, done) {
         if (kind === 'fair') {
           const pair = flip ? [p.bad, p.good] : [p.good, p.bad], ans = flip ? 1 : 0;
           return aPicks(host, 'Which screen is honest?', pair.map(f => `<div class="arc-miniui">${f(t, a)}</div>`), ans, () => `<p>Design ${'AB'[ans]} is the honest one. The other is <b>${esc(p.name)}</b>: ${esc(p.what)}</p>`, done);
         }
-        const opts = aShuffle([p, ...aShuffle(A_DARK.filter(x => x !== p)).slice(0, 3)]);
+        const opts = aShuffle([p0, ...aShuffle(A_DARK.filter(x => x !== p0)).slice(0, 3)]);
         host.innerHTML = `<div class="arc-miniui arc-solo">${p.bad(t, a)}</div><p class="arc-q">Which dark pattern is this?</p><div class="arc-opts">${opts.map((o, i) => `<button type="button" class="btn" data-i="${i}">${esc(o.name)}</button>`).join('')}</div>`;
-        host.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const i = +b.dataset.i, ok = opts[i] === p; b.classList.add(ok ? 'right' : 'wrong'); host.querySelector(`[data-i="${opts.indexOf(p)}"]`).classList.add('right'); done({ ok, explain: `<p>It is <b>${esc(p.name)}</b>. ${esc(p.what)} ${esc(p.fix)}</p>` }) });
+        host.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const i = +b.dataset.i, ok = opts[i] === p0; b.classList.add(ok ? 'right' : 'wrong'); host.querySelector(`[data-i="${opts.indexOf(p0)}"]`).classList.add('right'); done({ ok, explain: `<p>It is <b>${esc(p.name)}</b>. ${esc(p.what)} ${esc(p.fix)}</p>` }) });
       }
     };
   }
@@ -74,7 +89,7 @@ const A_RS = {
   } },
   sidebar: { desk: 'a sidebar next to the main content', render(m, a, t) {
     const side = w => `<div style="width:${w};flex:none;display:grid;gap:8px;align-content:start;font:600 ${m === 'tight' ? 12 : 14}px Inter,sans-serif">${t.items.map(x => `<span style="padding:${m === 'tight' ? 2 : 8}px 0">${esc(x)}</span>`).join('')}</div>`, main = `<div style="min-width:0"><div style="font:700 16px Inter,sans-serif">${esc(t.title)}</div><div style="font:400 14px/1.45 Inter,sans-serif;color:#525252">${esc(t.sub)} ${esc(t.sub)}</div></div>`;
-    if (m === 'good') return `<div style="display:grid;gap:12px"><div style="display:flex;gap:8px;overflow:auto;font:600 14px Inter,sans-serif">${t.items.map((x, i) => `<span style="flex:none;min-height:44px;display:inline-flex;align-items:center;padding:0 12px;border-radius:999px;${i ? 'border:1.5px solid #737373' : `background:${a};color:#fff`}">${esc(x)}</span>`).join('')}</div>${main}</div>`;
+    if (m === 'good') return `<div style="display:grid;gap:12px"><div style="display:flex;gap:8px;overflow:hidden;font:600 14px Inter,sans-serif">${t.items.map((x, i) => `<span style="flex:none;min-height:44px;display:inline-flex;align-items:center;padding:0 12px;border-radius:999px;${i ? 'border:1.5px solid #737373' : `background:${a};color:#fff`}">${esc(x)}</span>`).join('')}</div>${main}</div>`;
     if (m === 'shrunk') return `<div style="display:flex;gap:8px">${side('45%')}<div style="font:400 11px/1.3 Inter,sans-serif;min-width:0;word-break:break-all">${esc(t.title)} ${esc(t.sub)}</div></div>`;
     if (m === 'clipped') return `<div style="display:flex;gap:16px;width:420px">${side('140px')}${main}</div>`;
     return `<div style="display:grid;gap:4px"><div style="display:flex;gap:4px;font:600 12px Inter,sans-serif">${t.items.map(x => `<span style="padding:2px 6px;border:1px solid #737373;border-radius:4px">${esc(x)}</span>`).join('')}</div>${main}</div>`;

@@ -80,6 +80,32 @@ const A_KB_TASKS = {
       how: `The first link on a page can be a skip link that stays hidden until it gets focus. Press Tab once to see it, press Enter to jump to the main content, then press Tab again to reach the button. Without it you would tab through every menu link first.`,
     };
   },
+  slider() {
+    const name = aPick(['Volume', 'Brightness', 'Text size', 'Zoom']), cur = aInt(0, 10), t = (() => { let v; do { v = aInt(0, 10) } while (Math.abs(v - cur) < 3); return v })(), id = aKbId();
+    return {
+      key: 'slider' + name + cur + t,
+      task: `Set <b>${esc(name)}</b> to <b>${t}</b>, then press <b>Apply</b>. The value is shown beside the slider.`,
+      html: `<div class="f"><label class="f-t" for="${id}">${esc(name)}</label><div class="arc-kbslide"><input type="range" id="${id}" min="0" max="10" step="1" value="${cur}"><output for="${id}" data-o>${cur}</output></div></div><div class="arc-acts"><button type="button" class="btn solid" data-act="go">Apply</button><button type="button" class="btn" data-act="no">Reset</button></div>`,
+      wire(root, fin) {
+        const r = root.querySelector('input'), o = root.querySelector('[data-o]'); r.addEventListener('input', () => { o.textContent = r.value });
+        root.onclick = e => { const b = e.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'no') return fin(false, 'You pressed Reset.'); fin(+r.value === t, `You set it to ${r.value}.`) };
+      },
+      how: `Tab to the slider. The Right and Up arrow keys raise the value by one step and Left and Down lower it. Home jumps to the minimum and End to the maximum. Then Tab to Apply and press Enter.`,
+    };
+  },
+  accordion() {
+    const names = aShuffle(['Shipping', 'Returns', 'Payment', 'Warranty', 'Sizing']).slice(0, 4), t = aInt(0, 3), id = aKbId();
+    return {
+      key: 'accordion' + names.join('') + t,
+      task: `Open <b>${esc(names[t])}</b>, then press the <b>Mark as read</b> button inside it.`,
+      html: `<div class="arc-kbacc">${names.map((n, i) => `<h3><button type="button" aria-expanded="false" aria-controls="${id}p${i}" data-i="${i}">${esc(n)}</button></h3><div id="${id}p${i}" role="region" aria-label="${esc(n)}" hidden><p class="note">Details about ${esc(n.toLowerCase())}.</p><button type="button" class="btn" data-read="${i}">Mark as read</button></div>`).join('')}</div>`,
+      wire(root, fin) {
+        root.querySelectorAll('[aria-expanded]').forEach(b => b.onclick = () => { const open = b.getAttribute('aria-expanded') === 'true'; b.setAttribute('aria-expanded', !open); root.querySelector('#' + b.getAttribute('aria-controls')).hidden = open });
+        root.querySelectorAll('[data-read]').forEach(b => b.onclick = () => fin(+b.dataset.read === t, `You marked ${names[+b.dataset.read]} as read.`));
+      },
+      how: `Each heading is a button. Tab to the one you want and press Enter or Space to expand it. Collapsed panels are skipped by Tab, so after it opens, press Tab once to reach the button inside.`,
+    };
+  },
   tabs() {
     const set = aPick(A_KB_TABS), t = aInt(1, 3), id = aKbId();
     return {
@@ -98,7 +124,7 @@ aDef({
   id: 'keyboard-only', time: 15, cat: 'access', name: 'Keyboard Only', points: 120, diff: true, about: 'The mouse is off. Finish the task with the keyboard alone.',
   how: 'Each round shows a small interface and a task. The mouse does not work here, as for many people who cannot use one. Use Tab and Shift+Tab to move, Space and Enter to press things, and the arrow keys inside groups, lists and menus. If you are stuck, use Show me how.',
   make(level) {
-    const name = aPick([['toggle', 'select'], ['radio', 'tabs'], ['menu', 'skip']][level - 1]), T = A_KB_TASKS[name]();
+    const name = aPick([['toggle', 'select'], ['radio', 'tabs', 'slider'], ['menu', 'skip', 'accordion']][level - 1]), T = A_KB_TASKS[name]();
     return {
       key: T.key,
       build(host, done) {
@@ -172,31 +198,31 @@ aDef({
   }
 });
 
-Object.assign(A_ACCESS_LENS, aFind('colorblind-lens'));
+Object.assign(A_ACCESS_LENS, aMini('colorblind-lens'));
 
 /* ============ Tap Target Trial ============ */
 function aTapLoop(arena, badge, level) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (calm || !arena.dataset.shake) return;
-  const amp = [6, 10, 14][level - 1]; let on = false, until = performance.now() + 900;
+  const amp = [6, 10, 14][level - 1]; badge.hidden = false;
+  /* the shake never pauses until the round ends, the way a tremor does not */
   const step = () => {
     if (!arena.isConnected || arena.dataset.done) { arena.style.transform = ''; return }
-    const now = performance.now(); if (now > until) { on = !on; until = now + (on ? 1300 : 1700); badge.hidden = !on; if (!on) arena.style.transform = '' }
-    if (on) arena.style.transform = `translate(${(Math.random() * 2 - 1) * amp}px,${(Math.random() * 2 - 1) * amp}px)`;
-    setTimeout(() => requestAnimationFrame(step), on ? 90 : 60);
+    arena.style.transform = `translate(${(Math.random() * 2 - 1) * amp}px,${(Math.random() * 2 - 1) * amp}px)`;
+    setTimeout(() => requestAnimationFrame(step), 70);
   };
   requestAnimationFrame(step);
 }
 aDef({
   id: 'tap-target-trial', time: 6, cat: 'access', name: 'Tap Target Trial', points: 200, diff: true, about: 'Hit small buttons, sometimes with shaky hands. Feel why target size matters.',
-  how: 'You are told which icon to tap. The buttons get smaller and closer together on harder levels. If Shaky hands is on, the screen jitters from time to time, the way a hand tremor can make a finger drift. Many people have tremors, limited movement, or use a phone one-handed on a bus. This game gives extra points because it is hard on purpose.',
+  how: 'You are told which icon to tap. The buttons get smaller and closer together on harder levels. With Shaky hands on, which is the default, the screen never stops jittering, the way a hand tremor can make a finger drift. Many people have tremors, limited movement, or use a phone one-handed on a bus. This game gives extra points because it is hard on purpose.',
   make(level) {
     const size = [48, 32, 24][level - 1], gap = [16, 8, 4][level - 1], icons = aShuffle(DATA.filter(e => e.type === 'icon' && e.set === 'Lucide')).slice(0, 6), t = aInt(0, 5), sizes = icons.map((_, i) => i === t ? size : size + aPick([0, 4, 8, 12]));
     return {
       key: icons.map(i => i.id).join('') + t + level,
       build(host, done) {
         const tremor = aLoad().tremor !== false && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-        host.innerHTML = `<p class="arc-q">Tap the <b>${esc(icons[t].name)}</b> icon.</p><div class="arc-tapwrap"><div class="arc-tap" style="gap:${gap}px" ${tremor && Math.random() < .7 ? 'data-shake="1"' : ''}>${icons.map((ic, i) => `<button type="button" class="arc-tapb" data-i="${i}" style="width:${sizes[i]}px;height:${sizes[i]}px" aria-label="${esc(ic.name)}">${ic.svg.replace('<svg', '<svg width="20" height="20" aria-hidden="true"')}</button>`).join('')}</div></div><p class="arc-tapbadge note" role="status" hidden>Shaky hands: the screen is moving.</p><label class="chk"><input type="checkbox" id="tt-shake" ${aLoad().tremor !== false ? 'checked' : ''}> Shaky hands from time to time. Turn this off if movement bothers you.${matchMedia('(prefers-reduced-motion: reduce)').matches ? ' It is off because your device asks for reduced motion.' : ''}</label>`;
+        host.innerHTML = `<p class="arc-q">Tap the <b>${esc(icons[t].name)}</b> icon.</p><div class="arc-tapwrap"><div class="arc-tap" style="gap:${gap}px" ${tremor ? 'data-shake="1"' : ''}>${icons.map((ic, i) => `<button type="button" class="arc-tapb" data-i="${i}" style="width:${sizes[i]}px;height:${sizes[i]}px" aria-label="${esc(ic.name)}">${ic.svg.replace('<svg', '<svg width="20" height="20" aria-hidden="true"')}</button>`).join('')}</div></div><p class="arc-tapbadge note" role="status" hidden>Shaky hands: the screen keeps moving until you tap.</p><label class="chk"><input type="checkbox" id="tt-shake" ${aLoad().tremor !== false ? 'checked' : ''}> Shaky hands, nonstop. Turn this off if movement bothers you.${matchMedia('(prefers-reduced-motion: reduce)').matches ? ' It is off because your device asks for reduced motion.' : ''}</label>`;
         const arena = $('.arc-tap', host), badge = $('.arc-tapbadge', host);
         $('#tt-shake', host).onchange = e => aSet('tremor', e.target.checked);
         host.querySelectorAll('.arc-tapb').forEach(b => b.onclick = () => {
