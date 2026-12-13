@@ -45,6 +45,8 @@ const A_SRC = {
   'apg-radio': ['WAI-ARIA Authoring Practices: Radio group', 'https://www.w3.org/WAI/ARIA/apg/patterns/radio/'],
   'apg-slider': ['WAI-ARIA Authoring Practices: Slider', 'https://www.w3.org/WAI/ARIA/apg/patterns/slider/'],
   'apg-tabs': ['WAI-ARIA Authoring Practices: Tabs', 'https://www.w3.org/WAI/ARIA/apg/patterns/tabs/'],
+  'wcag-1413': ['WCAG 2.2: Content on Hover or Focus (1.4.13)', 'https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus'],
+  'nng-sheet': ['Nielsen Norman Group: Bottom sheets', 'https://www.nngroup.com/articles/bottom-sheet/'],
   'nih-cvd': ['MedlinePlus (NIH): Color vision deficiency', 'https://medlineplus.gov/genetics/condition/color-vision-deficiency'],
   'ftc-dark': ['US FTC: Report on dark patterns', 'https://www.ftc.gov/news-events/news/press-releases/2022/09/ftc-report-shows-rise-sophisticated-dark-patterns-designed-trick-trap-consumers'],
   'edpb-dark': ['EDPB: Guidelines 03/2022 on deceptive design patterns', 'https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-032022-deceptive-design-patterns-social-media_en'],
@@ -62,7 +64,7 @@ const aFind = id => { const c = aCatOf(id); if (!c || !aGames(c.id).length) retu
 /* ---------- saving: settings and scores ---------- */
 function aLoad() { try { return JSON.parse(localStorage.getItem('mambo-arcade-v1')) || {} } catch { return {} } }
 function aSave(o) { try { localStorage.setItem('mambo-arcade-v1', JSON.stringify(o)) } catch { } }
-const aSettings = () => { const s = aLoad(); return { show: s.show !== false, name: s.name || '', mode: s.mode || 'timed', level: s.level || 1 } };
+const aSettings = () => { const s = aLoad(); return { show: s.show !== false, sound: s.sound !== false, name: s.name || '', mode: s.mode || 'timed', level: s.level || 1 } };
 function aSet(k, v) { const s = aLoad(); s[k] = v; aSave(s) }
 const aName = n => String(n || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
 async function aSubmit(row) {
@@ -105,6 +107,7 @@ function aGamePage(g) {
   <form class="arc-set" id="arc-set"><fieldset><legend class="f-t">Mode</legend><div class="arc-modes"><label class="chk arc-mode"><input type="radio" name="mode" value="timed" ${st.mode === 'timed' ? 'checked' : ''}><span class="arc-modeb"><b>${aIco('clock', 18)} Timed</b><span>${A_START_TIME / 60} minutes to start. Right answers add time and wrong ones take some away.</span></span></label><label class="chk arc-mode"><input type="radio" name="mode" value="untimed" ${st.mode === 'untimed' ? 'checked' : ''}><span class="arc-modeb"><b>${aIco('repeat', 18)} No timer</b><span>Unlimited levels. Play as long as you like, then press Finish.</span></span></label></div></fieldset>
   ${g.diff ? `<fieldset><legend class="f-t">Difficulty</legend><div class="seg" role="group" aria-label="Difficulty">${[['Easy', 1], ['Medium', 2], ['Hard', 3]].map(([n, v]) => `<button type="button" aria-pressed="${st.level === v}" data-level="${v}">${n} <span class="x">×${v} points</span></button>`).join('')}</div></fieldset>` : ''}
   <label class="chk"><input type="checkbox" id="arc-show" ${st.show ? 'checked' : ''}> Show the right answer when I get one wrong</label>
+  <label class="chk"><input type="checkbox" id="arc-sound" ${st.sound ? 'checked' : ''}> Play a short chime when I get one right</label>
   <p><button class="btn solid big arc-play" type="submit">${aIco('play', 20)} Play</button></p></form></div>
   <section class="arc-lb" aria-labelledby="lb-h"><h2 id="lb-h">Leaderboard</h2><div class="seg" role="group" aria-label="Leaderboard"><button type="button" data-board="timed" aria-pressed="${st.mode === 'timed'}">Timed</button><button type="button" data-board="untimed" aria-pressed="${st.mode === 'untimed'}">No timer</button></div><div id="arc-lb"></div></section>`;
   let board = st.mode;
@@ -113,6 +116,7 @@ function aGamePage(g) {
   $$('.arc-lb [data-board]').forEach(b => b.onclick = () => { board = b.dataset.board; $$('.arc-lb [data-board]').forEach(x => x.setAttribute('aria-pressed', x === b)); paintBoard() });
   $$('#arc-set [data-level]').forEach(b => b.onclick = () => { aSet('level', +b.dataset.level); $$('#arc-set [data-level]').forEach(x => x.setAttribute('aria-pressed', x === b)) });
   $('#arc-show').onchange = e => aSet('show', e.target.checked);
+  $('#arc-sound').onchange = e => { aSet('sound', e.target.checked); if (e.target.checked) aChime(1) };
   $$('#arc-set [name=mode]').forEach(r => r.onchange = () => { aSet('mode', r.value); board = r.value; $$('.arc-lb [data-board]').forEach(x => x.setAttribute('aria-pressed', x.dataset.board === board)); paintBoard() });
   $('#arc-set').onsubmit = e => { e.preventDefault(); aPlay(g) };
 }
@@ -139,6 +143,23 @@ function aPlay(g) {
   if (timed) { R.last = Date.now(); ARCADE.timer = setInterval(() => { if (R.paused || R.over) { R.last = Date.now(); return } const now = Date.now(); R.left -= now - R.last; R.last = now; if (R.left <= 0) { R.left = 0; aTick(R); aEnd(R) } else aTick(R) }, 200) }
   aNext(R);
 }
+/* A short winning chime made with the Web Audio API: three soft notes that climb a little with every answer in a row. Nothing is downloaded, so there is nothing to license. */
+let aAudio = null;
+function aChime(streak) {
+  if (!aSettings().sound) return;
+  try {
+    aAudio = aAudio || new (window.AudioContext || window.webkitAudioContext)();
+    if (aAudio.state === 'suspended') aAudio.resume();
+    const t0 = aAudio.currentTime + .01, up = Math.min(Math.max(streak - 1, 0), 7);
+    [523.25, 659.25, 783.99, 1046.5].slice(0, streak >= 5 ? 4 : 3).forEach((hz, i) => {
+      const o = aAudio.createOscillator(), g = aAudio.createGain(), t = t0 + i * .085;
+      o.type = 'triangle'; o.frequency.value = hz * Math.pow(2, up / 12);
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.16, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .34);
+      o.connect(g); g.connect(aAudio.destination); o.start(t); o.stop(t + .36);
+    });
+  } catch { }
+}
+const aConfetti = () => Array.from({ length: 18 }, (_, i) => { const ang = (i / 18) * Math.PI * 2 + Math.random() * .3, d = 36 + Math.random() * 40; return `<i style="--dx:${Math.round(Math.cos(ang) * d)}px;--dy:${Math.round(Math.sin(ang) * d - 14)}px;--c:${['#15803D', '#1D4ED8', '#B45309', '#7C3AED', '#0A0A0A'][i % 5]}"></i>` }).join('');
 function aTick(R) { const t = $('#a-time'); if (t && R.timed) t.textContent = R.hide ? 'Hidden' : aTime(Math.max(0, R.left)); const s = $('#a-score'); if (s) s.textContent = R.score.toLocaleString(); const k = $('#a-streak'); if (k) k.textContent = R.streak }
 /* Every level is new until the game has shown all of them; then the list starts over. Rounds carry a key that names what they show. */
 function aDeal(game, level) {
@@ -181,7 +202,7 @@ function aAnswer(R, game, res, host) {
   aTick(R); $('#a-live').textContent = res.ok ? 'Correct.' : 'Not quite.';
   host.querySelectorAll('button,input,select,textarea').forEach(b => { b.disabled = true });
   if (R.timed && R.left <= 0) { R.left = 0; return aEnd(R) }
-  if (res.ok || !R.show) { const f = document.createElement('p'); f.className = 'arc-fb ' + (res.ok ? 'ok' : 'no'); f.innerHTML = aIco(res.ok ? 'check' : 'close', 20) + ' ' + (res.ok ? 'Correct!' : 'Not quite.') + (R.timed ? ` <span class="arc-delta">${res.ok ? '+' + gain : '-' + loss}s</span>` : ''); host.appendChild(f); R.paused = true; setTimeout(() => { R.paused = false; R.last = Date.now(); aNext(R) }, res.ok ? 600 : 900); return }
+  if (res.ok || !R.show) { const f = document.createElement('p'); f.className = 'arc-fb ' + (res.ok ? 'ok' : 'no'); f.innerHTML = res.ok ? `<span class="arc-badge">${aIco('check', 20)}</span> Correct!${R.timed ? ` <span class="arc-delta">+${gain}s</span>` : ''}${R.streak >= 2 ? ` <span class="arc-streakchip">${aIco('zap', 14)} ${R.streak} in a row</span>` : ''}<span class="arc-confetti" aria-hidden="true">${aConfetti()}</span>` : aIco('close', 20) + ' Not quite.' + (R.timed ? ` <span class="arc-delta">-${loss}s</span>` : ''); if (res.ok) { aChime(R.streak); host.classList.add('arc-won'); setTimeout(() => host.classList.remove('arc-won'), 900) } host.appendChild(f); R.paused = true; setTimeout(() => { R.paused = false; R.last = Date.now(); aNext(R) }, res.ok ? 850 : 900); return }
   R.paused = true;
   const box = document.createElement('div'); box.className = 'arc-reveal'; box.innerHTML = `<h3>${aIco('close', 20)} Not quite${R.timed ? ` <span class="arc-delta">-${loss}s</span>` : ''}</h3><div>${res.explain || ''}</div><p><button class="btn solid" type="button" id="a-next">Next</button></p>`; host.appendChild(box);
   const nb = $('#a-next'); nb.focus(); nb.onclick = () => { R.paused = false; R.last = Date.now(); aNext(R) };
