@@ -66,16 +66,28 @@ function aLoad() { try { return JSON.parse(localStorage.getItem('mambo-arcade-v1
 function aSave(o) { try { localStorage.setItem('mambo-arcade-v1', JSON.stringify(o)) } catch { } }
 const aSettings = () => { const s = aLoad(); return { show: s.show !== false, sound: s.sound !== false, name: s.name || '', mode: s.mode || 'timed', level: s.level || 1 } };
 function aSet(k, v) { const s = aLoad(); s[k] = v; aSave(s) }
+/* Scoreboards were cleared once (version 2): old scores saved on this device are dropped. */
+(() => { const s = aLoad(); if (s.boardV !== 2) { delete s.scores; s.boardV = 2; aSave(s) } })();
+/* A random id kept on this device. The leaderboard uses it so a name can only be updated from the device that first used it. */
+function aDevice() { const s = aLoad(); if (!s.device) { s.device = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'd' + Date.now().toString(16) + Math.random().toString(16).slice(2, 12); aSave(s) } return s.device }
 const aName = n => String(n || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
 async function aSubmit(row) {
-  if (ARCADE_API) { const r = await fetch(ARCADE_API + '/scores', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(row) }); if (!r.ok) throw new Error('Could not save the score'); return }
-  const s = aLoad(), k = row.game + ':' + row.board; s.scores = s.scores || {}; (s.scores[k] = s.scores[k] || []).push({ name: row.name, score: row.score, ms: row.ms, at: Date.now() });
-  s.scores[k] = aRank(s.scores[k]).slice(0, 50); aSave(s);
+  if (ARCADE_API) {
+    const r = await fetch(ARCADE_API + '/scores', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...row, device: aDevice() }) });
+    let j = {}; try { j = await r.json() } catch { }
+    if (!r.ok) throw new Error(j.error || 'Could not save the score');
+    return j;
+  }
+  /* on this device only: one row per name, and only the highest score is kept */
+  const s = aLoad(), k = row.game + ':' + row.board; s.scores = s.scores || {}; const list = s.scores[k] = s.scores[k] || [], key = row.name.toLowerCase(), old = list.find(x => x.name.toLowerCase() === key);
+  let improved = true;
+  if (old) { if (row.score > old.score) { old.score = row.score; old.name = row.name; old.at = Date.now() } else improved = false } else list.push({ name: row.name, score: row.score, at: Date.now() });
+  s.scores[k] = aRank(list).slice(0, 100); aSave(s); return { ok: true, improved };
 }
-const aRank = rows => rows.slice().sort((a, b) => b.score - a.score || a.ms - b.ms);
+const aRank = rows => rows.slice().sort((a, b) => b.score - a.score || (a.at || 0) - (b.at || 0));
 async function aTop(game, board) {
   if (ARCADE_API) { try { const r = await fetch(`${ARCADE_API}/scores?game=${encodeURIComponent(game)}&board=${board}`); if (r.ok) return { rows: await r.json(), local: false } } catch { } return { rows: [], local: false, down: true } }
-  return { rows: aRank(((aLoad().scores || {})[game + ':' + board]) || []).slice(0, 20), local: true };
+  return { rows: aRank(((aLoad().scores || {})[game + ':' + board]) || []).slice(0, 100), local: true };
 }
 const aTime = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') };
 
@@ -125,7 +137,7 @@ async function aBoard(game, board, host) {
   const { rows, local, down } = await aTop(game, board);
   if (!host.isConnected) return;
   host.innerHTML = down ? '<p class="note">The leaderboard cannot be reached right now.</p>' : !rows.length ? '<p class="note">No scores yet. Be the first.</p>'
-    : `<table class="arc-tbl"><caption class="sr">Top scores, ${board}</caption><thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">${board === 'timed' ? 'Levels' : 'Time'}</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.score.toLocaleString()}</td><td>${board === 'timed' ? (r.rounds ?? '') : aTime(r.ms)}</td></tr>`).join('')}</tbody></table>`;
+    : `<table class="arc-tbl"><caption class="sr">Top 100 highest scores, ${board}</caption><thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.score.toLocaleString()}</td></tr>`).join('')}</tbody></table>`;
   if (local && rows.length) host.insertAdjacentHTML('beforeend', '<p class="note">These scores are saved on this device only.</p>');
 }
 
@@ -211,13 +223,13 @@ function aEnd(R) {
   if (R.over) return; R.over = true; clearInterval(ARCADE.timer);
   const ms = Date.now() - R.t0, board = R.timed ? 'timed' : 'untimed', acc = R.right + R.wrong ? Math.round(100 * R.right / (R.right + R.wrong)) : 0, st = aSettings();
   $('#arc-stage').innerHTML = `<section aria-labelledby="ar-h"><span class="arc-ico lg tone-${R.g.id}" aria-hidden="true">${aIco('award', 28)}</span><h2 id="ar-h" tabindex="-1">${R.timed ? "Time's up" : 'Finished'}</h2><p class="arc-big">${R.score.toLocaleString()} <span>points</span></p><p>${R.right} right, ${R.wrong} wrong (${acc}%). ${aTime(ms)} played, ${R.right + R.wrong} levels.</p>
-  <form id="arc-name" class="arc-name"><label class="f"><span class="f-t">Your name for the leaderboard (any name, up to 20 characters)</span><input type="text" id="arc-nm" maxlength="20" autocomplete="nickname" value="${esc(st.name)}" required></label><p id="arc-err" class="ct-err" role="alert"></p><p class="arc-acts"><button class="btn solid" type="submit">Add my score</button><button class="btn" type="button" id="ar-again">Play again</button><a class="btn" href="#/arcade">Other games</a></p></form></section>`;
+  <form id="arc-name" class="arc-name"><label class="f"><span class="f-t">Your name for the leaderboard (up to 20 characters). Only your highest score is kept, and the name stays tied to this device.</span><input type="text" id="arc-nm" maxlength="20" autocomplete="nickname" value="${esc(st.name)}" required></label><p id="arc-err" class="ct-err" role="alert"></p><p class="arc-acts"><button class="btn solid" type="submit">Add my score</button><button class="btn" type="button" id="ar-again">Play again</button><a class="btn" href="#/arcade">Other games</a></p></form></section>`;
   $('#ar-h').focus();
   $('#ar-again').onclick = () => aPlay(R.g);
   $('#arc-name').onsubmit = async e => {
     e.preventDefault(); const name = aName($('#arc-nm').value); if (!name) { $('#arc-err').textContent = 'Type a name first.'; return }
     const b = e.target.querySelector('[type=submit]'); b.disabled = true; $('#arc-err').textContent = '';
-    try { await aSubmit({ game: R.g.id, board, name, score: R.score, ms, rounds: R.right + R.wrong }); aSet('name', name); aGamePage(R.g); $('.arc-lb').scrollIntoView({ block: 'start' }); toast('Score added') } catch (x) { b.disabled = false; $('#arc-err').textContent = x.message }
+    try { const res = await aSubmit({ game: R.g.id, board, name, score: R.score, ms, rounds: R.right + R.wrong }); aSet('name', name); aGamePage(R.g); $('.arc-lb').scrollIntoView({ block: 'start' }); toast(res && res.improved === false ? 'Not higher than your best, so your best stays' : 'New best score saved') } catch (x) { b.disabled = false; $('#arc-err').textContent = x.message }
   };
 }
 

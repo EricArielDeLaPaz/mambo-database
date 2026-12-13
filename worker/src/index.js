@@ -1,6 +1,8 @@
 /* Mambo Arcade leaderboard: a Cloudflare Worker with a D1 database bound as DB.
-   GET  /scores?game=odd-icon-out&board=timed  -> top 20
-   POST /scores {game, board, name, score, ms, rounds}
+   GET  /scores?game=odd-icon-out&board=timed  -> top 100, one row per name, highest score only: [{name, score}]
+   POST /scores {game, board, name, score, ms, rounds, device}
+        A name belongs to the first device that used it (device is a random id the site keeps in the browser; only a hash is stored).
+        Posting again under that name keeps the higher of the two scores. From another device the name is refused.
    Set ALLOWED_ORIGIN (for example https://ericarieldelapaz.github.io) so only the site can post. Scores are unverified: anyone can send one,
    so this guards against abuse (limits, name checks) but cannot prove a score was earned. */
 const BLOCKED = ['fuck', 'shit', 'cunt', 'bitch', 'nigg', 'fag', 'rape', 'nazi', 'hitler', 'whore', 'slut'];
@@ -21,7 +23,7 @@ export default {
     if (req.method === 'GET') {
       const game = url.searchParams.get('game') || '', board = url.searchParams.get('board') || '';
       if (!/^[a-z0-9-]{1,40}$/.test(game) || !['timed', 'untimed'].includes(board)) return json({ error: 'Bad request' }, 400);
-      const { results } = await env.DB.prepare('SELECT name, score, ms, rounds FROM scores WHERE game = ? AND board = ? ORDER BY score DESC, ms ASC LIMIT 20').bind(game, board).all();
+      const { results } = await env.DB.prepare('SELECT name, score FROM scores WHERE game = ? AND board = ? ORDER BY score DESC, at ASC LIMIT 100').bind(game, board).all();
       return json(results);
     }
     if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -36,13 +38,18 @@ export default {
     /* too fast to be a person: at most 6 answers a second */
     if (rounds && ms / rounds < 400) return json({ error: 'That score looks wrong' }, 400);
 
-    const ip = req.headers.get('cf-connecting-ip') || 'unknown';
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip + (env.SALT || 'mambo')));
-    const who = [...new Uint8Array(buf)].slice(0, 8).map(x => x.toString(16).padStart(2, '0')).join('');
-    const now = Date.now();
+    const device = String(b.device || '');
+    if (!/^[A-Za-z0-9-]{12,64}$/.test(device)) return json({ error: 'Bad request' }, 400);
+    const hash = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t + (env.SALT || 'mambo'))))].slice(0, 8).map(x => x.toString(16).padStart(2, '0')).join('');
+    const who = await hash(req.headers.get('cf-connecting-ip') || 'unknown'), owner = await hash('device:' + device), key = name.toLowerCase(), now = Date.now();
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM scores WHERE who = ? AND at > ?').bind(who, now - 60000).first();
     if (n >= 6) return json({ error: 'Slow down a little and try again in a minute' }, 429);
-    await env.DB.prepare('INSERT INTO scores (game, board, name, score, ms, rounds, at, who) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(game, board, name, score, ms, rounds, now, who).run();
-    return json({ ok: true });
+    /* the first device to use a name keeps it */
+    await env.DB.prepare('INSERT OR IGNORE INTO names (name_key, owner, at) VALUES (?, ?, ?)').bind(key, owner, now).run();
+    const own = await env.DB.prepare('SELECT owner FROM names WHERE name_key = ?').bind(key).first();
+    if (!own || own.owner !== owner) return json({ error: 'That name already belongs to another device. Pick a different name.' }, 403);
+    /* one row per name and game: only a higher score replaces the old one */
+    const r = await env.DB.prepare('INSERT INTO scores (game, board, name_key, name, score, ms, rounds, at, who) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (game, board, name_key) DO UPDATE SET name = excluded.name, score = excluded.score, ms = excluded.ms, rounds = excluded.rounds, at = excluded.at, who = excluded.who WHERE excluded.score > scores.score').bind(game, board, key, name, score, ms, rounds, now, who).run();
+    return json({ ok: true, improved: (r.meta && r.meta.changes || 0) > 0 });
   },
 };
