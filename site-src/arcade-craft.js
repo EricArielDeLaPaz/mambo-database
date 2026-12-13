@@ -81,7 +81,7 @@ const A_RS = {
     return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px">${logo}<span style="display:grid;place-items:center;width:20px;height:20px;border:1px solid #404040;border-radius:4px;font-size:11px" aria-hidden="true">☰</span></div>`;
   } },
   cards: { desk: 'three cards side by side', render(m, a, t) {
-    const card = (w, sz, pad) => `<div style="width:${w};border:1px solid #D4D4D4;border-radius:12px;padding:${pad}px;box-sizing:border-box"><div style="height:${m === 'shrunk' ? 24 : 48}px;border-radius:8px;background:linear-gradient(135deg,${a},${a}44)"></div><div style="font:700 ${sz}px Inter,sans-serif;margin-top:8px;word-break:break-word">${esc(t.items[0])}</div><div style="font:400 ${sz - 1}px Inter,sans-serif;color:#525252">${esc(t.meta[0])}</div></div>`;
+    const card = (w, sz, pad) => `<div style="width:${w};border:1px solid #D4D4D4;border-radius:12px;padding:${pad}px;box-sizing:border-box"><div style="height:${m === 'shrunk' ? 24 : 48}px;border-radius:8px;background:${a}55"></div><div style="font:700 ${sz}px Inter,sans-serif;margin-top:8px;word-break:break-word">${esc(t.items[0])}</div><div style="font:400 ${sz - 1}px Inter,sans-serif;color:#525252">${esc(t.meta[0])}</div></div>`;
     if (m === 'good') return `<div style="display:grid;gap:12px">${card('100%', 16, 12)}${card('100%', 16, 12)}</div>`;
     if (m === 'shrunk') return `<div style="display:flex;gap:4px">${card('33%', 8, 4)}${card('33%', 8, 4)}${card('33%', 8, 4)}</div>`;
     if (m === 'clipped') return `<div style="display:flex;gap:12px;width:560px">${card('180px', 15, 12)}${card('180px', 15, 12)}${card('180px', 15, 12)}</div>`;
