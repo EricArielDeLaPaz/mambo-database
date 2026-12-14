@@ -81,28 +81,28 @@ const A_RS = {
     return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px">${logo}<span style="display:grid;place-items:center;width:20px;height:20px;border:1px solid #404040;border-radius:4px;font-size:11px" aria-hidden="true">☰</span></div>`;
   } },
   cards: { desk: 'three cards side by side', render(m, a, t) {
-    const card = (w, sz, pad) => `<div style="width:${w};border:1px solid #D4D4D4;border-radius:12px;padding:${pad}px;box-sizing:border-box"><div style="height:${m === 'shrunk' ? 24 : 48}px;border-radius:8px;background:${a}55"></div><div style="font:700 ${sz}px Inter,sans-serif;margin-top:8px;word-break:break-word">${esc(t.items[0])}</div><div style="font:400 ${sz - 1}px Inter,sans-serif;color:#525252">${esc(t.meta[0])}</div></div>`;
+    const card = (w, sz, pad) => `<div style="width:${w};border:1px solid #D4D4D4;border-radius:12px;padding:${pad}px;box-sizing:border-box"><div style="height:${m === 'shrunk' ? 24 : 48}px;border-radius:8px;background:${a}55"></div><div style="font:700 ${sz}px Inter,sans-serif;margin-top:8px;word-break:break-word">${esc(t.items[0])}</div><div style="font:400 ${m === 'good' ? sz : sz - 1}px Inter,sans-serif;color:#525252">${esc(t.meta[0])}</div></div>`;
     if (m === 'good') return `<div style="display:grid;gap:12px">${card('100%', 16, 12)}${card('100%', 16, 12)}</div>`;
     if (m === 'shrunk') return `<div style="display:flex;gap:4px">${card('33%', 8, 4)}${card('33%', 8, 4)}${card('33%', 8, 4)}</div>`;
     if (m === 'clipped') return `<div style="display:flex;gap:12px;width:560px">${card('180px', 15, 12)}${card('180px', 15, 12)}${card('180px', 15, 12)}</div>`;
     return `<div style="display:grid;gap:4px">${card('100%', 12, 4)}${card('100%', 12, 4)}</div>`;
   } },
   sidebar: { desk: 'a sidebar next to the main content', render(m, a, t) {
-    const side = w => `<div style="width:${w};flex:none;display:grid;gap:8px;align-content:start;font:600 ${m === 'tight' ? 12 : 14}px Inter,sans-serif">${t.items.map(x => `<span style="padding:${m === 'tight' ? 2 : 8}px 0">${esc(x)}</span>`).join('')}</div>`, main = `<div style="min-width:0"><div style="font:700 16px Inter,sans-serif">${esc(t.title)}</div><div style="font:400 14px/1.45 Inter,sans-serif;color:#525252">${esc(t.sub)} ${esc(t.sub)}</div></div>`;
-    if (m === 'good') return `<div style="display:grid;gap:12px"><div style="display:flex;gap:8px;overflow:hidden;font:600 14px Inter,sans-serif">${t.items.map((x, i) => `<span style="flex:none;min-height:44px;display:inline-flex;align-items:center;padding:0 12px;border-radius:999px;${i ? 'border:1.5px solid #737373' : `background:${a};color:#fff`}">${esc(x)}</span>`).join('')}</div>${main}</div>`;
+    const side = w => `<div style="width:${w};flex:none;display:grid;gap:8px;align-content:start;font:600 ${m === 'tight' ? 12 : 14}px Inter,sans-serif">${t.items.map(x => `<span style="padding:${m === 'tight' ? 2 : 8}px 0">${esc(x)}</span>`).join('')}</div>`, main = `<div style="min-width:0"><div style="font:700 16px Inter,sans-serif">${esc(t.title)}</div><div style="font:400 ${m === 'good' ? 16 : 14}px/1.5 Inter,sans-serif;color:#525252">${esc(t.sub)} ${esc(t.sub)}</div></div>`;
+    if (m === 'good') return `<div style="display:grid;gap:12px"><div style="display:flex;gap:8px;overflow:hidden;font:600 16px Inter,sans-serif">${t.items.map((x, i) => `<span style="flex:none;min-height:44px;display:inline-flex;align-items:center;padding:0 12px;border-radius:999px;${i ? 'border:1.5px solid #737373' : `background:${a};color:#fff`}">${esc(x)}</span>`).join('')}</div>${main}</div>`;
     if (m === 'shrunk') return `<div style="display:flex;gap:8px">${side('45%')}<div style="font:400 11px/1.3 Inter,sans-serif;min-width:0;word-break:break-all">${esc(t.title)} ${esc(t.sub)}</div></div>`;
     if (m === 'clipped') return `<div style="display:flex;gap:16px;width:420px">${side('140px')}${main}</div>`;
     return `<div style="display:grid;gap:4px"><div style="display:flex;gap:4px;font:600 12px Inter,sans-serif">${t.items.map(x => `<span style="padding:2px 6px;border:1px solid #737373;border-radius:4px">${esc(x)}</span>`).join('')}</div>${main}</div>`;
   } },
   table: { desk: 'a table with four columns', render(m, a, t) {
     const rows = [0, 1, 2].map(i => [t.items[i], t.meta[i], t.stats[i][1], t.stats[i][0]]), heads = ['Item', 'When', 'Value', 'Type'];
-    if (m === 'good') return `<div style="display:grid;gap:8px">${rows.slice(0, 2).map(r => `<div style="border:1px solid #D4D4D4;border-radius:12px;padding:12px;font:400 14px/1.5 Inter,sans-serif">${r.map((c, i) => `<div style="display:flex;justify-content:space-between;gap:8px"><span style="color:#525252">${heads[i]}</span><b>${esc(c)}</b></div>`).join('')}</div>`).join('')}</div>`;
+    if (m === 'good') return `<div style="display:grid;gap:8px">${rows.slice(0, 2).map(r => `<div style="border:1px solid #D4D4D4;border-radius:12px;padding:12px;font:400 16px/1.5 Inter,sans-serif">${r.map((c, i) => `<div style="display:flex;justify-content:space-between;gap:8px"><span style="color:#525252">${heads[i]}</span><b>${esc(c)}</b></div>`).join('')}</div>`).join('')}</div>`;
     const sz = m === 'shrunk' ? 7 : m === 'tight' ? 11 : 14, w = m === 'clipped' ? 'width:460px;' : '';
     return `<table style="${w}border-collapse:collapse;font:400 ${sz}px Inter,sans-serif;table-layout:${m === 'clipped' ? 'auto' : 'fixed'};width:${m === 'clipped' ? '460px' : '100%'}"><tr>${heads.map(h => `<th style="text-align:left;padding:${m === 'tight' ? 2 : 4}px;border-bottom:1px solid #737373">${h}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td style="padding:${m === 'tight' ? 2 : 4}px;word-break:break-all">${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`;
   } },
   form: { desk: 'two fields side by side and a small button', render(m, a, t) {
-    const fld = (l, h) => `<div style="min-width:0"><div style="font:600 ${m === 'shrunk' ? 8 : 12}px Inter,sans-serif">${l}</div><div style="margin-top:4px;height:${m === 'tight' ? 24 : m === 'shrunk' ? 20 : 44}px;border:1px solid #737373;border-radius:6px;padding:0 8px;display:flex;align-items:center;font:400 ${m === 'shrunk' ? 8 : 14}px Inter,sans-serif;color:#525252;overflow:hidden">${h}</div></div>`;
-    if (m === 'good') return `<div style="display:grid;gap:12px">${fld('First name', 'Ana')}${fld('Last name', 'Silva')}<span style="display:flex;justify-content:center;align-items:center;min-height:48px;border-radius:8px;background:${a};color:#fff;font:600 14px Inter,sans-serif">${esc(t.cta)}</span></div>`;
+    const fld = (l, h) => `<div style="min-width:0"><div style="font:600 ${m === 'shrunk' ? 8 : m === 'good' ? 14 : 12}px Inter,sans-serif">${l}</div><div style="margin-top:4px;height:${m === 'tight' ? 24 : m === 'shrunk' ? 20 : 44}px;border:1px solid #737373;border-radius:6px;padding:0 8px;display:flex;align-items:center;font:400 ${m === 'shrunk' ? 8 : m === 'good' ? 16 : 14}px Inter,sans-serif;color:#525252;overflow:hidden">${h}</div></div>`;
+    if (m === 'good') return `<div style="display:grid;gap:12px">${fld('First name', 'Ana')}${fld('Last name', 'Silva')}<span style="display:flex;justify-content:center;align-items:center;min-height:48px;border-radius:8px;background:${a};color:#fff;font:600 16px Inter,sans-serif">${esc(t.cta)}</span></div>`;
     if (m === 'clipped') return `<div style="display:flex;gap:12px;align-items:end;width:440px">${fld('First name', 'Ana')}${fld('Last name', 'Silva')}<span style="flex:none;display:inline-flex;align-items:center;height:44px;padding:0 20px;border-radius:8px;background:${a};color:#fff;font:600 14px Inter,sans-serif;white-space:nowrap">${esc(t.cta)}</span></div>`;
     if (m === 'shrunk') return `<div style="display:flex;gap:4px;align-items:end">${fld('First', 'Ana')}${fld('Last', 'Silva')}<span style="font:600 8px Inter,sans-serif;padding:6px;background:${a};color:#fff;border-radius:4px">${esc(t.cta).slice(0, 6)}</span></div>`;
     return `<div style="display:grid;gap:4px">${fld('First name', 'Ana')}${fld('Last name', 'Silva')}<span style="display:flex;justify-content:center;align-items:center;min-height:24px;border-radius:4px;background:${a};color:#fff;font:600 11px Inter,sans-serif">${esc(t.cta)}</span></div>`;
@@ -118,7 +118,7 @@ const A_RS = {
 const A_RS_WHY = {
   shrunk: 'It keeps the desktop layout and squeezes everything smaller, so text and touch targets become too small to use.',
   clipped: 'It keeps the desktop widths, so part of the layout is cut off and people would have to scroll sideways.',
-  tight: 'It stacks correctly but the text, spacing and touch targets are too small. Keep body text near 16px and targets at least 44px.',
+  tight: 'It stacks correctly but the text, spacing and touch targets are too small. Body text should be at least 16px and touch targets about 44px.',
 };
 aDef({
   id: 'responsive-squeeze', time: 5, cat: 'access', name: 'Responsive Squeeze', points: 120, diff: true, about: 'Pick the layout that adapts best to a small phone screen.',
@@ -128,7 +128,7 @@ aDef({
     return {
       key: kind + t.n + a + opts.join('') + level,
       build(host, done) {
-        aPicks(host, `Desktop: ${K.desk}. Best on a 320px phone?`, opts.map(m => `<div class="arc-phone"><div class="arc-phonein">${K.render(m, a, t)}</div></div>`), ans, () => `<p><b>Design ${ans + 1} works.</b> Here is why each one is right or wrong:</p><ul class="arc-why">${opts.map((m, i) => i === ans ? `<li class="ok"><b>Design ${i + 1}.</b> Right. It stacks the content, keeps text at a readable size and uses large touch targets.</li>` : `<li class="no"><b>Design ${i + 1}.</b> Wrong. ${A_RS_WHY[m]}</li>`).join('')}</ul>`, done, { numbers: true });
+        aPicks(host, `Desktop: ${K.desk}. Best on a 320px phone?`, opts.map(m => `<div class="arc-phone"><div class="arc-phonein">${K.render(m, a, t)}</div></div>`), ans, () => `<p><b>Design ${ans + 1} works.</b> Here is why each one is right or wrong:</p><ul class="arc-why">${opts.map((m, i) => i === ans ? `<li class="ok"><b>Design ${i + 1}.</b> Right. It stacks the content, keeps body text at 16px or larger and uses touch targets of about 44px.</li>` : `<li class="no"><b>Design ${i + 1}.</b> Wrong. ${A_RS_WHY[m]}</li>`).join('')}</ul>`, done, { numbers: true });
       }
     };
   }
