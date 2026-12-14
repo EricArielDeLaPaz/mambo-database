@@ -8,7 +8,7 @@ const ARCADE_CATS = [
   { id: 'access', icon: 'users', name: 'Accessibility Game', guides: ['accessibility-basics', 'contrast-and-wcag', 'color-blindness', 'dark-patterns', 'component-states'], about: 'Design for everyone: contrast, keyboards, touch, honest screens and details that hold up.' },
   { id: 'know', icon: 'book', name: 'Know-How Game', guides: ['ux-laws', 'component-states', 'hex-colors-explained', 'color-formats', 'typefaces-and-pairing'], about: 'Know the language: color, type, laws, patterns and the states every component needs.' },
 ];
-const ARCADE = { games: [], timer: null, run: null };
+const ARCADE = { games: [], runs: {}, view: null };
 const A_START_TIME = 120, A_BONUS = 3;
 const aBonus = g => g.time || A_BONUS, aPenalty = g => Math.max(3, Math.ceil(aBonus(g) * .7));
 const aPick = (arr, r = Math.random) => arr[Math.floor(r() * arr.length)];
@@ -91,7 +91,7 @@ const aTime = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60)
 
 /* ---------- pages ---------- */
 function renderArcade() {
-  clearInterval(ARCADE.timer); ARCADE.run = null;
+  ARCADE.view = null; /* a run in progress is kept, paused, while people look at other pages */
   const id = route().id, g = id && aFind(id), cats = ARCADE_CATS.filter(c => aGames(c.id).length);
   const link = (href, x, on, tone) => `<li><a class="ttab arc-link${tone ? ' tone-' + tone : ''}" href="${href}"${on ? ' aria-current="page"' : ''}><span class="arc-ico sm" aria-hidden="true">${aIco(x.icon, 16)}</span><span>${esc(x.name)}</span></a></li>`;
   const scrolled = $('#tside') ? $('#tside').scrollTop : 0;
@@ -102,7 +102,7 @@ function renderArcade() {
   $('#tmenu').onclick = openToolMenu; $('#tclose').onclick = $('#tback').onclick = () => closeToolMenu(true);
   side.onclick = e => { const a = e.target.closest('a.ttab'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return; if (a.hasAttribute('aria-current')) { e.preventDefault(); closeToolMenu(true) } else toolPicked = true };
   document.title = (g ? g.name : 'Arcade') + ' · Mambo Database';
-  if (g) { aPlaceRail(); aGamePage(g) } else $('#arc-body').innerHTML = aHome();
+  if (g) { const held = ARCADE.runs[g.id]; aPlaceRail(); aGamePage(g); if (held && !held.over) aResume(held) } else $('#arc-body').innerHTML = aHome();
   if (toolPicked) { toolPicked = false; if (toolsNarrow.matches) window.scrollTo(0, 0); (toolsNarrow.matches ? $('#tmenu') : $('.ttab[aria-current]', side)).focus({ preventScroll: true }) }
 }
 /* The right-hand tab is a real third column from 1180px. Below that it sits above the content, like the left menu collapsing. */
@@ -149,18 +149,46 @@ async function aBoard(game, board, host) {
 /* ---------- playing ---------- */
 function aPlay(g) {
   const st = aSettings(), timed = st.mode === 'timed';
-  const pool = g.minis;
-  const R = { g, timed, level: st.level, show: st.show, score: 0, right: 0, wrong: 0, n: 0, streak: 0, left: A_START_TIME * 1000, t0: Date.now(), paused: false, over: false, pool, last: 0 };
-  ARCADE.run = R;
+  const R = { g, timed, level: st.level, show: st.show, score: 0, right: 0, wrong: 0, n: 0, streak: 0, left: A_START_TIME * 1000, t0: Date.now(), paused: false, holding: false, over: false, pool: g.minis, last: 0 };
+  ARCADE.runs[g.id] = R;
+  aMount(R, true);
+}
+/* Draws a run on the page. A run keeps its score and time when people leave and come back, so this can be called again for the same run. */
+function aMount(R, first) {
+  const g = R.g, timed = R.timed;
+  ARCADE.view = R; R.hide = false; clearInterval(R.tid);
   const stage = $('#arc-stage'); $('.arc-lb').hidden = true;
   stage.innerHTML = `<p class="sr" id="a-live" aria-live="polite"></p><div id="a-round"></div>`;
-  $('#arc-rail').innerHTML = `<div class="arc-set arc-playside"><h2 class="arc-sethead">Your run</h2><div class="arc-hud"><p class="arc-stat"><span class="f-t">${aIco('award', 14)} Score</span><b id="a-score">0</b></p><p class="arc-stat"><span class="f-t">${aIco(timed ? 'clock' : 'repeat', 14)} ${timed ? 'Time' : 'Level'}</span><b id="a-time" ${timed ? 'role="timer"' : ''}>${timed ? aTime(R.left) : '1'}</b></p><p class="arc-stat"><span class="f-t">${aIco('zap', 14)} Streak</span><b id="a-streak">0</b></p></div><div class="arc-ctl">${timed ? `<button class="btn" type="button" id="a-hide" aria-pressed="false">${aIco('eye-off', 16)}<span>Hide timer</span></button>` : `<button class="btn solid" type="button" id="a-finish">${aIco('check', 16)}<span>Finish and save score</span></button>`}<button class="btn" type="button" id="a-quit">${aIco('close', 16)}<span>Quit without saving</span></button></div><section class="arc-sidehow" aria-labelledby="ar-how"><h3 id="ar-how">How to play</h3><p class="arc-hn"><b id="ar-hn"></b></p><p id="ar-ht"></p></section></div>`;
-  $('#a-quit').onclick = () => { clearInterval(ARCADE.timer); ARCADE.run = null; aGamePage(g) };
+  $('#arc-rail').innerHTML = `<div class="arc-set arc-playside"><h2 class="arc-sethead">Your run</h2><div class="arc-hud"><p class="arc-stat"><span class="f-t">${aIco('award', 14)} Score</span><b id="a-score">0</b></p><p class="arc-stat"><span class="f-t">${aIco(timed ? 'clock' : 'repeat', 14)} ${timed ? 'Time' : 'Level'}</span><b id="a-time" ${timed ? 'role="timer"' : ''}>${timed ? aTime(R.left) : '1'}</b></p><p class="arc-stat"><span class="f-t">${aIco('zap', 14)} Streak</span><b id="a-streak">0</b></p></div><div class="arc-ctl">${timed ? `<button class="btn" type="button" id="a-hide" aria-pressed="false">${aIco('eye-off', 16)}<span>Hide timer</span></button>` : `<button class="btn solid" type="button" id="a-finish">${aIco('check', 16)}<span>Finish and save score</span></button>`}<button class="btn" type="button" id="a-quit">${aIco('close', 16)}<span>Quit without saving</span></button></div><p class="arc-refs"><span>Need a reference? Open in a new tab:</span> ${[['Browse', '#/'], ['Design Systems', '#/systems'], ['Guides', '#/guides'], ['Tools', '#/tools']].map(([n, h]) => `<a href="${location.pathname}${location.search}${h}" target="_blank" rel="noopener">${n}<span class="sr"> (opens in a new tab)</span></a>`).join('')}</p><section class="arc-sidehow" aria-labelledby="ar-how"><h3 id="ar-how">How to play</h3><p class="arc-hn"><b id="ar-hn"></b></p><p id="ar-ht"></p></section></div>`;
+  $('#a-quit').onclick = () => { clearInterval(R.tid); clearInterval(R.cd); delete ARCADE.runs[g.id]; ARCADE.view = null; aGamePage(g) };
   if (timed) $('#a-hide').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); e.currentTarget.innerHTML = aIco(on ? 'eye' : 'eye-off', 16) + '<span>' + (on ? 'Show timer' : 'Hide timer') + '</span>'; R.hide = on; aTick(R) };
   else $('#a-finish').onclick = () => aEnd(R);
-  if (timed) { R.last = Date.now(); ARCADE.timer = setInterval(() => { if (R.paused || R.over) { R.last = Date.now(); return } const now = Date.now(); R.left -= now - R.last; R.last = now; if (R.left <= 0) { R.left = 0; aTick(R); aEnd(R) } else aTick(R) }, 200) }
-  aNext(R);
+  aTick(R);
+  if (timed) { R.last = Date.now(); R.tid = setInterval(() => { if (R.over) return; if (!aLive(R)) { R.last = Date.now(); return } const now = Date.now(); R.left -= now - R.last; R.last = now; if (R.left <= 0) { R.left = 0; aTick(R); aEnd(R) } else aTick(R) }, 200) }
+  if (first) aNext(R);
 }
+/* The clock only runs while this run is on screen and the browser tab is in front */
+const aLive = R => !R.over && !R.paused && !R.holding && ARCADE.view === R && !document.hidden && location.hash.split('?')[0] === '#/arcade/' + R.g.id;
+function aResume(R) { R.holding = true; R.needRound = true; aMount(R, false); aCountdown(R) }
+/* 3, 2, 1 before the clock starts again */
+function aCountdown(R) {
+  const stage = $('#arc-stage'); if (!stage) return;
+  clearInterval(R.cd); $$('.arc-cd', stage).forEach(x => x.remove()); R.holding = true;
+  const o = document.createElement('div'); o.className = 'arc-cd'; o.setAttribute('role', 'status'); o.innerHTML = '<p>Welcome back. Get ready.</p><b>3</b>'; stage.appendChild(o);
+  let n = 3;
+  R.cd = setInterval(() => {
+    n--;
+    if (n > 0) { o.querySelector('b').textContent = n; return }
+    clearInterval(R.cd); o.remove(); R.holding = false; R.last = Date.now();
+    if (R.needRound || R.pendingNext) { R.pendingNext = false; R.paused = false; aNext(R) }
+  }, 1000);
+}
+document.addEventListener('visibilitychange', () => {
+  const R = ARCADE.view; if (!R || R.over) return;
+  if (document.hidden) { R.holding = true; clearInterval(R.cd); $$('.arc-cd').forEach(x => x.remove()) }
+  else if (location.hash.split('?')[0] === '#/arcade/' + R.g.id) aCountdown(R);
+});
+const aAdvance = R => { if (R.over) return; if (R.holding || ARCADE.view !== R) { R.pendingNext = true; return } R.paused = false; R.pendingNext = false; R.last = Date.now(); aNext(R) };
 /* A short winning chime made with the Web Audio API: three soft notes that climb a little with every answer in a row. Nothing is downloaded, so there is nothing to license. */
 let aAudio = null;
 function aChime(streak) {
@@ -178,7 +206,7 @@ function aChime(streak) {
   } catch { }
 }
 const aConfetti = () => Array.from({ length: 18 }, (_, i) => { const ang = (i / 18) * Math.PI * 2 + Math.random() * .3, d = 36 + Math.random() * 40; return `<i style="--dx:${Math.round(Math.cos(ang) * d)}px;--dy:${Math.round(Math.sin(ang) * d - 14)}px;--c:${['#15803D', '#1D4ED8', '#B45309', '#7C3AED', '#0A0A0A'][i % 5]}"></i>` }).join('');
-function aTick(R) { const t = $('#a-time'); if (t && R.timed) t.textContent = R.hide ? 'Hidden' : aTime(Math.max(0, R.left)); const s = $('#a-score'); if (s) s.textContent = R.score.toLocaleString(); const k = $('#a-streak'); if (k) k.textContent = R.streak }
+function aTick(R) { const t = $('#a-time'); if (t && R.timed) { t.textContent = R.hide ? 'Hidden' : aTime(Math.max(0, R.left)); t.classList.toggle('is-hidden', !!R.hide) } const s = $('#a-score'); if (s) s.textContent = R.score.toLocaleString(); const k = $('#a-streak'); if (k) k.textContent = R.streak }
 /* Every level is new until the game has shown all of them; then the list starts over. Rounds carry a key that names what they show. */
 function aDeal(game, level) {
   const s = aLoad(); s.seen = s.seen || {}; let seen = new Set(s.seen[game.id] || []), round;
@@ -201,7 +229,7 @@ function aBag(R) {
 }
 function aNext(R) {
   if (R.over) return;
-  const host = $('#a-round'); R.n++;
+  const host = $('#a-round'); R.n++; R.needRound = false;
   const game = aBag(R); let round;
   for (let t = 0; t < 12; t++) {
     round = aDeal(game, R.level); host.innerHTML = '';
@@ -210,7 +238,7 @@ function aNext(R) {
   }
   R.cur = game;
   if (!R.timed) $('#a-time').textContent = R.n;
-  host.insertAdjacentHTML('afterbegin', `<div class="arc-roundtag tone-${game.cat}"><span class="arc-ico sm" aria-hidden="true">${aIco(aIconOf(game), 16)}</span><b>${esc(game.name)}</b>${R.timed ? `<span class="arc-rtime">+${aBonus(game)}s</span>` : ''}<details class="arc-help"><summary>How to play</summary><p>${esc(game.how)}</p></details></div>`);
+  host.insertAdjacentHTML('afterbegin', `<div class="arc-roundtag tone-${game.cat}"><span class="arc-ico sm" aria-hidden="true">${aIco(aIconOf(game), 16)}</span><b>${esc(game.name)}</b>${R.timed ? `<span class="arc-rtime">+${aBonus(game)}s</span>` : ''}</div><details class="arc-help"><summary><span>How to play</span><span class="arc-chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><p>${esc(game.how)}</p></details>`);
   const hn = $('#ar-hn'), ht = $('#ar-ht'); if (hn && ht) { hn.textContent = game.name; ht.textContent = game.how }
 }
 function aAnswer(R, game, res, host) {
@@ -221,13 +249,13 @@ function aAnswer(R, game, res, host) {
   aTick(R); $('#a-live').textContent = res.ok ? 'Correct.' : 'Not quite.';
   host.querySelectorAll('button,input,select,textarea').forEach(b => { b.disabled = true });
   if (R.timed && R.left <= 0) { R.left = 0; return aEnd(R) }
-  if (res.ok || !R.show) { const f = document.createElement('p'); f.className = 'arc-fb ' + (res.ok ? 'ok' : 'no'); f.innerHTML = res.ok ? `<span class="arc-badge">${aIco('check', 20)}</span> Correct!${R.timed ? ` <span class="arc-delta">+${gain}s</span>` : ''}${R.streak >= 2 ? ` <span class="arc-streakchip">${aIco('zap', 14)} ${R.streak} in a row</span>` : ''}<span class="arc-confetti" aria-hidden="true">${aConfetti()}</span>` : aIco('close', 20) + ' Not quite.' + (R.timed ? ` <span class="arc-delta">-${loss}s</span>` : ''); if (res.ok) { aChime(R.streak); host.classList.add('arc-won'); setTimeout(() => host.classList.remove('arc-won'), 900) } host.appendChild(f); R.paused = true; setTimeout(() => { R.paused = false; R.last = Date.now(); aNext(R) }, res.ok ? 850 : 900); return }
+  if (res.ok || !R.show) { const f = document.createElement('p'); f.className = 'arc-fb ' + (res.ok ? 'ok' : 'no'); f.innerHTML = res.ok ? `<span class="arc-badge">${aIco('check', 20)}</span> Correct!${R.timed ? ` <span class="arc-delta">+${gain}s</span>` : ''}${R.streak >= 2 ? ` <span class="arc-streakchip">${aIco('zap', 14)} ${R.streak} in a row</span>` : ''}<span class="arc-confetti" aria-hidden="true">${aConfetti()}</span>` : aIco('close', 20) + ' Not quite.' + (R.timed ? ` <span class="arc-delta">-${loss}s</span>` : ''); if (res.ok) { aChime(R.streak); host.classList.add('arc-won'); setTimeout(() => host.classList.remove('arc-won'), 900) } host.appendChild(f); R.paused = true; setTimeout(() => aAdvance(R), res.ok ? 850 : 900); return }
   R.paused = true;
   const box = document.createElement('div'); box.className = 'arc-reveal'; box.innerHTML = `<h3>${aIco('close', 20)} Not quite${R.timed ? ` <span class="arc-delta">-${loss}s</span>` : ''}</h3><div>${res.explain || ''}</div><p><button class="btn solid" type="button" id="a-next">Next</button></p>`; host.appendChild(box);
-  const nb = $('#a-next'); nb.focus(); nb.onclick = () => { R.paused = false; R.last = Date.now(); aNext(R) };
+  const nb = $('#a-next'); nb.focus(); nb.onclick = () => aAdvance(R);
 }
 function aEnd(R) {
-  if (R.over) return; R.over = true; clearInterval(ARCADE.timer);
+  if (R.over) return; R.over = true; clearInterval(R.tid); clearInterval(R.cd); delete ARCADE.runs[R.g.id];
   const ms = Date.now() - R.t0, board = R.timed ? 'timed' : 'untimed', acc = R.right + R.wrong ? Math.round(100 * R.right / (R.right + R.wrong)) : 0, st = aSettings();
   $('#arc-stage').innerHTML = `<section aria-labelledby="ar-h"><span class="arc-ico lg tone-${R.g.id}" aria-hidden="true">${aIco('award', 28)}</span><h2 id="ar-h" tabindex="-1">${R.timed ? "Time's up" : 'Finished'}</h2><p class="arc-big">${R.score.toLocaleString()} <span>points</span></p><p>${R.right} right, ${R.wrong} wrong (${acc}%). ${aTime(ms)} played, ${R.right + R.wrong} levels.</p>
   <form id="arc-name" class="arc-name"><label class="f" for="arc-nm"><span class="f-t">Your name for the leaderboard</span></label><input type="text" id="arc-nm" maxlength="20" autocomplete="nickname" aria-describedby="arc-nmh" value="${esc(st.name)}" required><p class="note arc-nmh" id="arc-nmh">Up to 20 characters. Only your highest score is kept, and the name stays tied to this device.</p><p id="arc-err" class="ct-err" role="alert"></p><p class="arc-acts"><button class="btn solid" type="submit">Add my score</button><button class="btn" type="button" id="ar-again">Play again</button><a class="btn" href="#/arcade">Other games</a></p></form></section>`;

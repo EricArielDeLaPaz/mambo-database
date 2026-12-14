@@ -1014,6 +1014,33 @@ body.resizing{cursor:col-resize;user-select:none}
 .arc-rail .arc-stat{min-width:0;padding:8px 12px}.arc-rail .arc-stat b{font-size:24px}
 .arc-rail .arc-ctl{display:grid;gap:8px;margin:0}.arc-rail .arc-ctl .btn{width:100%;justify-content:center}
 .arc-sidehow{display:grid;gap:8px;padding-top:24px;border-top:1px solid var(--border)}.arc-sidehow h3{margin:0;font:700 16px var(--font-display)}.arc-sidehow p{margin:0;font-size:14px;line-height:1.6}.arc-hn b{font-size:14px}
-.arc-roundtag .arc-help{display:none}.arc-rail-in .arc-roundtag .arc-help{display:block}
+
 .arc-rail.inline .arc-sidehow,.arc-rail.inline .arc-playside .arc-sethead{display:none}
 .arc-rail.inline .arc-ctl{display:flex;flex-wrap:wrap}.arc-rail.inline .arc-ctl .btn{width:auto}
+
+/* Round tag: compact chip, flush with the question; icon and text share one centre line */
+.arc-roundtag{display:inline-flex;flex-wrap:nowrap;align-items:center;gap:8px;margin:0 0 12px;padding:4px 12px 4px 8px;min-height:32px;line-height:20px}
+.arc-roundtag .arc-ico{display:grid;place-items:center;flex:none}
+.arc-roundtag b{line-height:20px}
+.arc-rtime{line-height:16px}
+/* Mobile How to play: accordion between the challenge name and the question */
+.arc-help{display:none;margin:0 0 16px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.arc-rail-in .arc-help{display:block}
+.arc-help summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:8px 16px;font-weight:600;font-size:14px;cursor:pointer;list-style:none}
+.arc-help summary::-webkit-details-marker{display:none}
+.arc-help .arc-chev{display:grid;color:var(--text-2);transition:transform .15s}
+.arc-help[open] .arc-chev{transform:rotate(180deg)}
+.arc-help p{margin:0;padding:0 16px 16px;font-size:14px;line-height:1.6;max-width:60ch}
+.arc-help[open]{margin-left:0}
+/* Hidden timer fits its box */
+.arc-stat b.is-hidden{font-size:16px;line-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arc-rail .arc-stat b.is-hidden{font-size:16px}
+/* Return countdown and reference links */
+.arc-cd{position:absolute;inset:0;z-index:5;display:grid;place-content:center;gap:8px;text-align:center;background:var(--bg);border-radius:inherit}
+.arc-cd p{margin:0;font-size:14px;color:var(--text-2)}
+.arc-cd b{font:700 32px var(--font-display);font-size:96px;line-height:1}
+#arc-stage{position:relative}
+.arc-refs{display:flex;flex-wrap:wrap;gap:8px;margin:0;font-size:14px}
+.arc-refs>span:first-child{flex-basis:100%;color:var(--text-2)}
+.arc-refs a{padding:4px 12px;min-height:32px;display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:999px;color:var(--text);text-decoration:none;font-weight:600}
+.arc-refs a:hover{border-color:var(--text)}
