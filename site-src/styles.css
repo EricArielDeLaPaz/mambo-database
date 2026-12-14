@@ -1002,3 +1002,10 @@ body.resizing{cursor:col-resize;user-select:none}
 .arc-hero{margin-bottom:24px}
 @media (max-width:960px){.arc-split{grid-template-columns:1fr}.arc-split .arc-set{order:-1;position:static;padding:16px}}
 .arc-set .seg button{white-space:nowrap;padding-left:8px;padding-right:8px}
+/* Arcade end screen: name form */
+.arc-name{display:grid;gap:16px;max-width:480px;margin:24px 0 0}
+.arc-name label.f{gap:8px}.arc-name .f-t{font:600 14px/1.5 var(--font-body)}
+.arc-name input[type=text]{width:100%;min-height:48px;padding:0 16px;box-sizing:border-box;border:1px solid var(--border-strong);border-radius:8px;background:var(--bg);color:var(--text);font:400 16px var(--font-body)}
+.arc-name .ct-err{margin:0}.arc-name .ct-err:empty{display:none}
+.arc-name .arc-acts{display:flex;flex-wrap:wrap;gap:12px;margin:0}
+.arc-name label.f{margin-bottom:-8px}.arc-nmh{margin:-8px 0 0;font-size:13px;line-height:1.5}.arc-name a.btn{text-decoration:none}
