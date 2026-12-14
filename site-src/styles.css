@@ -1009,3 +1009,13 @@ body.resizing{cursor:col-resize;user-select:none}
 .arc-name .ct-err{margin:0}.arc-name .ct-err:empty{display:none}
 .arc-name .arc-acts{display:flex;flex-wrap:wrap;gap:12px;margin:0}
 .arc-name label.f{margin-bottom:-8px}.arc-nmh{margin:-8px 0 0;font-size:13px;line-height:1.5}.arc-name a.btn{text-decoration:none}
+/* Arcade play screen: the round on the left, one right-hand tab with the run, controls and how to play (two columns from 961px) */
+.arc-playmain{min-width:0}
+.arc-playside .arc-hud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.arc-playside .arc-stat{min-width:0;padding:8px 12px}
+.arc-playside .arc-stat b{font-size:24px}
+.arc-playside .arc-ctl{display:grid;gap:8px;margin:0}.arc-playside .arc-ctl .btn{width:100%;justify-content:center}
+.arc-sidehow{display:grid;gap:8px;padding-top:16px;border-top:1px solid var(--border)}.arc-sidehow h3{margin:0;font:700 16px var(--font-display)}.arc-sidehow p{margin:0;font-size:14px;line-height:1.6}.arc-hn b{font-size:14px}
+@media (min-width:961px){.arc-roundtag .arc-help{display:none}}
+@media (max-width:960px){.arc-sidehow{display:none}.arc-playside .arc-ctl{display:flex;flex-wrap:wrap}.arc-playside .arc-ctl .btn{width:auto}.arc-playside .arc-sethead{display:none}}
+.arc-kbwrap{margin-bottom:16px}.arc-kbmsg:empty{display:none}
