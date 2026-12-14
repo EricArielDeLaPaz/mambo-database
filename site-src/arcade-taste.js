@@ -38,10 +38,10 @@ aDef({
       key: aui.sig(v[0]) + ids.join(''),
       build(host, done) {
         let picked = [];
-        host.innerHTML = `<p class="arc-q">Click from cleanest to messiest.</p><div class="arc-pair four">${order.map((k, i) => `<button type="button" class="arc-pick" data-k="${k}"><span class="arc-tag rank" aria-hidden="true"></span><span class="sr">Design ${i + 1}</span><span class="arc-in">${aui.render(v[k])}</span></button>`).join('')}</div>`;
+        host.innerHTML = `<p class="arc-q">Click from cleanest to messiest. Click a design again to take it back, and the numbers after it move up.</p><div class="arc-pair four">${order.map((k, i) => `<button type="button" class="arc-pick" data-k="${k}"><span class="arc-tag rank" aria-hidden="true"></span><span class="sr">Design ${i + 1}</span><span class="arc-in">${aui.render(v[k])}</span></button>`).join('')}</div>`;
         const paint = () => host.querySelectorAll('[data-k]').forEach(b => { const n = picked.indexOf(+b.dataset.k); b.querySelector('.rank').textContent = n >= 0 ? n + 1 : ''; b.classList.toggle('picked', n >= 0); b.setAttribute('aria-pressed', n >= 0) });
         host.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
-          const k = +b.dataset.k; if (picked.includes(k)) return; picked.push(k); paint();
+          const k = +b.dataset.k; if (picked.includes(k)) { picked = picked.filter(x => x !== k); paint(); return } picked.push(k); paint();
           if (picked.length === 4) {
             const ok = picked.every((x, i) => x === i), names = ['no problems', ...ids.map((id, i) => `${aui.flaws[id].name}`)];
             done({ ok, explain: `<p>From cleanest to messiest: ${v.map((_, i) => `<b>version ${order.indexOf(i) + 1}</b>${i ? ' (adds ' + names[i] + ')' : ' (no problems)'}`).join(', then ')}. Each step adds one more problem.</p>` });
