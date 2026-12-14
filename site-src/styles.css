@@ -988,19 +988,6 @@ body.resizing{cursor:col-resize;user-select:none}
 @keyframes arc-glow{0%{box-shadow:0 0 0 0 rgba(21,128,61,.55)}100%{box-shadow:0 0 0 14px rgba(21,128,61,0)}}
 @media (prefers-reduced-motion:reduce){.arc-badge{animation:none}.arc-confetti{display:none}#a-round.arc-won .arc-sw.right,#a-round.arc-won .arc-pick.right,#a-round.arc-won .btn.right{animation:none}}
 
-/* Arcade game page: reading on the left, one clear Play card on the right (two columns from 960px) */
-.arc-panel:has(.arc-split){border:0;padding:0;background:none}
-.arc-split{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:32px;align-items:start}
-.arc-split .arc-how{min-width:0}
-.arc-split .arc-set{margin:0;padding:24px;border:1px solid var(--border-strong);border-radius:16px;background:var(--surface);position:sticky;top:16px;gap:20px}
-.arc-sethead{margin:0;font:700 18px var(--font-display)}
-.arc-set legend{padding:0;margin:0 0 8px}
-.arc-set .seg{width:100%}.arc-set .seg button{flex:1;justify-content:center}
-.arc-set .arc-modes{grid-template-columns:1fr}
-.arc-play{width:100%;justify-content:center}
-.arc-card .arc-tags .arc-tag-chip{font-size:12px}
-.arc-hero{margin-bottom:24px}
-@media (max-width:960px){.arc-split{grid-template-columns:1fr}.arc-split .arc-set{order:-1;position:static;padding:16px}}
 .arc-set .seg button{white-space:nowrap;padding-left:8px;padding-right:8px}
 /* Arcade end screen: name form */
 .arc-name{display:grid;gap:16px;max-width:480px;margin:24px 0 0}
@@ -1009,13 +996,24 @@ body.resizing{cursor:col-resize;user-select:none}
 .arc-name .ct-err{margin:0}.arc-name .ct-err:empty{display:none}
 .arc-name .arc-acts{display:flex;flex-wrap:wrap;gap:12px;margin:0}
 .arc-name label.f{margin-bottom:-8px}.arc-nmh{margin:-8px 0 0;font-size:13px;line-height:1.5}.arc-name a.btn{text-decoration:none}
-/* Arcade play screen: the round on the left, one right-hand tab with the run, controls and how to play (two columns from 961px) */
-.arc-playmain{min-width:0}
-.arc-playside .arc-hud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
-.arc-playside .arc-stat{min-width:0;padding:8px 12px}
-.arc-playside .arc-stat b{font-size:24px}
-.arc-playside .arc-ctl{display:grid;gap:8px;margin:0}.arc-playside .arc-ctl .btn{width:100%;justify-content:center}
-.arc-sidehow{display:grid;gap:8px;padding-top:16px;border-top:1px solid var(--border)}.arc-sidehow h3{margin:0;font:700 16px var(--font-display)}.arc-sidehow p{margin:0;font-size:14px;line-height:1.6}.arc-hn b{font-size:14px}
-@media (min-width:961px){.arc-roundtag .arc-help{display:none}}
-@media (max-width:960px){.arc-sidehow{display:none}.arc-playside .arc-ctl{display:flex;flex-wrap:wrap}.arc-playside .arc-ctl .btn{width:auto}.arc-playside .arc-sethead{display:none}}
 .arc-kbwrap{margin-bottom:16px}.arc-kbmsg:empty{display:none}
+
+/* Arcade right-hand tab: a real third column, built like the left menu (hairline divider, 20px padding, sticky) */
+.arc-panel:has(.arc-how){border:0;padding:0;background:none;margin-bottom:32px}
+@media (min-width:1180px){.layout.has-rail{grid-template-columns:290px minmax(0,1fr) 320px}}
+.arc-rail{border-left:1px solid var(--border);padding:20px;position:sticky;top:76px;align-self:start;max-height:calc(100vh - 76px);overflow:auto}
+.arc-rail.inline{position:static;max-height:none;border:1px solid var(--border-strong);border-radius:16px;background:var(--surface);padding:16px;margin:0 0 24px;align-self:auto}
+.arc-rail .arc-set{display:grid;gap:24px;margin:0;padding:0;border:0;background:none}
+.arc-rail .arc-sethead{margin:0;font:700 12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
+.arc-rail fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}
+.arc-rail legend{padding:0;margin:0 0 8px;font:600 14px var(--font-body)}
+.arc-rail .arc-modes{grid-template-columns:1fr}
+.arc-rail .seg{width:100%}.arc-rail .seg button{flex:1;justify-content:center;white-space:nowrap;padding-left:8px;padding-right:8px}
+.arc-rail .arc-play{width:100%;justify-content:center}
+.arc-rail .arc-hud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.arc-rail .arc-stat{min-width:0;padding:8px 12px}.arc-rail .arc-stat b{font-size:24px}
+.arc-rail .arc-ctl{display:grid;gap:8px;margin:0}.arc-rail .arc-ctl .btn{width:100%;justify-content:center}
+.arc-sidehow{display:grid;gap:8px;padding-top:24px;border-top:1px solid var(--border)}.arc-sidehow h3{margin:0;font:700 16px var(--font-display)}.arc-sidehow p{margin:0;font-size:14px;line-height:1.6}.arc-hn b{font-size:14px}
+.arc-roundtag .arc-help{display:none}.arc-rail-in .arc-roundtag .arc-help{display:block}
+.arc-rail.inline .arc-sidehow,.arc-rail.inline .arc-playside .arc-sethead{display:none}
+.arc-rail.inline .arc-ctl{display:flex;flex-wrap:wrap}.arc-rail.inline .arc-ctl .btn{width:auto}
