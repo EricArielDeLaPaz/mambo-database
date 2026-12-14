@@ -128,7 +128,7 @@ aDef({
     return {
       key: kind + t.n + a + opts.join('') + level,
       build(host, done) {
-        aPicks(host, `Desktop: ${K.desk}. Best on a 320px phone?`, opts.map(m => `<div class="arc-phone"><div class="arc-phonein">${K.render(m, a, t)}</div></div>`), ans, () => `<p>Design ${ans + 1} works. It stacks the content, keeps text at a readable size and uses large touch targets. ${opts.map((m, i) => m === 'good' ? '' : `<b>Design ${i + 1}</b>: ${A_RS_WHY[m]}`).join(' ')}</p>`, done, { numbers: true });
+        aPicks(host, `Desktop: ${K.desk}. Best on a 320px phone?`, opts.map(m => `<div class="arc-phone"><div class="arc-phonein">${K.render(m, a, t)}</div></div>`), ans, () => `<p><b>Design ${ans + 1} works.</b> Here is why each one is right or wrong:</p><ul class="arc-why">${opts.map((m, i) => i === ans ? `<li class="ok"><b>Design ${i + 1}.</b> Right. It stacks the content, keeps text at a readable size and uses large touch targets.</li>` : `<li class="no"><b>Design ${i + 1}.</b> Wrong. ${A_RS_WHY[m]}</li>`).join('')}</ul>`, done, { numbers: true });
       }
     };
   }

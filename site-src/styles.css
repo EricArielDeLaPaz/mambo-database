@@ -1044,3 +1044,8 @@ body.resizing{cursor:col-resize;user-select:none}
 .arc-refs>span:first-child{flex-basis:100%;color:var(--text-2)}
 .arc-refs a{padding:4px 12px;min-height:32px;display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:999px;color:var(--text);text-decoration:none;font-weight:600}
 .arc-refs a:hover{border-color:var(--text)}
+
+/* Per-option explanations: one line each, right/wrong marked by text and a colored edge */
+.arc-why{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
+.arc-why li{margin:0;padding:8px 12px;border-left:4px solid var(--border-strong);border-radius:8px;background:var(--surface);font-size:14px;line-height:1.6}
+.arc-why li.ok{border-left-color:#15803d}.arc-why li.no{border-left-color:#b91c1c}
