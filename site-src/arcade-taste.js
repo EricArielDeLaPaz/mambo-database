@@ -188,7 +188,7 @@ aDef({
     return {
       key: head.id + good.id + opts.map(o => o.e.id).join(''),
       build(host, done) {
-        aPicks(host, `Best body font to pair with <b>${esc(head.name)}</b>?`, opts.map(o => `<div style="background:#fff;border:1px solid #E5E5E5;border-radius:12px;padding:20px;color:#0A0A0A"><div style="font:${(head.weights || []).includes(700) ? 700 : (head.weights || [400])[0]} 26px/1.2 '${head.name}', ${aFall(head)};margin-bottom:8px">${esc(line)}</div><div style="font:400 15px/1.55 '${o.e.name}', ${aFall(o.e)};color:#262626">${esc(body)}</div></div>`), ans, () => `<p>Design ${ans + 1} pairs best. ${opts.map((o, i) => `<b>Design ${i + 1}</b> uses ${esc(o.e.name)}: ${o.why}`).join(' ')}</p>`, done, { numbers: true });
+        aPicks(host, `Best body font to pair with <b>${esc(head.name)}</b>?`, opts.map(o => `<div style="background:#fff;border:1px solid #E5E5E5;border-radius:12px;padding:20px;color:#0A0A0A"><div style="font:${(head.weights || []).includes(700) ? 700 : (head.weights || [400])[0]} 26px/1.2 '${head.name}', ${aFall(head)};margin-bottom:8px">${esc(line)}</div><div style="font:400 15px/1.55 '${o.e.name}', ${aFall(o.e)};color:#262626">${esc(body)}</div></div>`), ans, () => `<p><b>Design ${ans + 1} pairs best.</b> Here is why each one is right or wrong:</p><ul class="arc-why">${opts.map((o, i) => `<li class="${i === ans ? 'ok' : 'no'}"><b>Design ${i + 1}: ${esc(o.e.name)}.</b> ${i === ans ? 'Right. ' : 'Wrong. '}${o.why}</li>`).join('')}</ul>`, done, { numbers: true });
       }
     };
   }
