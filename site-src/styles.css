@@ -1049,3 +1049,15 @@ body.resizing{cursor:col-resize;user-select:none}
 .arc-why{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
 .arc-why li{margin:0;padding:8px 12px;border-left:4px solid var(--border-strong);border-radius:8px;background:var(--surface);font-size:14px;line-height:1.6}
 .arc-why li.ok{border-left-color:#15803d}.arc-why li.no{border-left-color:#b91c1c}
+
+/* Name That Font: field, then Check on its own row; suggestions as visible chips (no native dropdown) */
+.arc-fontform{display:grid;gap:16px;max-width:480px;margin:20px 0 0}
+.arc-fontform label.f{gap:8px}.arc-fontform .f-t{font:600 14px/1.5 var(--font-body)}
+.arc-fontform input[type=text]{width:100%;min-height:48px;padding:0 16px;box-sizing:border-box;border:1px solid var(--border-strong);border-radius:8px;background:var(--bg);color:var(--text);font:400 16px var(--font-body);-webkit-appearance:none;appearance:none}
+.arc-fontform input[type=text]::-webkit-calendar-picker-indicator{display:none!important}
+.arc-fontform .btn{min-height:48px;padding:0 24px}
+.arc-fontpick{display:grid;gap:8px;margin:20px 0 0}.arc-fontpick .f-t{font:600 14px/1.5 var(--font-body);margin:0}
+.arc-chips{display:flex;flex-wrap:wrap;gap:8px}
+.arc-chipbtn{min-height:32px;padding:4px 12px;border:1px solid var(--border-strong);border-radius:999px;background:var(--bg);color:var(--text);font:600 14px/1.5 var(--font-body);cursor:pointer}
+.arc-chipbtn:hover{background:var(--surface)}
+.arc-fontbox+.arc-fontform+.note,.arc-fontform+.arc-fontpick+.note{margin:16px 0 0}

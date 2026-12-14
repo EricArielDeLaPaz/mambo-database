@@ -7,17 +7,18 @@ const aFontNorm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const A_W_NAME = { 400: 'Regular', 700: 'Bold' };
 aDef({
   id: 'name-that-font', time: 10, cat: 'know', name: 'Name That Font', points: 130, diff: true, about: 'Look at a sample and type the name of the font.',
-  how: 'A sample is set in a Google Font in Regular or Bold. Type the font family name and press Enter. Capital letters and spaces do not matter, so "playfairdisplay" works. You can also add the weight, such as "Inter Bold". Easy: 20 well-known fonts with a list to help you. Medium: about 50 fonts. Hard: any font in the Mambo library.',
+  how: 'A sample is set in a Google Font in Regular or Bold. Type the font family name and press Enter. Capital letters and spaces do not matter, so "playfairdisplay" works. You can also add the weight, such as "Inter Bold". Easy: 20 well-known fonts with name suggestions to tap. Medium: about 50 fonts. Hard: any font in the Mambo library.',
   make(level) {
     const all = DATA.filter(e => e.type === 'typeface' && !/^Noto (Sans|Serif) (JP|KR|SC|Arabic|Devanagari|Hebrew|Thai)|Naskh/.test(e.name) && e.category !== 'monospace'), names = level === 1 ? A_FONT_EASY : level === 2 ? A_FONT_MED : all.map(e => e.name), pick = aPick(names.filter(n => all.some(x => x.name === n))), e = all.find(x => x.name === pick), w = (e.weights || []).includes(700) && Math.random() < .5 ? 700 : (e.weights || []).includes(400) ? 400 : e.weights[0];
     return {
       key: e.name + w + level,
       build(host, done) {
         loadFontCss(e.name); const id = 'ntf' + Math.random().toString(36).slice(2, 6);
-        host.innerHTML = `<p class="arc-q">Name this font.</p><div class="arc-fontbox" id="${id}-s"><p class="note">Loading the font</p></div><form id="${id}-f" class="arc-fontform"><label class="f"><span class="f-t">Font name</span><input type="text" id="${id}-i" autocomplete="off" autocapitalize="off" spellcheck="false" ${level === 1 ? `list="${id}-l"` : ''} required></label>${level === 1 ? `<datalist id="${id}-l">${aShuffle(A_FONT_EASY).map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}<button type="submit" class="btn solid">Check</button></form><p class="note">Shown in ${A_W_NAME[w] || w}. Press Enter to check.</p>`;
+        host.innerHTML = `<p class="arc-q">Name this font.</p><div class="arc-fontbox" id="${id}-s"><p class="note">Loading the font</p></div><form id="${id}-f" class="arc-fontform"><label class="f"><span class="f-t">Font name</span><input type="text" id="${id}-i" autocomplete="off" autocapitalize="off" spellcheck="false" required></label><div class="arc-acts"><button type="submit" class="btn solid">Check</button></div></form>${level === 1 ? `<div class="arc-fontpick"><p class="f-t" id="${id}-pl">Not sure? Tap a name to fill it in.</p><div class="arc-chips" role="group" aria-labelledby="${id}-pl">${aShuffle(A_FONT_EASY).map(n => `<button type="button" class="arc-chipbtn" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div></div>` : ''}<p class="note">Shown in ${A_W_NAME[w] || w}. Press Enter to check.</p>`;
         const show = () => { $(`#${id}-s`, host).innerHTML = `<div style="font:${w} 56px/1.1 '${e.name}',${aFall(e)};word-break:break-word">Hamburgefonstiv</div><div style="font:${w} 24px/1.4 '${e.name}',${aFall(e)};margin-top:12px">Quick zephyrs blow, vexing daft Jim. 0123456789</div>` };
         (document.fonts ? Promise.race([document.fonts.load(`${w} 40px "${e.name}"`), new Promise(r => setTimeout(r, 2500))]) : Promise.resolve()).catch(() => { }).then(show);
         const inp = $(`#${id}-i`, host); inp.focus();
+        host.querySelectorAll('.arc-chipbtn').forEach(c => c.onclick = () => { inp.value = c.dataset.n; inp.focus() });
         $(`#${id}-f`, host).onsubmit = ev => {
           ev.preventDefault(); const v = aFontNorm(inp.value), n = aFontNorm(e.name), wn = aFontNorm(A_W_NAME[w] || ''), ok = v === n || v === n + wn || v === wn + n; if (!v) return;
           done({ ok, explain: `<p>It is <b>${esc(e.name)}</b> in ${A_W_NAME[w] || w}. ${esc(e.summary)} You typed "${esc(inp.value)}".</p>` });
