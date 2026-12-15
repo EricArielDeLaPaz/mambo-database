@@ -41,6 +41,6 @@ Run it again after you change your system. Variables and styles with the same na
 If a font is not installed on your computer, the plugin uses Inter and tells you. Install the font, then run the plugin again.
 
 ## The rest of the zip is not wasted
-Keep the zip. `tokens.json` and `variables.css` are what an AI assistant or your website build should read, and the `components` folder holds ready-made HTML for the components you chose. The plugin does not import those. See [Setting up the AI skills](#/guide/setting-up-the-skills) for the assistant route, which you can still use instead of, or alongside, the plugin.
+Keep the zip. The `figma` folder and `code/tokens.css` are what an AI assistant or your website build should read, and the `components` folder holds ready-made HTML for the components you chose. The plugin does not import those. See [Setting up the AI skills](#/guide/setting-up-the-skills) for the assistant route, which you can still use instead of, or alongside, the plugin.
 
 [^1]: Install and run a development plugin (import from a manifest, desktop app only) — Figma Help Center. https://help.figma.com/hc/en-us/articles/360042786733 . Accessed 2026-12-02.

@@ -30,11 +30,22 @@ async function readZip(buf){
     const ln=u16(d,lo+26),lx=u16(d,lo+28),s=lo+30+ln+lx,raw=a.subarray(s,s+csize);
     out[name]=dec.decode(method===0?raw:method===8?await inflate(raw):(()=>{throw new Error('This zip uses a compression method the plugin cannot read.')})());
   }return out}
+/* The zip holds several token files. This collects the light values the plugin adds. */
+function fromFigmaFiles(files,root){
+  const j=n=>JSON.parse(files[root+'figma/'+n+'.tokens.json']),prim=j('01-primitives'),sem=j('02-semantic-light'),comp=j('04-composite-styles');
+  const out={color:{},spacing:{},radius:{},shadow:{},typography:{}},hex=t=>t.$value.hex,px=t=>t.$value.value+'px';
+  Object.entries(sem.color.custom||{}).forEach(([k,t])=>out.color[k]={$value:hex(t)});
+  if(prim.space&&prim.space.base)out.spacing.base={$value:px(prim.space.base)};
+  Object.entries(prim.radius||{}).forEach(([k,t])=>out.radius[k]={$value:px(t)});
+  Object.entries(comp.shadow||{}).forEach(([k,t])=>{const v=t.$value,c=v.color;out.shadow[k]={$value:{offsetX:v.offsetX.value,offsetY:v.offsetY.value,blur:v.blur.value,spread:v.spread.value,color:'rgba('+c.components.map(n=>Math.round(n*255)).join(',')+','+c.alpha+')'}}});
+  Object.entries(prim.font&&prim.font.family||{}).forEach(([k,t])=>{const w=Object.values(comp.typography||{}).filter(x=>x.$value.fontFamily===t.$value).map(x=>x.$value.fontWeight);out.typography[k]={fontFamily:{$value:t.$value},fontWeight:{$value:(t.$extensions||{})['com.mambo.weights']||[...new Set(w.length?w:[400])]},$description:k.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}});
+  return out;
+}
 async function load(file){
   try{
-    st('Reading...');const files=await readZip(await file.arrayBuffer()),names=Object.keys(files),tk=names.find(n=>/(^|\/)tokens\.json$/.test(n));
-    if(!tk)throw new Error('No tokens.json in this zip. Use Export, Everything in Mambo Database.');
-    const root=tk.slice(0,tk.length-'tokens.json'.length),tokens=JSON.parse(files[tk]);
+    st('Reading...');const files=await readZip(await file.arrayBuffer()),names=Object.keys(files),nw=names.find(n=>/(^|\/)figma\/01-primitives\.tokens\.json$/.test(n)),tk=nw||names.find(n=>/(^|\/)tokens\.json$/.test(n));
+    if(!tk)throw new Error('No design tokens in this zip. Use Export, Everything in Mambo Database.');
+    const root=tk.slice(0,tk.length-(nw?'figma/01-primitives.tokens.json':'tokens.json').length),tokens=nw?fromFigmaFiles(files,root):JSON.parse(files[tk]);
     const icons=names.filter(n=>n.startsWith(root+'icons/')&&n.endsWith('.svg')).map(n=>({name:n.slice((root+'icons/').length,-4),svg:files[n]}));
     const title=(files[root+'README.md']||'').split('\n')[0].replace(/^#\s*/,'')||root.replace(/\/$/,'')||'Mambo Database';
     pack={name:title,tokens,icons};

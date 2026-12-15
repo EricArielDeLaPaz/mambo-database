@@ -58,13 +58,20 @@ function moveSystems(ids, folder, beforeId) {
   if (idx >= 0) S.systems.splice(idx, 0, ...moving); else S.systems.push(...moving);
   saveStore(); renderTree();
 }
+const figmaZip = s => makeZip(figmaFiles(s).map(f => ({ name: slug(s.name) + '/' + f.name, data: f.data })));
+/* One page with every component: the system's tokens, each component's device variants and its script. */
+function componentsDoc(s) {
+  const parts = s.components.map(c => { const e = compById(c.id); return e ? `<section><h2 class="c-title">${esc(e.name)}</h2><style>${compCss(e, c.states, c.os)}</style>${compBody(e, c.os)}${e.code.js ? '<script>{\n' + e.code.js.replace(/<\/script/gi, '<\\/script') + '\n}<\/script>' : ''}</section>` : '' }).join('\n');
+  return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(s.name)} components</title>\n<style>\n${tokensCss(s)}\nbody{margin:0;padding:32px;font-family:system-ui,sans-serif}section{margin-bottom:48px}.c-title{font:700 14px ui-monospace,monospace;text-transform:uppercase;color:#525252}.os-block{margin-bottom:32px}\n</style>\n</head>\n<body>\n${parts}\n</body>\n</html>\n`;
+}
 function exportMenu(s, x, y) {
   ctxMenu(x, y, [
     { label: 'Everything (.zip)', act: () => { download(slug(s.name) + '.zip', exportZip(s)); showFigma('plugin') } },
     { label: 'Figma plugin steps', act: () => showFigma('plugin') },
-    { label: 'Tokens (.json)', act: () => { download(slug(s.name) + '.tokens.json', JSON.stringify(tokens(s), null, 2), 'application/json'); showFigma('tokens') } },
-    { label: 'CSS variables (.css)', act: () => download(slug(s.name) + '.css', cssVars(s), 'text/css') },
-    { label: 'Components (.html)', disabled: !s.components.length, why: 'Add a component first', act: () => { const all = s.components.map(c => compById(c.id)).filter(Boolean); download(slug(s.name) + '-components.html', `<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(s.name)} components</title><style>body{margin:0;padding:32px;font-family:system-ui,sans-serif}section{margin-bottom:48px}h2{font:700 14px ui-monospace,monospace;text-transform:uppercase;color:#525252}</style>${s.components.map(c => { const e = compById(c.id); return e ? `<section><h2>${esc(e.name)}</h2><style>${compCss(e, c.states)}</style>${e.code.html}</section>` : '' }).join('')}</html>`, 'text/html'); showFigma('html') } },
+    { label: 'Figma tokens (.zip)', act: () => { download(slug(s.name) + '-figma-tokens.zip', figmaZip(s)); showFigma('tokens') } },
+    { label: 'CSS tokens (.css)', act: () => download('tokens.css', tokensCss(s), 'text/css') },
+    { label: 'Tailwind theme (.zip)', act: () => download(slug(s.name) + '-tailwind.zip', makeZip([{ name: 'tokens.css', data: tokensCss(s) }, { name: 'tailwind-theme.css', data: tailwindCss(s) }])) },
+    { label: 'Components (.html)', disabled: !s.components.length, why: 'Add a component first', act: () => { download(slug(s.name) + '-components.html', componentsDoc(s), 'text/html'); showFigma('html') } },
     { label: 'Summary (.md)', act: () => download(slug(s.name) + '.md', systemReadme(s), 'text/markdown') }
   ]);
 }
@@ -73,7 +80,7 @@ function systemMenu(s, x, y) {
     { label: 'Open', act: () => { S.active = s.id; renderTree(); renderEditor() } },
     { label: 'Rename', act: () => { const b = $(`[data-open="${s.id}"]`); b ? inlineEdit(b, s.name, v => { s.name = v.trim() || s.name; saveStore(); renderTree(); renderEditor() }) : 0 } },
     { label: 'Export everything (.zip)', act: () => { download(slug(s.name) + '.zip', exportZip(s)); showFigma('plugin') } },
-    { label: 'Export tokens (.json)', act: () => { download(slug(s.name) + '.tokens.json', JSON.stringify(tokens(s), null, 2), 'application/json'); showFigma('tokens') } },
+    { label: 'Export Figma tokens (.zip)', act: () => { download(slug(s.name) + '-figma-tokens.zip', figmaZip(s)); showFigma('tokens') } },
     '-', { label: 'Delete', danger: true, act: () => deleteSystems([s.id]) }
   ]);
 }
@@ -87,7 +94,7 @@ function renderTree() {
    ${open ? items.map(s => `<div class="sysrow" draggable="true" data-sid="${s.id}" ${S.active === s.id ? 'aria-current="true"' : ''}><input type="checkbox" aria-label="Select ${esc(s.name)}" data-check="${s.id}" ${S.checked.has(s.id) ? 'checked' : ''}><button data-open="${s.id}">${esc(s.name)}</button></div>`).join('') || '<p class="empty dropnote">Empty. Drop a system here.</p>' : ''}</div>` }).join('')}
   ${S.checked.size ? `<div class="bulk" role="group" aria-label="Actions for ${S.checked.size} selected"><b>${S.checked.size} selected</b>
    <label class="f"><span class="f-t">Move to folder</span><select id="moveto"><option value="">Choose a folder</option>${S.folders.map(f => `<option>${esc(f)}</option>`).join('')}</select></label>
-   <div class="row" style="margin:0"><button class="btn sm" id="bjson">Download JSON</button><button class="btn sm" id="bcss">Download CSS</button><button class="btn sm danger" id="bdel">Delete</button></div></div>` : ''}`;
+   <div class="row" style="margin:0"><button class="btn sm" id="bzip">Download .zip</button><button class="btn sm danger" id="bdel">Delete</button></div></div>` : ''}`;
   const q = s => $(s, $('#sside')), qa = s => $$(s, $('#sside'));
   upgradeSelects($('#sside'));
   q('#newsys').onclick = () => { const s = newSystem(); S.systems.push(s); S.active = s.id; saveStore(); renderTree(); renderEditor(); $('#main').focus() };
@@ -108,7 +115,7 @@ function renderTree() {
     fd.ondragover = e => { if (dragging.type === 'sys' || (dragging.type === 'folder' && dragging.ids[0] !== f && f !== 'Unsorted')) { e.preventDefault(); fd.classList.add('over') } }; fd.ondragleave = e => { if (!fd.contains(e.relatedTarget)) fd.classList.remove('over') };
     fd.ondrop = e => { e.preventDefault(); fd.classList.remove('over'); if (dragging.type === 'sys') moveSystems(dragging.ids, f); else if (dragging.type === 'folder') { const a = dragging.ids[0]; S.folders = S.folders.filter(x => x !== a); S.folders.splice(S.folders.indexOf(f), 0, a); saveStore(); renderTree() } } });
   const mv = q('#moveto'); if (mv) mv.onchange = () => { if (!mv.value) return; moveSystems([...S.checked], mv.value); toast('Moved'); renderEditor() };
-  const bj = q('#bjson'); if (bj) { bj.onclick = () => { const o = {}; S.systems.filter(s => S.checked.has(s.id)).forEach(s => o[s.name] = tokens(s)); download('design-systems.tokens.json', JSON.stringify(o, null, 2), 'application/json'); showFigma('tokens') }; q('#bcss').onclick = () => download('design-systems.css', S.systems.filter(s => S.checked.has(s.id)).map(s => '/* ' + s.name + ' */\n' + cssVars(s)).join('\n'), 'text/css'); q('#bdel').onclick = () => deleteSystems([...S.checked]) }
+  const bz = q('#bzip'); if (bz) { bz.onclick = () => { download('design-systems.zip', exportManyZip(S.systems.filter(s => S.checked.has(s.id)))); showFigma('plugin') }; q('#bdel').onclick = () => deleteSystems([...S.checked]) }
 }
 
 /* ---- editor pieces ---- */
@@ -170,7 +177,7 @@ function viewComponent(c) {
 function suggestColors(s) {
   const sets = DATA.filter(e => e.type === 'color' && industryMatch(e));
   return `<div class="dbhead" style="margin:18px 0 4px"><h3 style="margin:0">Suggested for ${sysInds(s).includes('all') ? 'any industry' : esc(indSummary(s))}</h3><button class="viewall" data-viewall="color">View all <span aria-hidden="true">→</span></button></div>
-  <div class="sugg">${sets.slice(0, 4).map(e => { const keys = Object.keys(e.roles); return `<div class="sugg-card"><button type="button" class="name-btn" data-viewsug="${esc(e.id)}" aria-label="View ${esc(e.name)}">${esc(e.name)}</button><span class="note">${esc(e.mood || '')}</span><div class="swatchrow">${['primary', 'accent', 'ink', 'surface'].filter(k => e.roles[k]).map(k => `<button class="chip nob" data-addcolor="${esc(e.roles[k])}" data-src="${esc(e.name)}" data-role="${SET_ROLE[k] || 'Other'}" aria-label="Add ${esc(e.name)} ${k} ${esc(e.roles[k])}"><i style="background:${esc(e.roles[k])}"></i></button>`).join('')}</div><button class="btn sm" data-addset="${esc(e.id)}" ${Object.entries(e.roles).filter(([k]) => k !== 'border').every(([k, v]) => s.colors.some(c => c.hex === v && c.source === e.name)) ? 'disabled' : ''}>Add whole set</button> <button type="button" class="btn sm" data-viewsug="${esc(e.id)}" aria-label="View ${esc(e.name)}">View</button></div>` }).join('') || '<p class="empty">No suggestions for this industry yet.</p>'}</div>`;
+  <div class="sugg">${sets.slice(0, 4).map(e => { const keys = Object.keys(e.roles); return `<div class="sugg-card"><button type="button" class="name-btn" data-viewsug="${esc(e.id)}" aria-label="View ${esc(e.name)}">${esc(e.name)}</button><span class="note">${esc(e.mood || '')}</span><div class="swatchrow">${['primary', 'accent', 'ink', 'surface'].filter(k => e.roles[k]).map(k => `<button class="chip nob" data-addcolor="${esc(e.roles[k])}" data-src="${esc(e.name)}" data-role="${SET_ROLE[k] || 'Other'}" aria-label="Add ${esc(e.name)} ${k} ${esc(e.roles[k])}"><i style="background:${esc(e.roles[k])}"></i></button>`).join('')}</div><button class="btn sm" data-addset="${esc(e.id)}" ${Object.entries(e.roles).every(([k, v]) => s.colors.some(c => c.hex === v && c.source === e.name)) ? 'disabled' : ''}>Add whole set</button> <button type="button" class="btn sm" data-viewsug="${esc(e.id)}" aria-label="View ${esc(e.name)}">View</button></div>` }).join('') || '<p class="empty">No suggestions for this industry yet.</p>'}</div>`;
 }
 function suggestFonts(s) {
   const pairs = []; DATA.filter(e => e.type === 'typeface' && industryMatch(e)).forEach(e => e.pairings.filter(p => p.role === 'body').forEach(p => pairs.push({ d: e, b: DATA.find(x => x.id === p.id), p })));
@@ -332,7 +339,7 @@ function wireEditor(s) {
   $('#sys-extract').onclick = () => openColorExtract({ system: s, onAdd: rerender }); wireCfmt(m, rerender);
   $('#addcolor').onclick = () => { const nid = uid(); s.colors.push({ id: nid, name: 'Color ' + (s.colors.length + 1), hex: '#1d4ed8', role: 'Other' }); sortColors(s); saveStore(); rerender(); const last = document.getElementById('cc-' + nid); $('[data-cf=name]', last).focus({ preventScroll: true }); revealColor(nid) };
   $$('[data-addcolor]', m).forEach(b => b.onclick = () => { s.colors.push({ id: uid(), name: b.dataset.role, hex: b.dataset.addcolor, role: b.dataset.role, source: b.dataset.src }); saveStore(); rerender(); toast('Added to ' + b.dataset.src) });
-  $$('[data-addset]', m).forEach(b => b.onclick = () => { const e = DATA.find(x => x.id === b.dataset.addset); Object.entries(e.roles).forEach(([k, v]) => { if (k === 'border') return; const role = SET_ROLE[k] || 'Other'; if (!s.colors.some(c => c.hex === v && c.role === role && c.source === e.name)) s.colors.push({ id: uid(), name: role, hex: v, role, source: e.name }) }); saveStore(); rerender(); toast('Added ' + e.name) });
+  $$('[data-addset]', m).forEach(b => b.onclick = () => { const e = DATA.find(x => x.id === b.dataset.addset); Object.entries(e.roles).forEach(([k, v]) => { const role = SET_ROLE[k] || 'Other'; if (!s.colors.some(c => c.hex === v && c.role === role && c.source === e.name)) s.colors.push({ id: uid(), name: role, hex: v, role, source: e.name }) }); saveStore(); rerender(); toast('Added ' + e.name) });
   $$('[data-rmsource]', m).forEach(b => b.onclick = async () => { if (await ask({ title: `Remove "${b.dataset.rmsource}" colors?`, body: 'Only the colors added from this set are removed.', confirm: 'Remove', danger: true })) { s.colors = s.colors.filter(c => c.source !== b.dataset.rmsource); saveStore(); rerender() } });
   $$('[data-rmcolor]', m).forEach(b => b.onclick = () => { s.colors = s.colors.filter(c => c.id !== b.dataset.rmcolor); saveStore(); rerender() });
   const syncTips = () => { $$('.swb', m).forEach(el => { const c = s.colors.find(x => x.id === el.dataset.goto); el.style.background = c.hex }) };

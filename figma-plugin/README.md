@@ -8,7 +8,7 @@ Adds a design system exported from Mambo Database to the open Figma file.
 3. Run Plugins, Development, Mambo Database Importer. Choose the zip. Press Add to this Figma file.
 
 ## What it adds
-- One variable collection named after your system: `color/*` (color), `spacing/base`, `radius/*` (number).
+- One variable collection named after your system: `color/*` (color, Light values of your own colors), `spacing/base`, `radius/*` (number). For Light and Dark modes and the full token set, import the files in the zip's `figma/` folder with Figma's own variable import.
 - Effect styles `shadow/*` from your shadows.
 - Text styles, one per font and weight. Tokens do not carry sizes, so size is set to 16.
 - Components `icons/*` from the icons in the zip.

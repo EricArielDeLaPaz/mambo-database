@@ -22,7 +22,7 @@ Pick the one or two your team already complains about. Your pitch is a fix for t
 - **Inconsistent values.** The Design Systems tab holds one set of colors, fonts, spacing, corner radius and shadows. Exports (tokens, CSS variables, a summary) all come from that one set.
 - **Late contrast findings.** Each color shows its contrast against the backgrounds it is used on, and offers a fix only where a fix makes sense: a call-to-action color against a background, never one call-to-action color against another.
 - **Slow onboarding.** The summary and the components in the zip show a newcomer what the system contains.
-- **Hand-off.** The export includes `tokens.json`, `variables.css` and ready-made component HTML. The [Figma plugin](#/guide/use-the-figma-plugin) builds the Figma side from the same zip, and the [AI skills](#/guide/setting-up-the-skills) can use it too.
+- **Hand-off.** The export includes design tokens for Figma, `code/tokens.css` and ready-made component HTML. The [Figma plugin](#/guide/use-the-figma-plugin) builds the Figma side from the same zip, and the [AI skills](#/guide/setting-up-the-skills) can use it too.
 
 ## Run a one-week trial
 1. **Pick one small, real project.** A single feature or a small site, not the whole product.

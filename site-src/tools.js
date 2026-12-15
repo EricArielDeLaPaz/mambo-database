@@ -171,6 +171,8 @@ function genSystem(list) {
   };
   list.forEach(c => { if (!c.locked) c.hex = (gen[c.role] || gen.Other)() });
   const inv = by('Inverse text'), pr = by('Primary'); if (inv && !inv.locked) inv.hex = inkOn(pr ? pr.hex : bg);
+  const oa = by('On accent'), ac = by('Accent'); if (oa && !oa.locked) oa.hex = inkOn(ac ? ac.hex : bg);
+  const bs = by('Border subtle'); if (bs && !bs.locked) bs.hex = h2x(h0, .1, .85);
 }
 /* Dark theme: the opposite of each light color, kept accessible. Backgrounds flip dark, text flips light, and brand and feedback colors keep their hue but get lighter only as much as the contrast needs. */
 function deriveDark(list, sys) {
@@ -181,6 +183,8 @@ function deriveDark(list, sys) {
     c.dk = !sys ? fx(c.hex, bgd, 4.5) : r === 'Surface' ? h2x(q.h, Math.min(q.s, .25) * .8, .13) : r === 'Surface variant' ? h2x(q.h, Math.min(q.s, .25) * .8, .18) : r === 'Overlay' ? h2x(q.h, .3, .04) : r === 'Neutral' ? c.hex : r === 'Border' ? fx(h2x(q.h, t, .4), bgd, 3) : r === 'Text' ? fx(h2x(q.h, t, .95), bgd, 7) : r === 'Text secondary' ? fx(h2x(q.h, t, .75), bgd, 4.5) : r === 'Disabled' ? h2x(q.h, Math.min(q.s, .1), .35) : r === 'Highlight' ? h2x(q.h, q.s, .35) : r === 'Inverse text' ? c.dk : fx(c.hex, bgd, 4.5);
   });
   const inv = list.find(c => c.role === 'Inverse text'), pr = list.find(c => c.role === 'Primary'); if (sys && inv && !inv.dkLock) inv.dk = inkOn(pr ? pr.dk : bgd);
+  const oa = list.find(c => c.role === 'On accent'), ac = list.find(c => c.role === 'Accent'); if (sys && oa && !oa.dkLock) oa.dk = inkOn(ac ? ac.dk : bgd);
+  const bs = list.find(c => c.role === 'Border subtle'); if (sys && bs && !bs.dkLock) bs.dk = h2x(hsl(bs.hex).h, .1, .25);
 }
 
 /* When the box is ticked, nudge the lightness of any unlocked color until no pair is likely to be confused by a color-blind person. Hue stays the same. */
@@ -222,12 +226,15 @@ async function addColorsToSystem(sel, items, source) {
   if (sel.value === '__new') { const n = await ask({ title: 'Name your design system', input: { label: 'Name', value: 'My design system' }, confirm: 'Create' }); if (!n) return null; s = newSystem({ name: n }); isNew = true }
   else s = S.systems.find(x => x.id === sel.value);
   if (!s) { toast('Pick a design system first.'); return null }
+  /* Keep both themes: the light value and the dark one. */
+  const setDark = (c, i) => { if (i.dark) { c.dark = i.dark; c.darkAuto = false } else c.darkAuto = true };
   const clash = [...new Set(items.filter(i => i.role !== 'Other' && s.colors.some(c => c.role === i.role && c.hex !== i.hex)).map(i => i.role))];
   if (clash.length && !isNew && !(await ask({ title: 'Replace existing colors?', body: `${s.name} already has ${clash.join(', ')}. Those will change to the new colors. Other colors stay as they are.`, confirm: 'Replace' }))) return null;
   if (isNew) S.systems.push(s);
   items.forEach(i => {
     const ex = i.role !== 'Other' && s.colors.find(c => c.role === i.role);
-    if (ex) { ex.hex = i.hex; ex.source = source } else if (!s.colors.some(c => c.hex === i.hex && c.role === i.role)) s.colors.push({ id: uid(), name: i.name, hex: i.hex, role: i.role, source });
+    const same = ex || s.colors.find(c => c.hex === i.hex && c.role === i.role);
+    if (same) { setDark(same, i); if (ex) { ex.hex = i.hex; ex.source = source; delete ex.seed } } else { const c = { id: uid(), name: i.name, hex: i.hex, role: i.role, source }; setDark(c, i); s.colors.push(c) }
   });
   sortColors(s); S.last = s.id; S.active = s.id; saveStore(); toast('Added to ' + s.name);
   return s;
@@ -268,7 +275,7 @@ function renderRandomizer(el) {
     h += `<div class="row rz-add">${list.length < LIMITS.colors.max && avail.length ? `<label class="f"><span class="f-t">Add another color</span><select id="rz-role">${avail.map(r => `<option>${r}</option>`).join('')}</select></label><button class="btn" data-act="add" type="button">Add color</button>` : `<p class="note" role="status">${list.length >= LIMITS.colors.max ? `You have reached the maximum of ${LIMITS.colors.max} colors.` : 'Every role that fits is already in the palette.'} Remove one to add another.</p>`}</div>`;
   } else h += `<div class="row rz-add"><button class="btn" data-act="dec" type="button" ${list.length <= 2 ? 'disabled' : ''}>Fewer colors</button><button class="btn" data-act="inc" type="button" ${list.length >= 12 ? 'disabled' : ''}>More colors</button><span class="note">Minimum 2, maximum 12.</span></div>`;
   h += `<div class="row"><button class="btn" data-act="copycss" type="button">Copy CSS variables</button><button class="btn" data-act="copyhex" type="button">Copy color codes${both ? ' (Light)' : ''}</button></div>
-  <div class="panel addrow"><h2 style="font-size:16px;margin:0 0 8px">Add to a design system</h2><div class="row" style="margin:0;align-items:end"><label class="f" style="min-width:220px"><span class="f-t">Design system</span><select id="rz-sys">${sysOptions()}</select></label><button class="btn solid" data-act="rz-sys-go" type="button">Add to design system</button><span class="empty" id="rz-sys-msg" role="status"></span></div>${sys ? `<p class="note" style="margin:8px 0 0">Design systems store one color per role, so ${both ? 'the Light colors are' : TH[0] === 'dark' ? 'the Dark colors are' : 'these colors are'} added. Copy the CSS variables to get ${both ? 'both themes' : 'the code'}.</p>` : ''}</div>`;
+  <div class="panel addrow"><h2 style="font-size:16px;margin:0 0 8px">Add to a design system</h2><div class="row" style="margin:0;align-items:end"><label class="f" style="min-width:220px"><span class="f-t">Design system</span><select id="rz-sys">${sysOptions()}</select></label><button class="btn solid" data-act="rz-sys-go" type="button">Add to design system</button><span class="empty" id="rz-sys-msg" role="status"></span></div>${sys ? `<p class="note" style="margin:8px 0 0">Design systems keep a Light and a Dark value for each color, so both are added.</p>` : ''}</div>`;
 
   /* ----- hues of this palette ----- */
   h += `<h2 class="h3">Hues of this palette</h2><p class="note">A hue is a color family, like red or blue. These are the families your palette uses. Each color shows its shade scale with the closest shade to ${sys ? 'its light and dark versions' : 'its light and dark versions'} marked, so you can see what it is for and what replaces it in the other theme. Click a hue below to add that family to the palette, or click a used one to remove it.</p>
@@ -310,10 +317,11 @@ function renderRandomizer(el) {
     i.oninput = () => { if (t === 'dark') { c.dk = i.value.toLowerCase(); c.dkLock = true } else { c.hex = i.value.toLowerCase(); deriveDark(list, sys) } c.locked = true; liveUpdate(); saveRz() };
     i.onchange = () => rerender('[data-edit="' + c.id + '"][data-th="' + t + '"]');
   });
-  const nameOf = (c, k) => sys ? kebab(c.role) + (list.filter(x => x.role === c.role).length > 1 ? '-' + (list.filter(x => x.role === c.role).indexOf(c) + 1) : '') : String(k + 1);
-  act('copycss', () => { const one = t => list.map((c, k) => `--color-${nameOf(c, k)}: ${val(c, t)};`); copy(TH.length === 2 ? ':root {\n  ' + one('light').join('\n  ') + '\n}\n@media (prefers-color-scheme: dark) {\n  :root {\n    ' + one('dark').join('\n    ') + '\n  }\n}' : ':root {\n  ' + one(TH[0]).join('\n  ') + '\n}', 'CSS variables') });
+  /* Same names as a design system export (code/tokens.css). */
+  const cssNames = () => { const unique = uniqueNamer(), seen = new Set(); return list.map((c, k) => { const semantic = sys && ROLE_VAR[c.role]; if (semantic && !seen.has(c.role)) { seen.add(c.role); return semantic } return 'color-custom-' + unique(slug(sys ? c.name : 'Color ' + (k + 1))) }) };
+  act('copycss', () => { const names = cssNames(), one = t => names.map((n, k) => `--${n}: ${val(list[k], t)};`); copy(TH.length === 2 ? ':root {\n  ' + one('light').join('\n  ') + '\n}\n[data-theme="dark"] {\n  ' + one('dark').join('\n  ') + '\n}' : ':root {\n  ' + one(TH[0]).join('\n  ') + '\n}', 'CSS variables') });
   act('copyhex', () => copy(list.map(c => fmtColor(val(c, TH[0]))).join('\n'), 'color codes'));
-  act('rz-sys-go', async () => { const s = await addColorsToSystem($('#rz-sys', el), list.map(c => ({ role: sys ? c.role : 'Other', name: c.name, hex: val(c, TH[0]) })), 'Color randomizer'); if (s) { rerender(); $('#rz-sys-msg', el).innerHTML = `${CHECK} Added to ${esc(s.name)}. <a href="#/systems">Open it</a>` } });
+  act('rz-sys-go', async () => { const s = await addColorsToSystem($('#rz-sys', el), list.map(c => ({ role: sys ? c.role : 'Other', name: c.name, hex: c.hex, dark: c.dk })), 'Color randomizer'); if (s) { rerender(); $('#rz-sys-msg', el).innerHTML = `${CHECK} Added to ${esc(s.name)}. <a href="#/systems">Open it</a>` } });
   /* hues */
   $$('[data-hue]', el).forEach(b => b.onclick = () => {
     const n = b.dataset.hue, deg = HUES.find(x => x[0] === n)[1], same = chromatic.filter(c => famOf(c.hex) === n);
@@ -327,5 +335,5 @@ function renderRandomizer(el) {
     snap(); c.hex = fx(h2x(deg, .72, .45), bgFor(list, 'light'), 4.5); list.push(c); if (sys) sortRoles(list); deriveDark(list, sys); rerender('[data-hue="' + n + '"]');
   });
   $$('select[data-huerole]', el).forEach(s => s.addEventListener('change', () => { const c = list.find(x => x.id === s.dataset.huerole); snap(); c.role = s.value; c.name = s.value; sortRoles(list); deriveDark(list, sys); rerender('[data-huerole="' + c.id + '"]') }));
-  act('copyhuecss', () => copy(':root {\n' + chromatic.map((c, k) => { const q = hsl(c.hex), s0 = Math.max(.35, Math.min(.9, q.s)), nm = sys ? kebab(c.role) : 'color-' + (k + 1); return STEPS.map((st, i) => `  --${nm}-${st}: ${h2x(q.h, s0, STEP_L[i])};`).join('\n') }).join('\n') + '\n}', 'hue scales'));
+  act('copyhuecss', () => { const unique = uniqueNamer(); copy(':root {\n' + chromatic.map((c, k) => { const nm = unique(sys ? kebab(c.role) : 'color-' + (k + 1)); return STEPS.map((st, i) => `  --color-ramp-${nm}-${st}: ${rampHex(c.hex, i)};`).join('\n') }).join('\n') + '\n}', 'hue scales') });
 }
