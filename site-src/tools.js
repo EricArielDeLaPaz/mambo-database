@@ -242,10 +242,18 @@ async function addColorsToSystem(sel, items, source) {
 const sortRoles = list => { const idx = r => { const i = ROLES.indexOf(r); return i < 0 ? 999 : i }; list.sort((a, b) => idx(a.role) - idx(b.role)) };
 
 const PENCIL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+/* Text is checked on Background, Surface and Surface variant; Inverse text on Primary; the rest on Background. Each theme shown is checked. */
 function ratioLine(c, t, list, sys, both) {
-  const check = sys && c.role !== 'Background' && [...BRAND, ...FEEDBACK, 'Text', 'Text secondary', 'Link', 'Border'].includes(c.role); if (!check) return '';
-  const need = c.role === 'Border' ? 3 : 4.5, r = ratio(val(c, t), bgFor(list, t));
-  return `<p class="rz-r ${r >= need ? 'pass' : 'fail'}" data-th="${t}">${r >= need ? TICK : CROSS} ${fmtRatio(r)}:1${both ? ' ' + THEME_NAME[t] : ''} on Background${r >= need ? '' : ' (needs ' + need + ':1)'}</p>`;
+  if (!sys || c.role === 'Background') return '';
+  const on = r => list.find(x => x.role === r), hit = (...roles) => roles.map(on).filter(Boolean);
+  let jobs = [];
+  if (c.role === 'Text') jobs = [['Background', 4.5], ['Surface', 4.5], ['Surface variant', 4.5]].map(([n, need]) => [on(n), n, need]);
+  else if (c.role === 'Inverse text') jobs = [[on('Primary'), 'Primary', 4.5]];
+  else if ([...BRAND, ...FEEDBACK, 'Text secondary', 'Link', 'Border'].includes(c.role)) jobs = [[on('Background') || { hexOnly: true }, 'Background', c.role === 'Border' ? 3 : 4.5]];
+  void hit;
+  return jobs.filter(([o]) => o).map(([o, n, need]) => { const bg = o.hexOnly ? bgFor(list, t) : val(o, t), r = ratio(val(c, t), bg), ok = trunc2(r) >= need;
+    return `<p class="rz-r ${ok ? 'pass' : 'fail'}" data-th="${t}">${ok ? TICK : CROSS} ${fmtRatio(r)}:1${both ? ' ' + THEME_NAME[t] : ''} on ${n}${ok ? '' : ' (needs ' + need + ':1)'}</p>`;
+  }).join('');
 }
 function renderRandomizer(el) {
   rzInit(); RZ_EL = el;

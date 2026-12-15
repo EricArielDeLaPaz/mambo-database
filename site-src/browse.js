@@ -420,7 +420,7 @@ function wireEntry(e, root) {
   $$('.pair [data-open]').forEach(b => b.onclick = () => go('#/entry/' + b.dataset.open));
   $('#addbtn').onclick = async () => { const s = await targetSystem(); if (!s) return;
     if (e.type === 'component') { s.components = s.components.filter(c => c.id !== e.id); s.components.push({ id: e.id, states: curStates.slice(), os: curOS.slice() }) }
-    else if (e.type === 'color') { Object.entries(e.roles).forEach(([k, v]) => { const role = SET_ROLE[k] || 'Other'; if (!s.colors.some(c => c.hex === v && c.role === role)) s.colors.push({ id: uid(), name: role, hex: v, role, source: e.name }) }) }
+    else if (e.type === 'color') { Object.entries(e.roles).forEach(([k, v]) => { const role = SET_ROLE[k] || 'Other'; if (!s.colors.some(c => c.hex === v && c.role === role)) placeColor(s, { role, name: role, hex: v, source: e.name }) }) }
     else { const role = e.roles[0] === 'display' ? 'Display' : e.roles[0] === 'mono' ? 'Mono' : 'Body'; s.fonts = s.fonts.filter(f => f.role !== role); s.fonts.push({ id: uid(), role, family: e.name, weights: keepThree(e.weights.filter(w => [400, 500, 600, 700].includes(w))) }) }
     S.last = s.id; S.active = s.id; saveStore(); $('#addmsg').innerHTML = `${CHECK} Added to ${esc(s.name)}.${route().view === 'systems' ? '' : ' <a href="#/systems">Open it</a>'}`; toast('Added to ' + s.name); if (onEntryAdded && route().view === 'systems') onEntryAdded(s);
   };

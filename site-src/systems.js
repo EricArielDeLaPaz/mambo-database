@@ -66,11 +66,11 @@ function componentsDoc(s) {
 }
 function exportMenu(s, x, y) {
   ctxMenu(x, y, [
-    { label: 'Everything (.zip)', act: () => { download(slug(s.name) + '.zip', exportZip(s)); showFigma('plugin') } },
+    { label: 'Everything (.zip)', act: () => gateExport([s], () => { download(slug(s.name) + '.zip', exportZip(s)); showFigma('plugin') }) },
     { label: 'Figma plugin steps', act: () => showFigma('plugin') },
-    { label: 'Figma tokens (.zip)', act: () => { download(slug(s.name) + '-figma-tokens.zip', figmaZip(s)); showFigma('tokens') } },
-    { label: 'CSS tokens (.css)', act: () => download('tokens.css', tokensCss(s), 'text/css') },
-    { label: 'Tailwind theme (.zip)', act: () => download(slug(s.name) + '-tailwind.zip', makeZip([{ name: 'tokens.css', data: tokensCss(s) }, { name: 'tailwind-theme.css', data: tailwindCss(s) }])) },
+    { label: 'Figma tokens (.zip)', act: () => gateExport([s], () => { download(slug(s.name) + '-figma-tokens.zip', figmaZip(s)); showFigma('tokens') }) },
+    { label: 'CSS tokens (.css)', act: () => gateExport([s], () => download('tokens.css', tokensCss(s), 'text/css')) },
+    { label: 'Tailwind theme (.zip)', act: () => gateExport([s], () => download(slug(s.name) + '-tailwind.zip', makeZip([{ name: 'tokens.css', data: tokensCss(s) }, { name: 'tailwind-theme.css', data: tailwindCss(s) }, { name: 'tokens.ts', data: tokensTs(s) }]))) },
     { label: 'Components (.html)', disabled: !s.components.length, why: 'Add a component first', act: () => { download(slug(s.name) + '-components.html', componentsDoc(s), 'text/html'); showFigma('html') } },
     { label: 'Summary (.md)', act: () => download(slug(s.name) + '.md', systemReadme(s), 'text/markdown') }
   ]);
@@ -79,8 +79,8 @@ function systemMenu(s, x, y) {
   ctxMenu(x, y, [
     { label: 'Open', act: () => { S.active = s.id; renderTree(); renderEditor() } },
     { label: 'Rename', act: () => { const b = $(`[data-open="${s.id}"]`); b ? inlineEdit(b, s.name, v => { s.name = v.trim() || s.name; saveStore(); renderTree(); renderEditor() }) : 0 } },
-    { label: 'Export everything (.zip)', act: () => { download(slug(s.name) + '.zip', exportZip(s)); showFigma('plugin') } },
-    { label: 'Export Figma tokens (.zip)', act: () => { download(slug(s.name) + '-figma-tokens.zip', figmaZip(s)); showFigma('tokens') } },
+    { label: 'Export everything (.zip)', act: () => gateExport([s], () => { download(slug(s.name) + '.zip', exportZip(s)); showFigma('plugin') }) },
+    { label: 'Export Figma tokens (.zip)', act: () => gateExport([s], () => { download(slug(s.name) + '-figma-tokens.zip', figmaZip(s)); showFigma('tokens') }) },
     '-', { label: 'Delete', danger: true, act: () => deleteSystems([s.id]) }
   ]);
 }
@@ -115,7 +115,7 @@ function renderTree() {
     fd.ondragover = e => { if (dragging.type === 'sys' || (dragging.type === 'folder' && dragging.ids[0] !== f && f !== 'Unsorted')) { e.preventDefault(); fd.classList.add('over') } }; fd.ondragleave = e => { if (!fd.contains(e.relatedTarget)) fd.classList.remove('over') };
     fd.ondrop = e => { e.preventDefault(); fd.classList.remove('over'); if (dragging.type === 'sys') moveSystems(dragging.ids, f); else if (dragging.type === 'folder') { const a = dragging.ids[0]; S.folders = S.folders.filter(x => x !== a); S.folders.splice(S.folders.indexOf(f), 0, a); saveStore(); renderTree() } } });
   const mv = q('#moveto'); if (mv) mv.onchange = () => { if (!mv.value) return; moveSystems([...S.checked], mv.value); toast('Moved'); renderEditor() };
-  const bz = q('#bzip'); if (bz) { bz.onclick = () => { download('design-systems.zip', exportManyZip(S.systems.filter(s => S.checked.has(s.id)))); showFigma('plugin') }; q('#bdel').onclick = () => deleteSystems([...S.checked]) }
+  const bz = q('#bzip'); if (bz) { bz.onclick = () => { const L = S.systems.filter(s => S.checked.has(s.id)); gateExport(L, () => { download('design-systems.zip', exportManyZip(L)); showFigma('plugin') }) }; q('#bdel').onclick = () => deleteSystems([...S.checked]) }
 }
 
 /* ---- editor pieces ---- */
@@ -130,22 +130,47 @@ function rangeAdvice(label, n, L, hint, roles, addRole, key) {
   const text = n < L.min ? `Add at least ${L.min}. ${hint}` : n > L.max ? `Over the maximum of ${L.max}. Remove or merge some.` : n > rec ? `Above the recommended ${rec} (maximum ${L.max}).` : `${L.min} to ${rec} is the healthy range. ${hint}`;
   return advice(ok, `${n} ${label.toLowerCase()}`, text, n < L.min && addRole ? { k: 'addrole', l: 'Add a ' + addRole + ' color', d: addRole } : null, key);
 }
-/* Colors on the same level (two brand colors, two backgrounds) are never placed on each other, so they are not compared and have no fix. */
-const colorLevel = r => BGROLES.includes(r) ? 'bg' : BRAND.includes(r) ? 'cta' : FEEDBACK.includes(r) ? 'feedback' : NEUTRAL.includes(r) ? 'content' : 'other';
-const sameLevel = (a, b) => colorLevel(a.role) === colorLevel(b.role);
-const bgVsOther = (a, b) => (colorLevel(a.role) === 'bg') !== (colorLevel(b.role) === 'bg');
+let SYS_MODE = 'light', PAIRS = [], READY = null;
+/* Role-aware checks for one color, for the mode being edited. Text needs 4.5:1 and UI parts 3:1. */
 function contrastBlock(c, s) {
-  const others = s.colors.filter(o => o.id !== c.id && normHex(o.hex) && normHex(c.hex) && !sameLevel(c, o)); if (!others.length) return '';
-  return others.map(o => {
-    const r = ratio(c.hex, o.hex), bd = (l, ok) => `<span class="bd ${ok ? '' : 'no'}">${l} ${ok ? '✓' : '✕'}</span>`;
-    const rg = (isRed(c.hex) && isGreen(o.hex)) || (isGreen(c.hex) && isRed(o.hex));
-    let fix = '';
-    if (r < 4.5 && bgVsOther(c, o)) { const tgt = (BGROLES.includes(c.role) && !BGROLES.includes(o.role)) ? o : c, oth = tgt === c ? o : c, f = fixFg(tgt.hex, oth.hex, 4.5); const d = { n: tgt.name, from: tgt.hex, to: f, r0: fmtRatio(ratio(tgt.hex, oth.hex)), r1: fmtRatio(ratio(f, oth.hex)), bg: oth.hex, bgn: oth.name }; fix = `<button class="fixbtn" data-fixcolor="${tgt.id}" data-hex="${f}" aria-label="Fix: change ${esc(tgt.name)} to ${f}" data-tipfix="${esc(JSON.stringify(d))}">${WRENCH}</button>` }
-    return `<div class="cr"><div class="aa" style="background:${o.hex};color:${c.hex}" aria-hidden="true">Aa</div><div class="meta"><b>on ${esc(o.name)}</b> ${esc(o.hex)} · <b>${fmtRatio(r)}:1</b>
-     <div class="badges">${bd('AA', r >= 4.5)}${bd('AA large', r >= 3)}${bd('AAA', r >= 7)}${bd('AAA large', r >= 4.5)}${bd('UI 3:1', r >= 3)}${fix}</div>
-     <div class="note"><a class="lnk" href="${webaimUrl(c.hex, o.hex)}" target="_blank" rel="noopener">Check on WebAIM<span class="sr"> (opens in a new tab): ${esc(c.name)} on ${esc(o.name)}</span></a></div>
-     ${rg ? '<div class="note"><b>Red and green:</b> people with color blindness may not tell these apart even when the ratio looks fine. Add an icon or text.</div>' : ''}</div></div>`
+  const list = PAIRS.filter(p => p.mode === SYS_MODE && (p.fgRole === c.role || p.bgRole === c.role));
+  if (!list.length) return '<p class="note">No role-based checks for this color. The tokens do not use it as text or place it on a surface.</p>';
+  return list.map(p => {
+    const bd = (l, ok) => `<span class="bd ${ok ? '' : 'no'}">${l} ${ok ? 'Pass' : 'Fail'}</span>`, t = fixTarget(s, p); let fix = '';
+    if (!p.ok && t) { const f = fixFg(p.fg, p.bg, p.need), d = { n: t.name, from: p.fg, to: f, r0: fmtRatio(p.r), r1: fmtRatio(ratio(f, p.bg)), bg: p.bg, bgn: pairName(p.bk) }; fix = `<button class="fixbtn" data-fixpair="${t.id}" data-mode="${p.mode}" data-hex="${f}" aria-label="Fix: change ${esc(t.name)} (${p.mode}) to ${f}" data-tipfix="${esc(JSON.stringify(d))}">${WRENCH}</button>` }
+    return `<div class="cr"><div class="aa" style="background:${p.bg};color:${p.fg}" aria-hidden="true">Aa</div><div class="meta"><b>${esc(pairName(p.fk))}</b> on ${esc(pairName(p.bk))} ${esc(p.fg)} on ${esc(p.bg)} · <b>${fmtRatio(p.r)}:1</b> (needs ${p.need}:1)
+     <div class="badges">${p.kind === 'text' ? bd('AA 4.5:1', p.ok) + bd('AAA 7:1', p.aaa) : bd('UI 3:1', p.ok)}${fix}</div>
+     <div class="note"><a class="lnk" href="${webaimUrl(p.fg, p.bg)}" target="_blank" rel="noopener">Check on WebAIM<span class="sr"> (opens in a new tab): ${esc(pairName(p.fk))} on ${esc(pairName(p.bk))}</span></a></div></div></div>`
   }).join('');
+}
+const modeSeg = () => `<div class="seg" role="radiogroup" aria-label="Mode to check and preview">${[['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${SYS_MODE === k}" data-sysmode="${k}">${l}</button>`).join('')}</div>`;
+const RLAB = { pass: 'Pass', warn: 'Warn', fail: 'Fail' };
+function readyPanel(r) {
+  return `<div class="panel ready st-${r.status}" id="p-ready" role="region" aria-labelledby="ready-h"><div class="h2row"><h2 id="ready-h">Export readiness</h2><span class="rstat st-${r.status}">${RLAB[r.status]}</span></div><p class="note" style="margin-top:0">${r.fail} fail, ${r.warn} warn, ${r.pass} pass. Checked before every export.</p><ul class="rlist">${r.checks.map(c => `<li class="rc st-${c.status}"><div class="rc-h"><span class="rstat st-${c.status}">${RLAB[c.status]}</span><b>${esc(c.label)}</b><span class="note">${esc(c.summary)}</span></div>${c.lines.length ? `<ul class="rl">${c.lines.map(l => `<li>${esc(l.text)}${l.fix ? ` <button type="button" class="btn sm" data-readyfix="${l.fix.id}" data-mode="${l.fix.mode}" data-need="${l.fix.need}" data-fg="${l.fix.fg}" data-bg="${l.fix.bg}" aria-label="Fix: ${esc(l.text)}">Fix</button>` : ''}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul></div>`;
+}
+/* The tokens.css variables, limited to a preview box so they never touch the rest of the page. */
+const pvScope = css => css.split('\n@media')[0].replace(':root, [data-theme="light"] {', '.sysprev[data-pv="light"] {').replace('[data-theme="dark"] {', '.sysprev[data-pv="dark"] {').replace(':root {', '.sysprev {');
+const PV_HTML = `<div class="pv-grid"><section aria-label="Buttons"><h3 class="pv-h">Buttons</h3><div class="pv-row"><button type="button" class="pv-btn p">Primary</button><button type="button" class="pv-btn p hov">Hover</button><button type="button" class="pv-btn p foc">Focus</button><button type="button" class="pv-btn p" disabled>Disabled</button><button type="button" class="pv-btn s">Secondary</button><button type="button" class="pv-btn d">Delete</button></div></section>
+<section aria-label="Input"><h3 class="pv-h">Input</h3><label class="pv-l">Email<input class="pv-in" type="text" value="name@example.com"></label><label class="pv-l">Email with error<input class="pv-in err" type="text" value="name@" aria-invalid="true" aria-describedby="pv-err"></label><p class="pv-err" id="pv-err">Enter a full email address.</p></section>
+<section aria-label="Card"><h3 class="pv-h">Card</h3><div class="pv-card"><b>Card title</b><p>Body text on the surface color, with a <a href="#" class="pv-a" tabindex="-1">link</a>.</p><button type="button" class="pv-btn g">Ghost action</button></div></section>
+<section aria-label="Badges and focus ring"><h3 class="pv-h">Badge and focus ring</h3><div class="pv-row"><span class="pv-badge">Neutral</span><span class="pv-al ok">Success</span><span class="pv-al wa">Warning</span><span class="pv-al da">Danger</span><span class="pv-al in">Info</span></div><div class="pv-row"><span class="pv-ring">Focus ring</span></div></section></div>`;
+const INSP = { tab: 'figma', file: {} };
+const INSP_TABS = [['figma', 'Figma DTCG JSON', 'figma/'], ['code', 'Code (CSS, Tailwind, TypeScript)', 'code/'], ['ai', 'AI Handoff Pack', 'ai/']];
+function inspBody(s) {
+  const files = previewFiles(s), pre = INSP_TABS.find(x => x[0] === INSP.tab)[2], list = files.filter(x => x.name.startsWith(pre));
+  const cur = list.find(x => x.name === INSP.file[INSP.tab]) || list[0]; INSP.file[INSP.tab] = cur.name;
+  const big = cur.data.length > 150000;
+  return { cur, html: `<div class="insp-files" role="group" aria-label="Files">${list.map(x => `<button type="button" class="chip" data-inspfile="${esc(x.name)}" aria-pressed="${x === cur}">${esc(x.name.slice(pre.length))}</button>`).join('')}</div><pre class="insp-pre" tabindex="0" aria-label="${esc(cur.name)}">${esc(big ? cur.data.slice(0, 150000) : cur.data)}</pre>${big ? '<p class="note">Preview is cut at 150,000 characters. Copy and the zip include the whole file.</p>' : ''}` };
+}
+function inspPanel(s) {
+  const b = inspBody(s);
+  return `<h2>9. Export preview</h2><p class="note" style="margin-top:0">What goes in the zip. Copy any file or download everything.</p><div class="insp-tabs" role="tablist" aria-label="Export preview">${INSP_TABS.map(([k, l]) => `<button type="button" role="tab" id="itab-${k}" aria-selected="${INSP.tab === k}" aria-controls="ipanel" tabindex="${INSP.tab === k ? 0 : -1}" data-insptab="${k}">${l}</button>`).join('')}</div><div id="ipanel" role="tabpanel" aria-labelledby="itab-${INSP.tab}">${b.html}</div><div class="row"><button type="button" class="btn sm" id="insp-copy">Copy this file</button><button type="button" class="btn solid sm" id="insp-zip">Download .zip</button></div>`;
+}
+/* Ask before exporting a system that fails a readiness check. */
+async function gateExport(list, go) {
+  const bad = list.map(s => [s, readiness(s)]).filter(([, r]) => r.fail);
+  if (bad.length && !await ask({ title: 'Export with failing checks?', body: bad.map(([s, r]) => `${s.name}: ${r.fail} failing ${r.fail === 1 ? 'check' : 'checks'}`).join('. ') + '. See Export readiness in the editor. You can export anyway.', confirm: 'Export anyway' })) return;
+  go();
 }
 function checklist(s) {
   const has = r => s.colors.some(c => c.role === r), fam = s.fonts.filter(f => f.family.trim());
@@ -190,9 +215,10 @@ function revealColor(id) { const el = document.getElementById('cc-' + id); if (!
 const cvdBox = s => { const bg = (s.colors.find(c => c.role === 'Background') || {}).hex; return cvdNotice(s.colors.filter(c => !['Overlay', 'Disabled'].includes(c.role)), '', { fix: true, bg }) };
 function colorCard(c, s) {
   const same = s.colors.filter(o => o.role === c.role && (o.source || '') === (c.source || '')), pos = same.indexOf(c);
-  return `<div class="colorcard" data-grp="${esc(c.source || '')}" data-cid="${c.id}" id="cc-${c.id}"><div class="colortop"><div class="mv"><button type="button" class="grip" data-grip="${c.id}" aria-label="Drag ${esc(c.name)} to reorder" data-tiptext="Drag to reorder. Dropping on another role changes the role.">${GRIP}</button><button type="button" data-mv="-1" data-id="${c.id}" aria-label="Move ${esc(c.name)} up" ${pos <= 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"/></svg></button><button type="button" data-mv="1" data-id="${c.id}" aria-label="Move ${esc(c.name)} down" ${pos >= same.length ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button></div><span class="pick"><input type="color" value="${normHex(c.hex) || '#000000'}" data-cf="picker" aria-label="Pick color for ${esc(c.name)}"></span>
-   <label class="f"><span class="f-t">Name</span><input type="text" data-cf="name" value="${esc(c.name)}"></label><label class="f"><span class="f-t">${colorFmt}</span><input type="text" data-cf="hex" value="${esc(fmtColor(c.hex))}" aria-label="${esc(c.name)} color value in ${colorFmt}" autocomplete="off" spellcheck="false"></label>
+  return `<div class="colorcard" data-grp="${esc(c.source || '')}" data-cid="${c.id}" id="cc-${c.id}"><div class="colortop"><div class="mv"><button type="button" class="grip" data-grip="${c.id}" aria-label="Drag ${esc(c.name)} to reorder" data-tiptext="Drag to reorder. Dropping on another role changes the role.">${GRIP}</button><button type="button" data-mv="-1" data-id="${c.id}" aria-label="Move ${esc(c.name)} up" ${pos <= 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"/></svg></button><button type="button" data-mv="1" data-id="${c.id}" aria-label="Move ${esc(c.name)} down" ${pos >= same.length - 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button></div><span class="pick"><input type="color" value="${normHex(c.hex) || '#000000'}" data-cf="picker" aria-label="Pick color for ${esc(c.name)}"></span>
+   <label class="f"><span class="f-t">Name</span><input type="text" data-cf="name" value="${esc(c.name)}"></label><label class="f"><span class="f-t">Light ${colorFmt}</span><input type="text" data-cf="hex" value="${esc(fmtColor(c.hex))}" aria-label="${esc(c.name)} color value in ${colorFmt}" autocomplete="off" spellcheck="false"></label>
    <label class="f"><span class="f-t">Role</span><select data-cf="role">${Object.entries(ROLE_GROUPS).map(([g, rs]) => `<optgroup label="${g}">${rs.map(r => `<option ${c.role === r ? 'selected' : ''}>${r}</option>`).join('')}</optgroup>`).join('')}</select></label><button class="btn sm" data-rmcolor="${c.id}">Remove</button></div>
+   <div class="darkrow"><span class="pick"><input type="color" value="${normHex(c.dark) || '#000000'}" data-cf="dpicker" aria-label="Dark value for ${esc(c.name)}"></span><label class="f"><span class="f-t">Dark ${colorFmt}</span><input type="text" data-cf="dhex" value="${esc(fmtColor(c.dark))}" aria-label="${esc(c.name)} dark value in ${colorFmt}" autocomplete="off" spellcheck="false"></label><span class="tag" data-dstate>${c.darkAuto === false ? 'Manual' : 'Auto'}</span><button type="button" class="btn sm" data-dreset="${c.id}" ${c.darkAuto === false ? '' : 'disabled'}>Reset to auto</button></div>
    <div class="contrast-box" data-cb="${c.id}">${contrastBlock(c, s)}</div></div>`;
 }
 function colorGroups(s) {
@@ -247,12 +273,13 @@ function renderEditor() {
   const main = $('#main'); const s = cur(); curSys = s; tip.hidden = true;
   if (S.checked.size > 1) { main.innerHTML = `<p class="eyebrow">Selection</p><h1>${S.checked.size} systems selected</h1><p>Use the actions at the bottom of the left panel to move, download or delete them. Click a system name to open and edit one.</p><ul class="plain">${S.systems.filter(x => S.checked.has(x.id)).map(x => `<li>${esc(x.name)} <span class="tag">${esc(x.folder)}</span></li>`).join('')}</ul>`; return }
   if (!s) { main.innerHTML = `<p class="eyebrow">Design Systems</p><h1>Build and keep your design systems</h1><p>Create a system from our template. It tells you what is needed, warns you when you add too much, and checks color contrast as you pick colors. Everything is saved in this browser only. Nothing is uploaded.</p><div class="row"><button class="btn solid" id="empty-new">+ New system</button></div>`; $('#empty-new').onclick = () => $('#newsys').click(); return }
-  s.fonts.forEach(f => loadFontCss(f.family)); sortColors(s);
+  s.fonts.forEach(f => loadFontCss(f.family)); sortColors(s); READY = readiness(s); PAIRS = READY.pairs;
   const cntR = rs => s.colors.filter(c => rs.includes(c.role)).length;
   const mob = mobileOnly(s), brand = cntR(BRAND), neu = cntR(NEUTRAL), fb = cntR(FEEDBACK), fams = [...new Set(s.fonts.filter(f => f.role !== 'Mono' && f.family.trim()).map(f => f.family.trim().toLowerCase()))].length;
   const radii = String(s.radii).split(',').map(x => x.trim()).filter(Boolean).length;
   main.innerHTML = `<div class="dbhead"><div><p class="eyebrow">Design system</p><h1>${esc(s.name)}</h1></div><button class="btn solid" id="exp" aria-haspopup="menu">Export <span style="display:inline-flex">${CHEV}</span></button></div>
   ${checklist(s)}
+  <div id="ready-box">${readyPanel(READY)}</div>
   <div class="panel" id="p-about"><h2>1. About this system</h2><div class="grid2">
    <label class="f"><span class="f-t">Name</span><input type="text" id="f-name" value="${esc(s.name)}"></label>
    <label class="f"><span class="f-t">Folder</span><select id="f-folder">${S.folders.map(f => `<option ${s.folder === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></label>
@@ -260,6 +287,8 @@ function renderEditor() {
    <fieldset><legend class="eyebrow">What is it for?</legend><div class="states">${Object.entries(PLAT).map(([k, l]) => `<label class="chk"><input type="checkbox" data-plat="${k}" ${s.platforms.includes(k) ? 'checked' : ''}>${l}</label>`).join('')}</div></fieldset>
    ${mob ? advice(true, 'Mobile only', 'No hover states needed, so they are hidden below. Use 44px touch targets and 16px minimum body text.', null, 'plat') : s.platforms.length ? advice(true, 'Includes desktop', 'Design hover and keyboard focus states. Keep body text 16px or larger on mobile.', null, 'plat') : advice(false, 'Nothing selected', 'Choose at least one platform so we can tailor the advice.', { k: 'plat', l: 'Select all platforms' }, 'plat')}</div>
   <div class="panel"><div class="h2row"><h2>2. Colors</h2><button type="button" class="btn sm cx-btn" id="sys-extract">${PIPETTE_ICON}Color Extract</button>${cfmtSelect()}</div>
+   <div class="row modebar"><span class="f-t">Edit, check and preview</span><span data-modeseg>${modeSeg()}</span></div>
+   <p class="note" style="margin-top:0">Each color has a Light value and a Dark value. Dark follows Light automatically until you set it yourself. Reset to auto brings that back.</p>
    ${rangeAdvice('Brand colors', brand, LIMITS.brand, 'Primary, Secondary, Tertiary and Accent.', BRAND, 'Primary', 'brand')}
    ${rangeAdvice('Neutrals', neu, LIMITS.neutral, 'Background, Surface, Border, Text and similar.', NEUTRAL, 'Border', 'neutral')}
    ${rangeAdvice('Feedback colors', fb, LIMITS.feedback, 'Success, Warning, Danger and Info. Four is the common set.', FEEDBACK, !s.colors.some(c => c.role === 'Success') ? 'Success' : !s.colors.some(c => c.role === 'Danger') ? 'Danger' : 'Warning', 'feedback')}
@@ -270,6 +299,7 @@ function renderEditor() {
    <div id="colorlist">${colorGroups(s)}</div>
    <div class="row"><button class="btn solid sm" id="addcolor">+ Add color</button></div>
    ${suggestColors(s)}</div>
+  <div class="panel" id="p-preview"><div class="h2row"><h2>Live preview</h2><span data-modeseg>${modeSeg()}</span></div><p class="note" style="margin-top:0">Built from this system's own tokens.css variables. Edit a color and it updates here.</p><style id="pv-style">${pvScope(tokensCss(s))}</style><div class="sysprev" id="pv" data-pv="${SYS_MODE}">${PV_HTML}</div></div>
   <div class="panel"><h2>3. Typography</h2>
    ${fams === 0 ? advice(false, 'No typeface yet', 'Add at least a Body typeface.', { k: 'addfont', l: 'Add a Body typeface' }, 'fonts') : advice(fams <= LIMITS.families, fams + ' typeface' + (fams === 1 ? '' : 's'), fams <= LIMITS.families ? `We advise ${LIMITS.families} or fewer, plus one mono if you show code.` : `We advise ${LIMITS.families} or fewer. More slows loading and looks busy.`, null, 'fonts')}
    ${s.fonts.map(f => { const custom = !FONT_ROLES.includes(f.role), g = FONTMAP.get(f.family); return `<div class="fontrow" data-fid="${f.id}"><div class="f"><label class="f"><span class="f-t">Role</span><select data-ff="rolesel">${FONT_ROLES.map(r => `<option ${f.role === r ? 'selected' : ''}>${r}</option>`).join('')}<option value="__custom" ${custom ? 'selected' : ''}>Custom</option></select></label>${custom ? `<input type="text" data-ff="rolecustom" aria-label="Custom role name" value="${esc(f.role === 'Custom' ? '' : f.role)}" placeholder="Role name" style="margin-top:6px">` : ''}</div>
@@ -294,6 +324,7 @@ function renderEditor() {
    ${(() => { const n = (s.shadows || []).length, L = LIMITS.shadows, up = (s.shadows || []).every((sh, i, a) => !i || (sh.y >= a[i - 1].y && sh.blur >= a[i - 1].blur)); return advice(n === 0 || (n >= L.min && n <= L.rec), n + ' shadow level' + (n === 1 ? '' : 's'), n === 0 ? 'Flat is fine. Make sure borders and color separate layers, and remember a shadow alone does not make a button or field visible to everyone (UI parts need 3:1 contrast).' : n < L.min ? `Add at least ${L.min} levels so small and floating surfaces look different.` : n > L.max ? `Over the maximum of ${L.max}. Merge some levels.` : n > L.rec ? `Above the recommended ${L.rec} (maximum ${L.max}).` : `${L.min} to ${L.rec} levels is the healthy range. Most products use 3 to 5.`, null, 'shadows') + advice(up, up ? 'Levels grow as they go up' : 'Levels do not grow in order', up ? 'Each level is larger (more Y and Blur) than the one before, so higher surfaces look higher.' : 'Order the levels from smallest to largest so a higher level always looks higher.', null, 'shorder') })()}</div>
   <div class="panel" id="p-icons"><h2>8. Icons</h2><p class="note" style="margin-top:0">Icons added from Browse. They are exported as SVG files in an icons folder. Pick one style and one library for a product when you can.</p>
    ${(s.icons || []).length ? `<ul class="sysicons">${s.icons.map(i => `<li><span class="si" aria-hidden="true">${i.svg.replace('<svg ', '<svg width="24" height="24" ')}</span><span><b>${esc(i.name)}</b><br><span class="note">${esc(i.set)} · ${esc(i.style)}</span></span><button class="btn sm" data-rmicon="${esc(i.id)}" aria-label="Remove ${esc(i.name)} icon from ${esc(s.name)}">Remove</button></li>`).join('')}</ul>` : '<p class="empty">No icons yet. In Browse, choose Icons, tick the ones you want and use Export, then Add to design system.</p>'}</div>
+  <div class="panel" id="p-insp">${inspPanel(s)}</div>
   <div class="row"><button class="btn danger" id="x-del">Delete this system</button></div>`;
   upgradeSelects(main); wireEditor(s);
 }
@@ -309,8 +340,26 @@ function wireEditor(s) {
     else if (k === 'addrole') s.colors.push({ id: uid(), name: d, hex: DEFAULT_HEX[d] || '#6b7280', role: d });
     saveStore(); tip.hidden = true; rerender(); toast('Fixed');
   });
-  const bindFixColor = root => $$('[data-fixcolor]', root).forEach(b => b.onclick = () => { const c = s.colors.find(x => x.id === b.dataset.fixcolor); c.hex = b.dataset.hex; saveStore(); tip.hidden = true; rerender(); toast('Color updated to ' + c.hex) });
+  const bindFixColor = root => $$('[data-fixpair]', root).forEach(b => b.onclick = () => { const c = s.colors.find(x => x.id === b.dataset.fixpair); applyFix(c, b.dataset.mode, b.dataset.hex); saveStore(); tip.hidden = true; rerender(); toast(c.name + ' (' + b.dataset.mode + ') updated to ' + b.dataset.hex) });
   bindFixColor(m);
+  const bindReady = () => { $$('[data-readyfix]', m).forEach(b => b.onclick = () => { const c = s.colors.find(x => x.id === b.dataset.readyfix); if (!c) return; const hex = fixFg(b.dataset.fg, b.dataset.bg, +b.dataset.need); applyFix(c, b.dataset.mode, hex); saveStore(); rerender(); toast(c.name + ' (' + b.dataset.mode + ') updated to ' + hex) }) };
+  bindReady();
+  const updReady = () => { const box = $('#ready-box', m); if (box) { box.innerHTML = readyPanel(READY); bindReady() } };
+  const updPreview = () => { const st = $('#pv-style', m), pv = $('#pv', m); if (st) st.textContent = pvScope(tokensCss(s)); if (pv) pv.dataset.pv = SYS_MODE; $$('[data-modeseg]', m).forEach(x => x.innerHTML = modeSeg()) };
+  const wireInsp = () => {
+    const p = $('#p-insp', m); if (!p) return; let cur = null;
+    const draw = () => { p.innerHTML = inspPanel(s); cur = inspBody(s).cur; wire() };
+    const wire = () => {
+      $$('[data-insptab]', p).forEach(b => { b.onclick = () => { INSP.tab = b.dataset.insptab; draw(); $('#itab-' + INSP.tab, p).focus() }; b.onkeydown = e => { const k = INSP_TABS.map(x => x[0]), i = k.indexOf(INSP.tab), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); INSP.tab = k[(i + d + k.length) % k.length]; draw(); $('#itab-' + INSP.tab, p).focus() } } });
+      $$('[data-inspfile]', p).forEach(b => b.onclick = () => { INSP.file[INSP.tab] = b.dataset.inspfile; draw(); $('[data-inspfile][aria-pressed=true]', p).focus() });
+      $('#insp-copy', p).onclick = () => { const f = inspBody(s).cur; copy(f.data, f.name) };
+      $('#insp-zip', p).onclick = () => gateExport([s], () => { download(slug(s.name) + '.zip', exportZip(s)); showFigma('plugin') });
+    };
+    wire(); return draw;
+  };
+  const drawInsp = wireInsp(), updInsp = () => { const p = $('#p-insp', m); if (p && !p.contains(document.activeElement)) drawInsp() };
+  let liveT = 0; const live = () => { clearTimeout(liveT); liveT = setTimeout(() => { READY = readiness(s); updReady(); updPreview(); updInsp() }, 150) };
+  $$('[data-modeseg]', m).forEach(w => w.addEventListener('click', e => { const b = e.target.closest('[data-sysmode]'); if (!b) return; SYS_MODE = b.dataset.sysmode; $$('[data-modeseg]', m).forEach(x => x.innerHTML = modeSeg()); $('#pv', m).dataset.pv = SYS_MODE; $$('[data-cb]', m).forEach(el => { const c = s.colors.find(x => x.id === el.dataset.cb); if (c) el.innerHTML = contrastBlock(c, s) }); bindFixColor(m) }));
   $$('[data-goto]', m).forEach(b => b.onclick = () => { const el = document.getElementById('cc-' + b.dataset.goto); el.scrollIntoView({ block: 'center' }); $('[data-cf=name]', el).focus() });
   $$('[data-viewall]', m).forEach(b => b.onclick = () => { B.types = new Set([b.dataset.viewall]); B.inds = new Set(sysInds(s).filter(x => x !== 'all')); B.cats.clear(); B.plats.clear(); B.q = ''; go('#/') });
   $('#f-name').oninput = e => { set('name', e.target.value || 'Untitled system'); $('h1', m).textContent = s.name }; $('#f-name').onchange = () => renderTree();
@@ -338,18 +387,22 @@ function wireEditor(s) {
   $('#f-space').onchange = e => { set('spacing', e.target.value); rerender() }; $('#f-radii').onchange = e => { set('radii', e.target.value); rerender() };
   $('#sys-extract').onclick = () => openColorExtract({ system: s, onAdd: rerender }); wireCfmt(m, rerender);
   $('#addcolor').onclick = () => { const nid = uid(); s.colors.push({ id: nid, name: 'Color ' + (s.colors.length + 1), hex: '#1d4ed8', role: 'Other' }); sortColors(s); saveStore(); rerender(); const last = document.getElementById('cc-' + nid); $('[data-cf=name]', last).focus({ preventScroll: true }); revealColor(nid) };
-  $$('[data-addcolor]', m).forEach(b => b.onclick = () => { s.colors.push({ id: uid(), name: b.dataset.role, hex: b.dataset.addcolor, role: b.dataset.role, source: b.dataset.src }); saveStore(); rerender(); toast('Added to ' + b.dataset.src) });
-  $$('[data-addset]', m).forEach(b => b.onclick = () => { const e = DATA.find(x => x.id === b.dataset.addset); Object.entries(e.roles).forEach(([k, v]) => { const role = SET_ROLE[k] || 'Other'; if (!s.colors.some(c => c.hex === v && c.role === role && c.source === e.name)) s.colors.push({ id: uid(), name: role, hex: v, role, source: e.name }) }); saveStore(); rerender(); toast('Added ' + e.name) });
+  $$('[data-addcolor]', m).forEach(b => b.onclick = () => { placeColor(s, { role: b.dataset.role, name: b.dataset.role, hex: b.dataset.addcolor, source: b.dataset.src }); saveStore(); rerender(); toast('Added to ' + b.dataset.src) });
+  $$('[data-addset]', m).forEach(b => b.onclick = () => { const e = DATA.find(x => x.id === b.dataset.addset); Object.entries(e.roles).forEach(([k, v]) => { const role = SET_ROLE[k] || 'Other'; if (!s.colors.some(c => c.hex === v && c.role === role && c.source === e.name)) placeColor(s, { role, name: role, hex: v, source: e.name }) }); saveStore(); rerender(); toast('Added ' + e.name) });
   $$('[data-rmsource]', m).forEach(b => b.onclick = async () => { if (await ask({ title: `Remove "${b.dataset.rmsource}" colors?`, body: 'Only the colors added from this set are removed.', confirm: 'Remove', danger: true })) { s.colors = s.colors.filter(c => c.source !== b.dataset.rmsource); saveStore(); rerender() } });
   $$('[data-rmcolor]', m).forEach(b => b.onclick = () => { s.colors = s.colors.filter(c => c.id !== b.dataset.rmcolor); saveStore(); rerender() });
   const syncTips = () => { $$('.swb', m).forEach(el => { const c = s.colors.find(x => x.id === el.dataset.goto); el.style.background = c.hex }) };
-  const refresh = () => { $$('[data-cb]', m).forEach(el => { const c = s.colors.find(x => x.id === el.dataset.cb); if (c) el.innerHTML = contrastBlock(c, s) }); bindFixColor(m); syncTips(); updCvd() };
+  const syncDark = () => $$('.colorcard', m).forEach(card => { const c = s.colors.find(x => x.id === card.dataset.cid); if (!c) return; const h = $('[data-cf=dhex]', card); if (document.activeElement !== h) h.value = fmtColor(c.dark); $('[data-cf=dpicker]', card).value = normHex(c.dark) || '#000000'; $('[data-dstate]', card).textContent = c.darkAuto === false ? 'Manual' : 'Auto'; $('[data-dreset]', card).disabled = c.darkAuto !== false });
+  const refresh = () => { PAIRS = semanticPairs(s); $$('[data-cb]', m).forEach(el => { const c = s.colors.find(x => x.id === el.dataset.cb); if (c) el.innerHTML = contrastBlock(c, s) }); bindFixColor(m); syncTips(); syncDark(); updCvd(); live() };
   const wireCvd = () => $$('[data-cvdfix]', m).forEach(b => b.onclick = () => { const c = s.colors.find(x => x.id === b.dataset.cvdfix); if (!c) return; c.hex = b.dataset.hex; saveStore(); toast(c.name + ' updated'); rerender() });
   const updCvd = () => { const box = $('#cvd-box', m); if (box) { box.innerHTML = cvdBox(s); wireCvd() } };
   wireCvd();
   $$('.colorcard', m).forEach(card => { const c = s.colors.find(x => x.id === card.dataset.cid);
     $('[data-cf=picker]', card).oninput = e => { c.hex = e.target.value; $('[data-cf=hex]', card).value = fmtColor(c.hex); saveStore(); refresh() };
     $('[data-cf=hex]', card).oninput = e => { const h = parseColor(e.target.value); e.target.toggleAttribute('aria-invalid', !h); if (h) { c.hex = h; $('[data-cf=picker]', card).value = h; saveStore(); refresh() } };
+    $('[data-cf=dpicker]', card).oninput = e => { c.dark = e.target.value; c.darkAuto = false; saveStore(); refresh() };
+    $('[data-cf=dhex]', card).oninput = e => { const h = parseColor(e.target.value); e.target.toggleAttribute('aria-invalid', !h); if (h) { c.dark = h; c.darkAuto = false; saveStore(); refresh() } };
+    $('[data-dreset]', card).onclick = () => { $('[data-cf=dhex]', card).blur(); c.darkAuto = true; saveStore(); refresh(); toast(c.name + ' dark value is automatic again') };
     $('[data-cf=name]', card).oninput = e => { c.name = e.target.value; saveStore() }; $('[data-cf=name]', card).onchange = () => refresh();
     $('[data-cf=role]', card).onchange = e => { c.role = e.target.value; sortColors(s); saveStore(); rerender(); revealColor(c.id) } });
   const afterMove = id => { saveStore(); rerender(); revealColor(id) };
