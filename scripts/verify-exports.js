@@ -23,17 +23,8 @@ for (const d of fs.readdirSync(P('dist/skill'))) {
 ok(!/(?<![\w.-])tokens\.json|variables\.css/.test(fs.readFileSync(P('dist/skill/create-design-system/SKILL.md'), 'utf8') + fs.readFileSync(P('dist/skill/create-design-system/references/output-formats.md'), 'utf8')), 'create-design-system docs have no stale tokens.json or variables.css');
 if (!fs.existsSync(P('dist/skill/mambo-database'))) note('note: there is no mambo-database skill (it was removed on 2026-11-15); component references are checked in dist/entries/components instead');
 
-/* load the built site code (core, store, systems) in a sandbox with a stand-in for the page */
-const html = fs.readFileSync(P('dist/site/index.html'), 'utf8');
-const dataJson = /<script type="application\/json" id="mambo-data">([\s\S]*?)<\/script>/.exec(html)[1].replace(/<\\\/script/g, '</script');
-const stub = () => new Proxy(function () { }, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'length' ? 0 : k === Symbol.iterator ? function* () { } : stub(), apply: () => stub(), construct: () => stub(), set: () => true });
-const mem = new Map(), ls = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
-const doc = new Proxy({ getElementById: id => id === 'mambo-data' ? { textContent: dataJson } : stub(), addEventListener() { }, createElement: () => stub(), querySelector: () => null, querySelectorAll: () => [], body: stub(), head: stub(), documentElement: stub() }, { get: (t, k) => k in t ? t[k] : stub() });
-const ctx = vm.createContext({ document: doc, localStorage: ls, console, setTimeout, clearTimeout, TextEncoder, URL, Blob, Math, JSON, navigator: stub(), location: { hash: '' }, matchMedia: () => ({ matches: false, addEventListener() { } }), addEventListener() { }, innerWidth: 1280, innerHeight: 900, indexedDB: stub(), IntersectionObserver: stub(), requestAnimationFrame: f => f(), fetch: () => Promise.reject(new Error('no network')) });
-ctx.window = ctx; ctx.self = ctx;
-const src = f => fs.readFileSync(P('site-src', f), 'utf8');
-for (const f of ['tokenmap.js', 'core.js', 'store.js', 'browse.js', 'systems.js']) vm.runInContext(src(f), ctx, { filename: f });
-const run = code => vm.runInContext(code, ctx);
+const { loadSite } = require('./lib/site-sandbox.js');
+const { run, ls, ctx, src } = loadSite();
 
 /* the three systems */
 head('2. Systems');
@@ -197,6 +188,18 @@ ok(coreFmt(4.5) === '4.50' && coreFmt(4.499999) === '4.49' && coreFmt(7) === '7.
 const cdir = P('dist/entries/colors'), cfiles = fs.readdirSync(cdir).filter(f => f !== 'index.md');
 let cn = 0, cbad = 0; for (const f of cfiles) for (const m of fs.readFileSync(path.join(cdir, f), 'utf8').matchAll(/^- (\S+) on (\S+): ([\d.]+):1 \| normal text (PASS|FAIL)/gm)) { cn++; if (!/^\d+\.\d\d$/.test(m[3]) || (m[4] === 'PASS') !== (+m[3] >= 4.5)) cbad++ }
 ok(cn > 500 && cbad === 0, `color set docs: ${cn} ratios, all two-decimal, truncated and PASS/FAIL consistent (${cbad} bad)`);
+
+
+/* the Figma plugin: packaging and the sandbox test in scripts/verify-plugin.js */
+head('9. Figma plugin');
+{
+  const yml = fs.readFileSync(P('.github/workflows/pages.yml'), 'utf8'), line = (yml.match(/zip -qr \.\.\/_site\/figma-plugin\.zip ([^)]*)\)/) || [])[1] || '';
+  for (const f of fs.readdirSync(P('figma-plugin'))) ok(line.split(/\s+/).includes(f), 'pages.yml puts figma-plugin/' + f + ' in figma-plugin.zip');
+  const pv = cp.spawnSync(process.execPath, [P('scripts/verify-plugin.js')], { cwd: root, encoding: 'utf8' });
+  const m = /(\d+) of (\d+) plugin checks passed/.exec(pv.stdout || '');
+  ok(pv.status === 0 && m && m[1] === m[2], 'scripts/verify-plugin.js passes: ' + (m ? m[0] : (pv.stderr || '').slice(0, 200)));
+  note(m ? m[0] : 'no result');
+}
 
 console.log(`\n${total - failed} of ${total} checks passed${failed ? `, ${failed} FAILED` : ''}`);
 process.exit(failed ? 1 : 0);

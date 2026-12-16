@@ -23,6 +23,7 @@ Ask first, build second, and stop after every step.
 Only these steps use the Mambo Database. Everything else is standalone.
 - Colors and Type (library and scratch branches): `node scripts/pick.js` reads the bundled data. No web access needed.
 - Components and icons: offer a preset or let the person pick. `references/components-and-icons.md` has the presets and how to read the data. For pictures, point to Browse at https://ericarieldelapaz.github.io/mambo-database/
+- Turning answers into values (a feel such as calm or bold into color, type and shape directions): read `references/decisions.md`.
 - Checking the result: the site's Design Systems tab shows an export readiness panel (contrast in Light and Dark, parity, grid, states) and exports the full `figma/`, `code/` and `ai/` pack if the person pastes the colors in.
 - Building from Figma later: use the Figma MCP in small slices. `get_metadata`, then `get_design_context` on one small selection, then `get_screenshot`. Never request a whole file.
 

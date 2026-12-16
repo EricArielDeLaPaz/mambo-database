@@ -8,12 +8,14 @@ h1{font-size:16px;margin:0 0 8px}p{margin:0 0 12px;color:var(--mut)}
 button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--fg);font:inherit;cursor:pointer}
 button.solid{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}button:disabled{opacity:.5;cursor:not-allowed}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-ul{margin:0 0 12px;padding-left:20px}#st{min-height:20px;margin-top:12px}.ok{color:var(--ok)}.bad{color:var(--bad)}input[type=file]{position:absolute;opacity:0;pointer-events:none}
+ul{margin:0 0 12px;padding-left:20px}label.opt{display:flex;gap:8px;align-items:flex-start;min-height:44px;padding:4px 0;cursor:pointer}label.opt input{margin-top:3px;width:16px;height:16px}label.opt small{display:block;color:var(--mut)}fieldset{border:0;margin:0 0 12px;padding:0}legend{font-weight:600;margin-bottom:4px}.notice{color:var(--mut)}#st{min-height:20px;margin-top:12px}.ok{color:var(--ok)}.bad{color:var(--bad)}input[type=file]{position:absolute;opacity:0;pointer-events:none}
 </style>
 <h1>Mambo Database Importer</h1>
 <p>Choose the .zip you exported from Mambo Database (Design systems, Export, Everything). Nothing leaves your computer.</p>
 <div class="drop" id="drop"><input type="file" id="f" accept=".zip,application/zip"><button type="button" id="pick">Choose the zip</button><p style="margin:8px 0 0">or drop it here</p></div>
-<div id="sum" hidden><b id="nm"></b><ul id="ls"></ul><button type="button" class="solid" id="go">Add to this Figma file</button></div>
+<div id="sum" hidden><b id="nm"></b><p id="kind" style="margin:4px 0 8px"></p>
+<fieldset><legend>What to build or update</legend><div id="opts"></div></fieldset>
+<button type="button" class="solid" id="go">Add to this Figma file</button></div>
 <div id="st" role="status" aria-live="polite"></div>
 <script>
 let pack=null;const $=s=>document.querySelector(s),st=(m,c)=>{$('#st').className=c||'';$('#st').textContent=m};
@@ -30,34 +32,47 @@ async function readZip(buf){
     const ln=u16(d,lo+26),lx=u16(d,lo+28),s=lo+30+ln+lx,raw=a.subarray(s,s+csize);
     out[name]=dec.decode(method===0?raw:method===8?await inflate(raw):(()=>{throw new Error('This zip uses a compression method the plugin cannot read.')})());
   }return out}
-/* The zip holds several token files. This collects the light values the plugin adds. */
-function fromFigmaFiles(files,root){
-  const j=n=>JSON.parse(files[root+'figma/'+n+'.tokens.json']),prim=j('01-primitives'),sem=j('02-semantic-light'),comp=j('04-composite-styles');
-  const out={color:{},spacing:{},radius:{},shadow:{},typography:{}},hex=t=>t.$value.hex,px=t=>t.$value.value+'px';
-  Object.entries(sem.color.custom||{}).forEach(([k,t])=>out.color[k]={$value:hex(t)});
-  if(prim.space&&prim.space.base)out.spacing.base={$value:px(prim.space.base)};
-  Object.entries(prim.radius||{}).forEach(([k,t])=>out.radius[k]={$value:px(t)});
-  Object.entries(comp.shadow||{}).forEach(([k,t])=>{const v=t.$value,c=v.color;out.shadow[k]={$value:{offsetX:v.offsetX.value,offsetY:v.offsetY.value,blur:v.blur.value,spread:v.spread.value,color:'rgba('+c.components.map(n=>Math.round(n*255)).join(',')+','+c.alpha+')'}}});
-  Object.entries(prim.font&&prim.font.family||{}).forEach(([k,t])=>{const w=Object.values(comp.typography||{}).filter(x=>x.$value.fontFamily===t.$value).map(x=>x.$value.fontWeight);out.typography[k]={fontFamily:{$value:t.$value},fontWeight:{$value:(t.$extensions||{})['com.mambo.weights']||[...new Set(w.length?w:[400])]},$description:k.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}});
-  return out;
-}
+const count=doc=>{let n=0;(function w(x){Object.keys(x||{}).forEach(k=>{if(k[0]==='$')return;const v=x[k];if(v&&typeof v==='object'&&'$type' in v)n++;else w(v)})})(doc);return n};
+const keys=o=>Object.keys(o||{}).length;
 async function load(file){
   try{
     st('Reading...');const files=await readZip(await file.arrayBuffer()),names=Object.keys(files),nw=names.find(n=>/(^|\/)figma\/01-primitives\.tokens\.json$/.test(n)),tk=nw||names.find(n=>/(^|\/)tokens\.json$/.test(n));
     if(!tk)throw new Error('No design tokens in this zip. Use Export, Everything in Mambo Database.');
-    const root=tk.slice(0,tk.length-(nw?'figma/01-primitives.tokens.json':'tokens.json').length),tokens=nw?fromFigmaFiles(files,root):JSON.parse(files[tk]);
+    const root=tk.slice(0,tk.length-(nw?'figma/01-primitives.tokens.json':'tokens.json').length);
     const icons=names.filter(n=>n.startsWith(root+'icons/')&&n.endsWith('.svg')).map(n=>({name:n.slice((root+'icons/').length,-4),svg:files[n]}));
     const title=(files[root+'README.md']||'').split('\n')[0].replace(/^#\s*/,'')||root.replace(/\/$/,'')||'Mambo Database';
-    pack={name:title,tokens,icons};
-    const c=Object.keys(tokens.color||{}).length,f=Object.keys(tokens.typography||{}).length,s=Object.keys(tokens.shadow||{}).length,r=Object.keys(tokens.radius||{}).length;
-    $('#nm').textContent=title;$('#ls').innerHTML='';
-    [[c,'colors'],[f,'fonts'],[r,'corner radii'],[s,'shadows'],[icons.length,'icons']].forEach(([n,l])=>{if(n){const li=document.createElement('li');li.textContent=n+' '+l;$('#ls').appendChild(li)}});
+    const opts=[];
+    if(nw){
+      const g=n=>files[root+'figma/'+n+'.tokens.json']?JSON.parse(files[root+'figma/'+n+'.tokens.json']):null,
+        data={prim:g('01-primitives'),semL:g('02-semantic-light'),semD:g('02-semantic-dark'),compL:g('03-component-light'),compD:g('03-component-dark'),styles:g('04-composite-styles'),manifest:files[root+'ai/component-manifest.json']?JSON.parse(files[root+'ai/component-manifest.json']):null};
+      if(!data.semL||!data.compL)throw new Error('This zip is missing the semantic or component files. Export again from Mambo Database.');
+      pack={name:(data.manifest&&data.manifest.system)||title,data,icons};
+      const sets=data.manifest?data.manifest.components.filter(c=>c.figmaVariants).length:0,cs=data.styles||{};
+      opts.push(['variables','Variables','Primitives '+count(data.prim)+', Semantic '+count(data.semL)+' (Light and Dark), Component '+count(data.compL)+' (Light and Dark)',count(data.prim)>0]);
+      opts.push(['styles','Styles',keys(cs.typography)+' text styles, '+keys(cs.shadow)+' shadow styles',keys(cs.typography)+keys(cs.shadow)>0]);
+      opts.push(['components','Core components',(sets||10)+' Auto Layout component sets on a Components page, with Light and Dark previews',true]);
+      opts.push(['icons','Icons',icons.length+' icons',icons.length>0]);
+      opts.push(['overview','Color and theme overview','Light and Dark swatches side by side',true]);
+      $('#kind').textContent='Full design system pack';
+    }else{
+      pack={name:title,legacy:JSON.parse(files[tk]),icons};
+      const t=pack.legacy;
+      opts.push(['variables','Variables',keys(t.color)+' colors, '+keys(t.radius)+' radii (older export: one collection, Light values only)',true]);
+      opts.push(['styles','Styles',keys(t.typography)+' fonts, '+keys(t.shadow)+' shadows',true]);
+      opts.push(['icons','Icons',icons.length+' icons',icons.length>0]);
+      $('#kind').textContent='Older export (tokens.json). Export again for Light and Dark variables and the ten components.';
+    }
+    $('#nm').textContent=pack.name;const box=$('#opts');box.innerHTML='';
+    opts.forEach(([id,label,detail,ok])=>{const l=document.createElement('label');l.className='opt';const i=document.createElement('input');i.type='checkbox';i.id='o-'+id;i.checked=ok;i.disabled=!ok;const d=document.createElement('span');d.textContent=label;const sm=document.createElement('small');sm.textContent=detail;d.appendChild(sm);l.append(i,d);box.appendChild(l)});
     $('#sum').hidden=false;st('');$('#go').focus();
   }catch(err){pack=null;$('#sum').hidden=true;st(err.message,'bad')}}
 $('#pick').onclick=()=>$('#f').click();$('#f').onchange=e=>e.target.files[0]&&load(e.target.files[0]);
 const dr=$('#drop');dr.ondragover=e=>e.preventDefault();dr.ondrop=e=>{e.preventDefault();e.dataTransfer.files[0]&&load(e.dataTransfer.files[0])};
-$('#go').onclick=()=>{$('#go').disabled=true;st('Adding...');parent.postMessage({pluginMessage:{type:'import',pack}},'*')};
+$('#go').onclick=()=>{const options={};['variables','styles','components','icons','overview'].forEach(k=>{const i=document.getElementById('o-'+k);options[k]=!!(i&&i.checked)});
+  if(!Object.values(options).some(Boolean)){st('Tick at least one item.','bad');return}
+  $('#go').disabled=true;st('Building. Large systems can take a minute...');parent.postMessage({pluginMessage:{type:'import',pack,options}},'*')};
 onmessage=e=>{const m=e.data.pluginMessage;if(!m)return;$('#go').disabled=false;
-  if(m.type==='done'){$('#sum').hidden=true;const t=document.createElement('div');t.innerHTML='<b class="ok">Done.</b>';const ul=document.createElement('ul');m.report.concat(m.notes).forEach(x=>{const li=document.createElement('li');li.textContent=x;ul.appendChild(li)});$('#st').className='';$('#st').textContent='';$('#st').append(t,ul)}
+  if(m.type==='done'){$('#sum').hidden=true;const t=document.createElement('div');t.innerHTML='<b class="ok">Done.</b>';const ul=document.createElement('ul');m.report.forEach(x=>{const li=document.createElement('li');li.textContent=x;ul.appendChild(li)});$('#st').className='';$('#st').textContent='';$('#st').append(t,ul);
+    if(m.notes.length){const h=document.createElement('b');h.textContent='Notices';const u2=document.createElement('ul');u2.className='notice';m.notes.forEach(x=>{const li=document.createElement('li');li.textContent=x;u2.appendChild(li)});$('#st').append(h,u2)}}
   if(m.type==='error')st('Could not add it: '+m.message,'bad')};
 </script></html>
