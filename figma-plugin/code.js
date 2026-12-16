@@ -3,6 +3,9 @@
    Written for documentAccess "dynamic-page": every lookup is async and Variable and VariableCollection objects are passed, never id strings. */
 figma.showUI(__html__, { width: 380, height: 660, themeColors: true });
 
+/* the current step, so an error tells you where it happened */
+let step = 'Starting';
+
 /* ---------- small helpers ---------- */
 const hexToRgb = h => { h = String(h).replace('#', ''); if (h.length === 3) h = h.replace(/(.)/g, '$1$1'); const n = parseInt(h.slice(0, 6), 16); return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 } };
 const px = v => parseFloat(String(v)) || 0;
@@ -91,6 +94,7 @@ async function buildVariables(pack, ctx) {
   ];
   for (const [name, modeNames, docs] of tiers) {
     if (!docs[modeNames[0]]) continue;
+    step = 'Variables: ' + name;
     const col = await findOrCreateCollection(name, ctx), modes = ensureModes(col, modeNames, ctx);
     ctx.cols[name] = col; ctx.modes[name] = modes;
     const perMode = {}; modeNames.forEach(m => { perMode[m] = new Map(flatten(docs[m]).map(t => [t.name, t])) });
@@ -124,6 +128,7 @@ const getVar = (ctx, name) => (ctx.maps.Component && ctx.maps.Component.get(name
 /* ---------- text and effect styles ---------- */
 async function buildStyles(pack, ctx) {
   const comp = pack.data.styles || {};
+  step = 'Styles: Typography';
   const existingTx = await figma.getLocalTextStylesAsync();
   for (const [k, t] of Object.entries(comp.typography || {})) {
     const v = t.$value, w = Number(v.fontWeight) || 400, f = await loadFont(v.fontFamily, w, ctx);
@@ -133,6 +138,7 @@ async function buildStyles(pack, ctx) {
     st.letterSpacing = { unit: 'PIXELS', value: px(v.letterSpacing && v.letterSpacing.value) };
     ctx.stats.textStyles++;
   }
+  step = 'Styles: Shadows';
   const existingFx = await figma.getLocalEffectStylesAsync();
   for (const [k, t] of Object.entries(comp.shadow || {})) {
     const s = t.$value, st = existingFx.find(x => x.name === 'shadow/' + k) || figma.createEffectStyle();
@@ -164,7 +170,9 @@ function stroke(ctx, n, colorName, weightName, weight) {
   n.strokeWeight = weight || 1; if (weightName) num(ctx, n, 'strokeWeight', weightName, weight || 1);
 }
 function num(ctx, n, field, name, fallback) {
-  n[field] = fallback; const v = need(ctx, name);
+  /* width and height are read-only on Figma nodes: resize() is the only way to set them */
+  if (field === 'width') n.resize(fallback, n.height); else if (field === 'height') n.resize(n.width, fallback); else n[field] = fallback;
+  const v = need(ctx, name);
   if (v) { n.setBoundVariable(field, v); ctx.stats.binds++ }
 }
 const RADII = ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'];
@@ -182,7 +190,14 @@ async function textNode(ctx, chars, key, colorName, name) {
   const st = ctx.textStyles.find(s => s.name === 'typography/' + key); if (st) { try { await n.setTextStyleIdAsync(st.id) } catch (e) { /* the direct font settings remain */ } }
   return n;
 }
-function stretch(n) { n.layoutAlign = 'STRETCH'; if (n.type === 'TEXT') n.textAutoResize = 'HEIGHT' }
+/* FILL sizing only works after the node sits inside an Auto Layout parent, so call these after appendChild */
+function fillW(n) { n.layoutSizingHorizontal = 'FILL' }
+function stretch(n) { fillW(n); if (n.type === 'TEXT') n.textAutoResize = 'HEIGHT' }
+/* a fixed width with a height that still hugs its content */
+function setWidth(n, w) {
+  n.resize(w, Math.max(n.height, 1));
+  if (n.layoutMode === 'VERTICAL') { n.primaryAxisSizingMode = 'AUTO'; n.counterAxisSizingMode = 'FIXED' } else { n.primaryAxisSizingMode = 'FIXED'; n.counterAxisSizingMode = 'AUTO' }
+}
 async function shadowOn(ctx, n, key) { const st = ctx.effectStyles.find(s => s.name === 'shadow/' + key); if (st) { await n.setEffectStyleIdAsync(st.id); ctx.stats.shadowUses++ } else ctx.notes.add('Shadow style shadow/' + key + ' is missing, so a component has no shadow. Import Styles too.') }
 async function svgIcon(ctx, d, colorName, size, name) {
   const g = figma.createNodeFromSvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none"><path d="${d}" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
@@ -219,9 +234,9 @@ const BUILDERS = {
     c.appendChild(await textNode(ctx, 'Button', 'label', `button/${v}/${s === 'disabled' ? 'text-disabled' : 'text'}`, 'label'));
   },
   async Input(ctx, c, p) {
-    const s = lc(p.State); auto(c, 'VERTICAL', { cross: 'MIN' }); noFill(c); c.itemSpacing = 4; num(ctx, c, 'itemSpacing', 'space/1', 4); c.resize(280, 80); c.counterAxisSizingMode = 'FIXED';
+    const s = lc(p.State); auto(c, 'VERTICAL', { cross: 'MIN' }); noFill(c); c.itemSpacing = 4; num(ctx, c, 'itemSpacing', 'space/1', 4); setWidth(c, 280);
     const dis = s === 'disabled', label = await textNode(ctx, 'Label', 'label', dis ? 'color/text/disabled' : 'color/text/primary', 'label'); c.appendChild(label); stretch(label);
-    const field = frame(ctx, 'field', 'HORIZONTAL', { cross: 'CENTER' }); c.appendChild(field); field.layoutAlign = 'STRETCH';
+    const field = frame(ctx, 'field', 'HORIZONTAL', { cross: 'CENTER' }); c.appendChild(field); fillW(field);
     num(ctx, field, 'paddingLeft', 'input/padding-x', 12); num(ctx, field, 'paddingRight', 'input/padding-x', 12); num(ctx, field, 'minHeight', 'input/min-height', 44); radius(ctx, field, 'input/radius', 8);
     fill(ctx, field, dis ? 'color/surface/surface-sunken' : 'input/bg');
     stroke(ctx, field, s === 'focus' ? 'input/border-focus' : s === 'error' ? 'input/border-error' : 'input/border', 'border-width/1', 1);
@@ -231,16 +246,16 @@ const BUILDERS = {
     const help = await textNode(ctx, s === 'error' ? 'Error message' : 'Helper text', 'caption', s === 'error' ? 'input/error-text' : dis ? 'color/text/disabled' : 'color/text/secondary', 'helper-text'); c.appendChild(help); stretch(help);
   },
   async Select(ctx, c, p) {
-    const s = lc(p.State); auto(c, 'VERTICAL', { cross: 'MIN' }); noFill(c); num(ctx, c, 'itemSpacing', 'space/1', 4); c.resize(280, 80); c.counterAxisSizingMode = 'FIXED';
+    const s = lc(p.State); auto(c, 'VERTICAL', { cross: 'MIN' }); noFill(c); num(ctx, c, 'itemSpacing', 'space/1', 4); setWidth(c, 280);
     const dis = s === 'disabled', label = await textNode(ctx, 'Label', 'label', dis ? 'color/text/disabled' : 'color/text/primary', 'label'); c.appendChild(label); stretch(label);
-    const trig = frame(ctx, 'trigger', 'HORIZONTAL', { cross: 'CENTER' }); c.appendChild(trig); trig.layoutAlign = 'STRETCH';
+    const trig = frame(ctx, 'trigger', 'HORIZONTAL', { cross: 'CENTER' }); c.appendChild(trig); fillW(trig);
     num(ctx, trig, 'paddingLeft', 'select/padding-x', 12); num(ctx, trig, 'paddingRight', 'select/padding-x', 12); num(ctx, trig, 'minHeight', 'select/min-height', 44); num(ctx, trig, 'itemSpacing', 'space/2', 8); radius(ctx, trig, 'select/radius', 8);
     fill(ctx, trig, dis ? 'color/surface/surface-sunken' : 'select/bg');
     stroke(ctx, trig, s === 'focus' || s === 'open' ? 'select/border-focus' : 'select/border', 'border-width/1', 1);
-    const val = await textNode(ctx, 'Select an option', 'body', dis ? 'color/text/disabled' : 'select/placeholder', 'value'); trig.appendChild(val); val.layoutGrow = 1;
+    const val = await textNode(ctx, 'Select an option', 'body', dis ? 'color/text/disabled' : 'select/placeholder', 'value'); trig.appendChild(val); fillW(val);
     trig.appendChild(await svgIcon(ctx, 'M3 6l5 5 5-5', dis ? 'color/text/disabled' : 'select/text', 16, 'chevron'));
     if (s === 'open') {
-      const menu = frame(ctx, 'menu', 'VERTICAL', { cross: 'MIN' }); c.appendChild(menu); menu.layoutAlign = 'STRETCH';
+      const menu = frame(ctx, 'menu', 'VERTICAL', { cross: 'MIN' }); c.appendChild(menu); fillW(menu);
       num(ctx, menu, 'paddingTop', 'space/2', 8); num(ctx, menu, 'paddingBottom', 'space/2', 8); num(ctx, menu, 'paddingLeft', 'select/padding-x', 12); num(ctx, menu, 'paddingRight', 'select/padding-x', 12); num(ctx, menu, 'itemSpacing', 'space/2', 8); radius(ctx, menu, 'select/radius', 8);
       fill(ctx, menu, 'select/menu-bg'); stroke(ctx, menu, 'select/border', 'border-width/1', 1); await shadowOn(ctx, menu, 'md');
       for (const o of ['Option one', 'Option two', 'Option three']) menu.appendChild(await textNode(ctx, o, 'body', 'select/text', 'option'));
@@ -257,7 +272,7 @@ const BUILDERS = {
     c.appendChild(await textNode(ctx, 'Label', 'body', dis ? 'color/text/disabled' : 'color/text/primary', 'label'));
   },
   async Card(ctx, c, p) {
-    const inter = lc(p.Variant) === 'interactive'; auto(c, 'VERTICAL', { cross: 'MIN' }); c.resize(280, 100); c.counterAxisSizingMode = 'FIXED';
+    const inter = lc(p.Variant) === 'interactive'; auto(c, 'VERTICAL', { cross: 'MIN' }); setWidth(c, 280);
     ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'itemSpacing'].forEach(f => num(ctx, c, f, 'card/padding', 16)); radius(ctx, c, 'card/radius', 12);
     fill(ctx, c, 'card/bg'); stroke(ctx, c, 'card/border', 'border-width/1', 1); await shadowOn(ctx, c, inter ? 'md' : 'sm');
     for (const [chars, key, name] of [['Card title', 'title', 'title'], ['Supporting text that explains the card in a sentence or two.', 'body', 'body'], ['Footer', 'caption', 'footer']]) { const t = await textNode(ctx, chars, key, name === 'footer' ? 'color/text/secondary' : 'card/text', name); c.appendChild(t); stretch(t) }
@@ -269,21 +284,21 @@ const BUILDERS = {
     c.appendChild(await textNode(ctx, cap(v), 'caption', v === 'neutral' ? 'badge/text' : pre + '/text', 'label'));
   },
   async Alert(ctx, c, p) {
-    const v = lc(p.Variant); auto(c, 'HORIZONTAL', { cross: 'MIN' }); c.resize(360, 60); c.primaryAxisSizingMode = 'FIXED';
+    const v = lc(p.Variant); auto(c, 'HORIZONTAL', { cross: 'MIN' }); setWidth(c, 360);
     ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(f => num(ctx, c, f, 'alert/padding', 16)); num(ctx, c, 'itemSpacing', 'space/3', 12); radius(ctx, c, 'alert/radius', 8);
     fill(ctx, c, `alert/${v}/bg`); stroke(ctx, c, `alert/${v}/border`, 'border-width/1', 1);
     const icon = figma.createEllipse(); icon.name = 'icon'; icon.resize(20, 20); fill(ctx, icon, `alert/${v}/icon`); c.appendChild(icon);
-    const content = frame(ctx, 'content', 'VERTICAL', { cross: 'MIN' }); c.appendChild(content); content.layoutGrow = 1; num(ctx, content, 'itemSpacing', 'space/1', 4);
+    const content = frame(ctx, 'content', 'VERTICAL', { cross: 'MIN' }); c.appendChild(content); fillW(content); num(ctx, content, 'itemSpacing', 'space/1', 4);
     for (const [chars, key, name] of [[cap(v) + ' title', 'label', 'title'], ['A short message that explains what happened.', 'body-small', 'message']]) { const t = await textNode(ctx, chars, key, `alert/${v}/text`, name); content.appendChild(t); stretch(t) }
   },
   async Dialog(ctx, c, p) {
-    const destructive = lc(p.Variant) === 'destructive'; auto(c, 'VERTICAL', { cross: 'MIN' }); c.resize(400, 100); c.counterAxisSizingMode = 'FIXED';
+    const destructive = lc(p.Variant) === 'destructive'; auto(c, 'VERTICAL', { cross: 'MIN' }); setWidth(c, 400);
     ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(f => num(ctx, c, f, 'dialog/padding', 24)); num(ctx, c, 'itemSpacing', 'space/4', 16); radius(ctx, c, 'dialog/radius', 16);
     fill(ctx, c, 'dialog/bg'); stroke(ctx, c, 'dialog/border', 'border-width/1', 1); await shadowOn(ctx, c, 'xl');
-    const header = frame(ctx, 'header', 'HORIZONTAL', { cross: 'CENTER' }); c.appendChild(header); header.layoutAlign = 'STRETCH';
+    const header = frame(ctx, 'header', 'HORIZONTAL', { cross: 'CENTER' }); c.appendChild(header); fillW(header);
     header.appendChild(await textNode(ctx, destructive ? 'Delete this item?' : 'Dialog title', 'title', 'dialog/text', 'title'));
     const body = await textNode(ctx, destructive ? 'This cannot be undone.' : 'Dialog body text explains the choice in one or two sentences.', 'body', 'dialog/text', 'body'); c.appendChild(body); stretch(body);
-    const actions = frame(ctx, 'actions', 'HORIZONTAL', { main: 'MAX', cross: 'CENTER' }); c.appendChild(actions); actions.layoutAlign = 'STRETCH'; num(ctx, actions, 'itemSpacing', 'space/3', 12);
+    const actions = frame(ctx, 'actions', 'HORIZONTAL', { main: 'MAX', cross: 'CENTER' }); c.appendChild(actions); fillW(actions); num(ctx, actions, 'itemSpacing', 'space/3', 12);
     const b1 = ctx.instance('Button', 'Variant=Secondary, State=Default'), b2 = ctx.instance('Button', `Variant=${destructive ? 'Destructive' : 'Primary'}, State=Default`);
     for (const [b, t] of [[b1, 'Cancel'], [b2, destructive ? 'Delete' : 'Confirm']]) if (b) { const l = b.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = t; actions.appendChild(b) }
   },
@@ -291,7 +306,7 @@ const BUILDERS = {
     const s = lc(p.State); auto(c, 'VERTICAL', { cross: 'CENTER' }); noFill(c);
     num(ctx, c, 'paddingLeft', 'space/4', 16); num(ctx, c, 'paddingRight', 'space/4', 16); num(ctx, c, 'itemSpacing', 'tabs/gap', 8); num(ctx, c, 'minHeight', 'tabs/min-height', 44); c.primaryAxisAlignItems = 'CENTER';
     c.appendChild(await textNode(ctx, 'Tab', 'label', s === 'selected' ? 'tabs/text-selected' : 'tabs/text', 'label'));
-    const ind = figma.createRectangle(); ind.name = 'indicator'; ind.resize(40, 2); num(ctx, ind, 'height', 'border-width/2', 2); fill(ctx, ind, 'tabs/indicator'); ind.visible = s === 'selected' || s === 'hover'; if (s === 'hover') ind.opacity = 0.5; c.appendChild(ind); ind.layoutAlign = 'STRETCH';
+    const ind = figma.createRectangle(); ind.name = 'indicator'; ind.resize(40, 2); num(ctx, ind, 'height', 'border-width/2', 2); fill(ctx, ind, 'tabs/indicator'); ind.visible = s === 'selected' || s === 'hover'; if (s === 'hover') ind.opacity = 0.5; c.appendChild(ind); fillW(ind);
     if (s === 'focus') FOCUS(ctx, c);
   },
   async Navbar(ctx, c, p) {
@@ -316,6 +331,7 @@ function combos(props) {
 const variantName = (props, p) => Object.keys(props).map(k => `${k}=${p[k]}`).join(', ');
 
 async function buildComponents(pack, ctx) {
+  step = 'Components: page and layout';
   const manifest = pack.data.manifest || {}, byFigma = new Map((manifest.components || []).map(c => [c.figma, c]));
   await figma.setCurrentPageAsync(ctx.pages.Components); clearGenerated(ctx.pages.Components, 'components', ctx);
   ctx.textStyles = await figma.getLocalTextStylesAsync(); ctx.effectStyles = await figma.getLocalEffectStylesAsync();
@@ -328,6 +344,7 @@ async function buildComponents(pack, ctx) {
   ctx.sets = {}; ctx.instance = (setName, vname) => { const s = ctx.sets[setName], c = s && s.children.find(x => x.name === vname); return c ? c.createInstance() : null };
 
   for (const figmaName of ORDER) {
+    step = 'Components: ' + figmaName;
     const mc = byFigma.get(figmaName), props = (mc && mc.figmaVariants) || DEFAULT_SETS[figmaName];
     const section = frame(ctx, figmaName + ' section', 'VERTICAL', { cross: 'MIN' }); root.appendChild(section); section.itemSpacing = 16;
     await heading(section, figmaName, 'heading');
@@ -341,11 +358,12 @@ async function buildComponents(pack, ctx) {
     set.description = `${figmaName} for ${pack.name || 'this system'}. ${mc ? 'Code component ' + mc.code + (mc.libraryId ? ' (library entry ' + mc.libraryId + ')' : '') + '. ' : ''}Variants: ${keys.map(k => k + ' ' + props[k].join(', ')).join('; ')}. Bound to the Component variables ${prefix}/* and the Semantic variables behind them. Generated by Mambo Database Importer.`;
     ctx.stats.sets++; ctx.stats.variants += comps.length;
     if (figmaName === 'Tabs') {
-      const bar = frame(ctx, 'Tab Bar', 'HORIZONTAL', { cross: 'END' }); section.appendChild(bar); num(ctx, bar, 'itemSpacing', 'tabs/gap', 8); stroke(ctx, bar, 'tabs/border', 'border-width/1', 1); bar.strokes = bar.strokes;
+      const bar = frame(ctx, 'Tab Bar', 'HORIZONTAL', { cross: 'END' }); section.appendChild(bar); num(ctx, bar, 'itemSpacing', 'tabs/gap', 8); stroke(ctx, bar, 'tabs/border', 'border-width/1', 1);
       for (const n of ['Selected', 'Default', 'Default']) { const i = ctx.instance('Tabs', 'State=' + n); if (i) bar.appendChild(i) }
     }
   }
 
+  step = 'Components: Light and Dark preview';
   /* Light and Dark previews: the same live instances, one frame per mode */
   const prev = frame(ctx, 'Theme preview section', 'VERTICAL', { cross: 'MIN' }); root.appendChild(prev); prev.itemSpacing = 16;
   await heading(prev, 'Light and Dark preview', 'heading');
@@ -366,18 +384,19 @@ async function buildComponents(pack, ctx) {
 
 /* ---------- color and theme overview ---------- */
 async function buildOverview(pack, ctx) {
+  step = 'Overview';
   const page = ctx.pages.Overview; await figma.setCurrentPageAsync(page); clearGenerated(page, 'overview', ctx);
   ctx.textStyles = ctx.textStyles || await figma.getLocalTextStylesAsync();
   const sem = { Light: flatten(pack.data.semL).filter(t => t.type === 'color'), Dark: flatten(pack.data.semD).filter(t => t.type === 'color') };
   const root = figma.createFrame(); root.name = 'Mambo Color and Theme Overview'; root.setPluginData('mambo', 'overview'); auto(root, 'HORIZONTAL', { cross: 'MIN' }); noFill(root); root.itemSpacing = 48; page.appendChild(root);
   for (const mode of ['Light', 'Dark']) {
-    const f = frame(ctx, mode + ' colors', 'VERTICAL', { cross: 'MIN' }); root.appendChild(f); f.itemSpacing = 16; ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(x => { f[x] = 32 }); f.resize(720, 100); f.counterAxisSizingMode = 'AUTO';
+    const f = frame(ctx, mode + ' colors', 'VERTICAL', { cross: 'MIN' }); root.appendChild(f); f.itemSpacing = 16; ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(x => { f[x] = 32 }); setWidth(f, 720);
     const hasVars = ctx.maps.Semantic && ctx.cols.Semantic && ctx.modes.Semantic && ctx.modes.Semantic[mode], first = sem[mode][0];
     f.fills = [{ type: 'SOLID', color: first ? rgbOf(((sem[mode].find(t => t.name === 'color/surface/canvas') || first).value)) : { r: 1, g: 1, b: 1 } }];
     if (hasVars) { const bg = ctx.maps.Semantic.get('color/surface/canvas'); if (bg) { f.fills = [figma.variables.setBoundVariableForPaint({ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }, 'color', bg)]; ctx.stats.binds++ } f.setExplicitVariableModeForCollection(ctx.cols.Semantic, ctx.modes.Semantic[mode]) }
     const ink = mode === 'Light' ? 'color/text/primary' : 'color/text/primary';
     const head = await textNode(ctx, mode + ' mode', 'heading', hasVars ? ink : '', mode + ' heading'); if (!hasVars) head.fills = [{ type: 'SOLID', color: mode === 'Light' ? { r: 0.1, g: 0.1, b: 0.1 } : { r: 0.95, g: 0.95, b: 0.95 } }]; f.appendChild(head);
-    const grid = frame(ctx, 'swatches', 'HORIZONTAL', { cross: 'MIN' }); grid.layoutWrap = 'WRAP'; grid.itemSpacing = 16; grid.counterAxisSpacing = 16; f.appendChild(grid); grid.layoutAlign = 'STRETCH'; grid.resize(656, 100); grid.primaryAxisSizingMode = 'FIXED';
+    const grid = frame(ctx, 'swatches', 'HORIZONTAL', { cross: 'MIN' }); grid.layoutWrap = 'WRAP'; grid.itemSpacing = 16; grid.counterAxisSpacing = 16; f.appendChild(grid); fillW(grid);
     for (const t of sem[mode]) {
       const card = frame(ctx, t.name.replace(/^color\//, ''), 'VERTICAL', { cross: 'MIN' }); card.itemSpacing = 4; grid.appendChild(card);
       const r = figma.createRectangle(); r.name = 'swatch'; r.resize(96, 48); r.cornerRadius = 8;
@@ -385,7 +404,7 @@ async function buildOverview(pack, ctx) {
       if (v) { RADII.forEach(k => num(ctx, r, k, 'radius/md', 8)); r.fills = [figma.variables.setBoundVariableForPaint({ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }, 'color', v)]; ctx.stats.binds++ } else r.fills = [{ type: 'SOLID', color: rgbOf(t.value) }];
       card.appendChild(r);
       const lab = await textNode(ctx, t.name.replace(/^color\//, '') + '\n' + String(t.value.hex || '').toUpperCase(), 'caption', hasVars ? 'color/text/secondary' : '', 'label'); if (!hasVars) lab.fills = [{ type: 'SOLID', color: mode === 'Light' ? { r: 0.2, g: 0.2, b: 0.2 } : { r: 0.9, g: 0.9, b: 0.9 } }];
-      lab.resize(96, 20); lab.textAutoResize = 'HEIGHT'; card.appendChild(lab);
+      card.appendChild(lab); lab.resize(96, 20); lab.textAutoResize = 'HEIGHT';
     }
   }
   figma.viewport.scrollAndZoomIntoView([root]); ctx.stats.overview = 1;
@@ -393,8 +412,9 @@ async function buildOverview(pack, ctx) {
 
 /* ---------- icons ---------- */
 async function buildIcons(pack, ctx) {
+  step = 'Icons';
   const page = ctx.pages.Icons; await figma.setCurrentPageAsync(page); clearGenerated(page, 'icons', ctx);
-  const root = figma.createFrame(); root.name = 'Mambo Icons'; root.setPluginData('mambo', 'icons'); auto(root, 'HORIZONTAL', { cross: 'MIN' }); root.layoutWrap = 'WRAP'; root.resize(640, 100); root.primaryAxisSizingMode = 'FIXED';
+  const root = figma.createFrame(); root.name = 'Mambo Icons'; root.setPluginData('mambo', 'icons'); auto(root, 'HORIZONTAL', { cross: 'MIN' }); root.layoutWrap = 'WRAP'; setWidth(root, 640);
   root.itemSpacing = 24; root.counterAxisSpacing = 24; ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(x => { root[x] = 32 }); root.fills = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }]; page.appendChild(root);
   for (const i of pack.icons || []) {
     try { const node = figma.createNodeFromSvg(i.svg), comp = figma.createComponentFromNode(node); comp.name = 'icons/' + i.name; root.appendChild(comp); ctx.stats.icons++ }
@@ -404,6 +424,7 @@ async function buildIcons(pack, ctx) {
 
 /* ---------- older zips: one tokens.json ---------- */
 async function runLegacy(pack, ctx) {
+  step = 'Older export';
   const t = pack.legacy, name = pack.name || 'Mambo Database';
   const col = await findOrCreateCollection(name, ctx), existing = (await figma.variables.getLocalVariablesAsync()).filter(v => v.variableCollectionId === col.id), mode = col.modes[0].modeId, entries = [];
   Object.entries(t.color || {}).forEach(([k, v]) => entries.push(['color/' + k, 'COLOR', Object.assign(hexToRgb(v.$value), { a: 1 })]));
@@ -419,6 +440,7 @@ async function runLegacy(pack, ctx) {
 
 /* ---------- run ---------- */
 async function run(msg) {
+  step = 'Reading the zip';
   const pack = msg.pack, o = Object.assign({ variables: true, styles: true, components: true, icons: true, overview: true }, msg.options);
   const ctx = { stats: { varsAdded: 0, varsUpdated: 0, aliases: 0, unlinked: 0, textStyles: 0, effectStyles: 0, shadowUses: 0, sets: 0, variants: 0, previews: 0, icons: 0, binds: 0, replaced: 0, overview: 0 }, notes: new Set(), fonts: new Set(), missing: new Set(), reused: [], created: [], cols: {}, maps: {}, modes: {}, pages: {}, type: {}, textStyles: [], effectStyles: [], darkBlocked: false };
   const report = [];
@@ -460,5 +482,8 @@ figma.ui.onmessage = async msg => {
   if (msg.type === 'close') { figma.closePlugin(); return }
   if (msg.type !== 'import') return;
   try { const out = await run(msg); figma.ui.postMessage({ type: 'done', report: out.report, notes: out.notes, stats: out.stats }); figma.notify('Design system added') }
-  catch (e) { figma.ui.postMessage({ type: 'error', message: String(e && e.message || e) }) }
+  catch (e) {
+    console.error('[Mambo Importer]', step, e);
+    figma.ui.postMessage({ type: 'error', step, message: `(${step}): ${String(e && e.message || e)}` });
+  }
 };

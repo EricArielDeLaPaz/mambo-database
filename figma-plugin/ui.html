@@ -74,5 +74,5 @@ $('#go').onclick=()=>{const options={};['variables','styles','components','icons
 onmessage=e=>{const m=e.data.pluginMessage;if(!m)return;$('#go').disabled=false;
   if(m.type==='done'){$('#sum').hidden=true;const t=document.createElement('div');t.innerHTML='<b class="ok">Done.</b>';const ul=document.createElement('ul');m.report.forEach(x=>{const li=document.createElement('li');li.textContent=x;ul.appendChild(li)});$('#st').className='';$('#st').textContent='';$('#st').append(t,ul);
     if(m.notes.length){const h=document.createElement('b');h.textContent='Notices';const u2=document.createElement('ul');u2.className='notice';m.notes.forEach(x=>{const li=document.createElement('li');li.textContent=x;u2.appendChild(li)});$('#st').append(h,u2)}}
-  if(m.type==='error')st('Could not add it: '+m.message,'bad')};
+  if(m.type==='error')st('Could not add it '+m.message+' The full details are in the Figma console (Plugins, Development, Open console).','bad')};
 </script></html>

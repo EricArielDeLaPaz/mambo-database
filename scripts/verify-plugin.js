@@ -56,7 +56,7 @@ const ui = makeUi();
   ok(uiSent && uiSent.type === 'import' && Object.values(uiSent.options).every(Boolean), 'Add button posts the import message with every option on');
 
   /* 3. the plugin code */
-  const codeSrc = fs.readFileSync(P('figma-plugin/code.js'), 'utf8');
+  const codeSrc = "'use strict'; " + fs.readFileSync(P('figma-plugin/code.js'), 'utf8'); /* strict, so writes to read-only or unknown properties throw like they do in Figma */
   async function runPlugin(opts, msg) {
     const figma = createFigma(opts), c = vm.createContext({ figma, __html__: '<html>', console, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error });
     vm.runInContext(codeSrc, c, { filename: 'code.js' });
@@ -212,12 +212,45 @@ const ui = makeUi();
   const f8 = await runPlugin({ installedFonts: [['Inter', 'Regular'], ['Inter', 'Medium'], ['Inter', 'Semi Bold'], ['Inter', 'Bold'], ['Playfair Display', 'Regular'], ['Playfair Display', 'Bold']] }); ok(last(f8).type === 'done' && f8.__textStyles.find(s => s.name === 'typography/display').fontName.family === 'Playfair Display', 'an installed font is used, not Inter');
 
   head('11. Static checks');
-  ok(!/getLocalVariables\(|getLocalVariableCollections\(|getLocalTextStyles\(|getLocalEffectStyles\(|\.cornerRadius\s*=\s*[a-z]|setBoundVariable\(\s*['"]cornerRadius|createVariable\([^,]+,\s*[a-zA-Z.]*\.id\b|getStyleById|getNodeById\(/.test(codeSrc), 'code.js uses only async lookups, no cornerRadius binding, no id strings');
+  const plainSrc = codeSrc.replace("'use strict'; ", '');
+  ok(!/getLocalVariables\(|getLocalVariableCollections\(|getLocalTextStyles\(|getLocalEffectStyles\(|\.cornerRadius\s*=\s*[a-z]|setBoundVariable\(\s*['"]cornerRadius|createVariable\([^,]+,\s*[a-zA-Z.]*\.id\b|getStyleById|getNodeById\(|\.(width|height)\s*=[^=]|\.(vectorNetwork|effectStyleId|textStyleId|fillStyleId|strokeStyleId|gridStyleId|currentPage|parent|children|boundVariables)\s*=[^=]|layoutAlign|layoutGrow/.test(plainSrc), 'code.js has no assignments to read-only properties, no layoutAlign or layoutGrow, only async lookups, no id strings');
   ok(/getLocalVariableCollectionsAsync/.test(codeSrc) && /getLocalVariablesAsync/.test(codeSrc) && /getLocalTextStylesAsync/.test(codeSrc) && /getLocalEffectStylesAsync/.test(codeSrc) && /setCurrentPageAsync/.test(codeSrc) && /loadAsync/.test(codeSrc), 'code.js uses the dynamic-page async API');
   ok(JSON.parse(fs.readFileSync(P('figma-plugin/manifest.json'), 'utf8')).documentAccess === 'dynamic-page', 'manifest keeps documentAccess dynamic-page');
   const own = ['figma-plugin/code.js', 'figma-plugin/ui.html', 'figma-plugin/README.md', 'scripts/verify-plugin.js', 'scripts/lib/figma-mock.js', 'scripts/lib/site-sandbox.js', 'guides/use-the-figma-plugin.md'];
   own.forEach(f => ok(!BAD.test(fs.readFileSync(P(f), 'utf8')), 'no em-dash or emoji in ' + f));
   ok(!BAD.test(JSON.stringify(m1)), 'no em-dash or emoji in the import report');
+
+  head('12. The mock itself rejects the mistakes that crashed real Figma');
+  {
+    const f = createFigma(), box = f.createFrame(), t = f.createText(), strict = fn => { try { vm.runInContext("'use strict'; (" + fn + ")", vm.createContext({ f, box, t, parent: f.currentPage }))(); return 'no error' } catch (e) { return String(e && e.message || e) } };
+    const bad = (name, fn, re) => { const r = strict(fn); ok(re.test(r), `mock rejects ${name}: ${r}`) };
+    const ctxs = { f, box, t };
+    const tryit = (src) => { try { vm.runInContext("'use strict';\n" + src, vm.createContext(Object.assign({ f, box, t }, {}))); return 'no error' } catch (e) { return String(e && e.message || e) } };
+    const chk = (name, src, re) => { const r = tryit(src); ok(re.test(r), `mock rejects ${name}: ${r}`) };
+    chk('node.width = n', 'box.width = 20', /no setter for property width/);
+    chk('node.height = n', 'box.height = 20', /no setter for property height/);
+    chk('node.vectorNetwork = x', 'box.vectorNetwork = {}', /no setter for property vectorNetwork/);
+    chk('node.effectStyleId = id', "box.effectStyleId = 'S:1'", /no setter for property effectStyleId/);
+    chk('node.textStyleId = id', "t.textStyleId = 'S:1'", /no setter for property textStyleId/);
+    chk('node.fillStyleId = id', "box.fillStyleId = 'S:1'", /no setter for property fillStyleId/);
+    chk('node.strokeStyleId = id', "box.strokeStyleId = 'S:1'", /no setter for property strokeStyleId/);
+    chk('node.gridStyleId = id', "box.gridStyleId = 'S:1'", /no setter for property gridStyleId/);
+    chk('node.parent = x', 'box.parent = null', /no setter for property parent/);
+    chk('node.children = x', 'box.children = []', /no setter for property children/);
+    chk('node.boundVariables = x', 'box.boundVariables = {}', /no setter for property boundVariables/);
+    chk('node.id and node.type', "box.id = 'x'", /no setter for property id/); chk('node.type = x', "box.type = 'TEXT'", /no setter for property type/);
+    chk('figma.currentPage = page', 'f.currentPage = box', /no setter for property currentPage/);
+    chk('a made-up property on a node', 'box.codeSyntax = {}', /not extensible|Cannot add property/);
+    chk('FILL before append', "const n = f.createFrame(); n.layoutSizingHorizontal = 'FILL'", /Auto Layout parent/);
+    chk('FILL inside a non-Auto-Layout parent', "const p = f.createFrame(), n = f.createFrame(); p.appendChild(n); n.layoutSizingHorizontal = 'FILL'", /Auto Layout parent/);
+    chk('setBoundVariable cornerRadius', "const v = f.variables.createVariable('x', f.variables.createVariableCollection('c'), 'FLOAT'); box.setBoundVariable('cornerRadius', v)", /cornerRadius/);
+    chk('variable.codeSyntax = x', "const v = f.variables.createVariable('y', f.variables.createVariableCollection('d'), 'FLOAT'); v.codeSyntax = {}", /not extensible|Cannot add property|no setter/);
+    chk('text characters before the font is loaded', "t.characters = 'x'", /unloaded font|not loaded/);
+    chk('sync style lookups', 'f.getLocalTextStyles()', /dynamic-page/);
+    const okFill = tryit("const p = f.createFrame(); p.layoutMode = 'VERTICAL'; const n = f.createFrame(); p.appendChild(n); n.layoutSizingHorizontal = 'FILL'; n.resize(10, 10)");
+    ok(okFill === 'no error', 'mock accepts FILL after append into an Auto Layout parent: ' + okFill);
+  }
+
   ok(!f1.__messages.some(m => m.type === 'error'), 'zero runtime errors reported');
   finish();
 })().catch(e => { console.log('  FAIL crashed: ' + (e && e.stack || e)); failed++; total++; finish() });
