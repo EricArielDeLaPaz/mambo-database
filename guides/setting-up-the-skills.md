@@ -31,7 +31,7 @@ The skills work on their own, but they chain: `design` ends with a handoff folde
 - [token-sync-skill.zip](https://ericarieldelapaz.github.io/mambo-database/token-sync-skill.zip)
 - [icon-set-creator-skill.zip](https://ericarieldelapaz.github.io/mambo-database/icon-set-creator-skill.zip)
 
-Each zip contains one folder with a `SKILL.md` file inside. That file is the entry point. The assistant reads its short description to decide when to use the skill.[^4]
+Each zip is rebuilt from the repository on every push to `main`, so the links above always give the current version. Each zip contains one folder with a `SKILL.md` file inside. That file is the entry point. The assistant reads its short description to decide when to use the skill.[^4]
 
 ## Add them
 

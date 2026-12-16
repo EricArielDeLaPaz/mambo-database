@@ -32,8 +32,8 @@ Copy `entries/components/modal-dialog.json`, edit it, run the build. Required fi
 
 ## Honest limits of this starter
 - "Copy HTML + CSS" is meant for Figma importer plugins. It is not a native Figma paste. A real one-click paste into Figma is a later step.
-- "My design systems" stores tokens in the browser only. There is no account or sync yet, and it cannot generate a `.fig` file. Export the JSON or CSS variables and bring them into Figma with a tokens plugin.
-- Only 4 sample entries exist. Preview rendering assumes simple HTML and CSS.
+- "My design systems" stores tokens in the browser only. There is no account or sync yet, and it cannot generate a `.fig` file. Export a zip instead: Figma variable files in the W3C design tokens format (import them with Figma Variables drag and drop), `tokens.css`, `tokens.ts`, a Tailwind theme and an `ai/` folder for AI assistants.
+- The library holds 96 components, 129 color sets, 143 typefaces, 88 documentation links and 29 browser extensions. The counts grow with every entry. Preview rendering assumes simple HTML and CSS.
 
 ## Live site
 Pushing to `main` rebuilds and deploys the site with GitHub Pages (`.github/workflows/pages.yml`). The deployed site also serves `llms.txt`, `entries/`, `data/library.json`, `skill/`, `create-design-system-skill.zip`, `design-skill.zip`, `code-skill.zip`, `design-system-audit-skill.zip`, `token-sync-skill.zip` and `icon-set-creator-skill.zip`.

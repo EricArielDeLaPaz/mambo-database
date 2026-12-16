@@ -61,8 +61,8 @@ function moveSystems(ids, folder, beforeId) {
 const figmaZip = s => makeZip(figmaFiles(s).map(f => ({ name: slug(s.name) + '/' + f.name, data: f.data })));
 /* One page with every component: the system's tokens, each component's device variants and its script. */
 function componentsDoc(s) {
-  const parts = s.components.map(c => { const e = compById(c.id); return e ? `<section><h2 class="c-title">${esc(e.name)}</h2><style>${compCss(e, c.states, c.os)}</style>${compBody(e, c.os)}${e.code.js ? '<script>{\n' + e.code.js.replace(/<\/script/gi, '<\\/script') + '\n}<\/script>' : ''}</section>` : '' }).join('\n');
-  return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(s.name)} components</title>\n<style>\n${tokensCss(s)}\nbody{margin:0;padding:32px;font-family:system-ui,sans-serif}section{margin-bottom:48px}.c-title{font:700 14px ui-monospace,monospace;text-transform:uppercase;color:#525252}.os-block{margin-bottom:32px}\n</style>\n</head>\n<body>\n${parts}\n</body>\n</html>\n`;
+  const parts = s.components.map(c => { const e = compById(c.id); return e ? `<section><h2 class="c-title">${esc(e.name)}</h2><style>${tokenizeCss(compCss(e, c.states, c.os))}</style>${compBody(e, c.os)}${e.code.js ? '<script>{\n' + e.code.js.replace(/<\/script/gi, '<\\/script') + '\n}<\/script>' : ''}</section>` : '' }).join('\n');
+  return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(s.name)} components</title>\n<style>\n${tokensCss(s)}\nbody{margin:0;padding:32px;font-family:system-ui,sans-serif;background:var(--color-surface-canvas);color:var(--color-text-primary)}section{margin-bottom:48px}.c-title{font:700 14px ui-monospace,monospace;text-transform:uppercase;color:var(--color-text-secondary, #525252)}.os-block{margin-bottom:32px}\n</style>\n</head>\n<body>\n${parts}\n${THEME_SCRIPT}</body>\n</html>\n`;
 }
 function exportMenu(s, x, y) {
   ctxMenu(x, y, [

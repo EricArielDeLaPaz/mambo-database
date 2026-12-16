@@ -245,12 +245,11 @@ const PENCIL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stro
 /* Text is checked on Background, Surface and Surface variant; Inverse text on Primary; the rest on Background. Each theme shown is checked. */
 function ratioLine(c, t, list, sys, both) {
   if (!sys || c.role === 'Background') return '';
-  const on = r => list.find(x => x.role === r), hit = (...roles) => roles.map(on).filter(Boolean);
+  const on = r => list.find(x => x.role === r);
   let jobs = [];
   if (c.role === 'Text') jobs = [['Background', 4.5], ['Surface', 4.5], ['Surface variant', 4.5]].map(([n, need]) => [on(n), n, need]);
   else if (c.role === 'Inverse text') jobs = [[on('Primary'), 'Primary', 4.5]];
   else if ([...BRAND, ...FEEDBACK, 'Text secondary', 'Link', 'Border'].includes(c.role)) jobs = [[on('Background') || { hexOnly: true }, 'Background', c.role === 'Border' ? 3 : 4.5]];
-  void hit;
   return jobs.filter(([o]) => o).map(([o, n, need]) => { const bg = o.hexOnly ? bgFor(list, t) : val(o, t), r = ratio(val(c, t), bg), ok = trunc2(r) >= need;
     return `<p class="rz-r ${ok ? 'pass' : 'fail'}" data-th="${t}">${ok ? TICK : CROSS} ${fmtRatio(r)}:1${both ? ' ' + THEME_NAME[t] : ''} on ${n}${ok ? '' : ' (needs ' + need + ':1)'}</p>`;
   }).join('');

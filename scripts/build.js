@@ -2,6 +2,7 @@
 // Builds every output from entries/**/*.json. No dependencies.
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
+const { tokenizeCss, TOKEN_MAP_NOTE } = require('../site-src/tokenmap.js');
 const out = path.join(root, 'dist');
 const read = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.json') ? [path.join(d, e.name)] : []);
@@ -53,11 +54,11 @@ function valuesUsed(e) {
 function compExtras(e) {
   const out = [], tick = '```';
   const st = e.states || [];
-  if (st.length) out.push(`## States\nEach state's CSS is real code. On the site, pointer states are shown forced on.\n${st.map(s => `### ${s.label} (\`${s.id}\`, applies on: ${s.when || 'all'})\n${s.note ? s.note + '\n' : ''}${tick}css\n${s.css}\n${tick}`).join('\n')}`);
+  if (st.length) out.push(`## States\nEach state's CSS is real code. On the site, pointer states are shown forced on.\n${st.map(s => `### ${s.label} (\`${s.id}\`, applies on: ${s.when || 'all'})\n${s.note ? s.note + '\n' : ''}${tick}css\n${tokenizeCss(s.css)}\n${tick}`).join('\n')}`);
   const os = Object.entries(e.os || {});
-  if (os.length) out.push(`## Device variants\nThese override the default code for one platform. Wrap the markup in a container with the class shown and scope the CSS to it.\n${os.map(([k, v]) => `### ${k === 'ios' ? 'iOS' : k === 'android' ? 'Android' : k} (wrapper class \`os-${k}\`)\n${v.html ? tick + 'html\n' + v.html + '\n' + tick + '\n' : 'Markup: same as the default.\n'}${v.css ? tick + 'css\n' + v.css + '\n' + tick : ''}`).join('\n')}`);
+  if (os.length) out.push(`## Device variants\nThese override the default code for one platform. Wrap the markup in a container with the class shown and scope the CSS to it.\n${os.map(([k, v]) => `### ${k === 'ios' ? 'iOS' : k === 'android' ? 'Android' : k} (wrapper class \`os-${k}\`)\n${v.html ? tick + 'html\n' + v.html + '\n' + tick + '\n' : 'Markup: same as the default.\n'}${v.css ? tick + 'css\n' + tokenizeCss(v.css) + '\n' + tick : ''}`).join('\n')}`);
   if (e.code.frame) out.push(`## Static frame (for Figma)\nThe default markup hides or positions parts of this component (an overlay, menu or panel). This frame shows it open and in the page flow, which is how to draw it in Figma.\n${tick}html\n${e.code.frame}\n${tick}`);
-  const vu = valuesUsed(e); if (vu) out.push(`## Values used\nThe CSS above uses raw values. Match each to a variable (the token names are listed under Tokens) when building in Figma.\n${vu}`);
+  const vu = valuesUsed(e); if (vu) out.push(`## Values used\nThese are the raw values behind the fallbacks in the CSS above. Colors in the neutral palette already use system variables. Platform colors and sizes stay raw: match each to a variable (the token names are listed under Tokens) when building in Figma.\n${vu}`);
   const stLabels = ['Default', ...st.filter(s => s.id !== 'default').map(s => s.label.replace(/\s*\(.*\)/, ''))];
   out.push(`## Figma handoff\n- Component set name: \`${e.name}\`\n- Variant property \`State\`: ${stLabels.join(', ')}\n- Variant property \`Style\`: ${e.variants.map(v => v.name).join(', ')}\n- Layer names (from anatomy): ${e.anatomy.map(a => a.part).join(', ')}\n- On the site, "Copy HTML + CSS for Figma" gives one frame per state with overlays shown open.`);
   return out.join('\n\n');
@@ -94,11 +95,12 @@ ${e.accessibility.keyboard.map(k => '- Keyboard: ' + k).join('\n')}
 ${list(e.accessibility.notes)}
 
 ## Code
+${TOKEN_MAP_NOTE}
 \`\`\`html
 ${e.code.html}
 \`\`\`
 \`\`\`css
-${e.code.css}
+${tokenizeCss(e.code.css)}
 \`\`\`
 ${e.code.js ? '```js\n' + e.code.js + '\n```' : ''}
 ${compExtras(e)}
@@ -106,7 +108,7 @@ Related: ${(e.related || []).join(', ')}
 `;
   if (e.type === 'document') return `# ${e.name} (documentation link)\n\n${e.summary}\n\nCategory: ${e.category} | Publisher: ${e.publisher} | For: ${e.audience.join(', ')}\n\nOfficial documentation: ${e.url}\n\nThis entry links to the official documentation; the content belongs to its publisher and keeps its own license.\n`;
   if (e.type === 'extension') return `# ${e.name} (website extension)\n\n${e.summary}\n\nCategory: ${e.category} | Publisher: ${e.publisher} | Price: ${e.price} | Browsers: ${e.browsers.join(', ')}\n\nWhat it is good for: ${e.goodFor}\n\nOfficial store page: ${e.url}\n\nInstall: ${(e.install || []).join(' ')}\n\nLicense/terms: ${e.license}${e.browsersNote ? `\nBrowsers note: ${e.browsersNote}` : ''}\nChecked: ${e.checked}. This entry links to the official store page; the extension and its store page belong to their publisher and keep their own terms.\n`;
-  if (e.type === 'color') return `# ${e.name} (color set)\n\n${e.summary}\n\nIndustries: ${(e.industries||[]).join(', ')} | Mood: ${e.mood||'-'}\n\n## Roles\n${Object.entries(e.roles).map(([k, v]) => `- ${k}: ${v}`).join('\n')}\n\n## Contrast checks (WCAG 2.2)\n${e.contrast.map(c => `- ${c.fg} on ${c.bg}: ${c.ratio}:1 | normal text ${c.normalText ? 'PASS' : 'FAIL'} | large text/UI ${c.largeTextAndUI ? 'PASS' : 'FAIL'}`).join('\n')}\n\n## Guidance\n${list(e.guidance)}\n`;
+  if (e.type === 'color') return `# ${e.name} (color set)\n\n${e.summary}\n\nIndustries: ${(e.industries||[]).join(', ')} | Mood: ${e.mood||'-'}\n\n## Roles\n${Object.entries(e.roles).map(([k, v]) => `- ${k}: ${v}`).join('\n')}\n\n## Contrast checks (WCAG 2.2)\n${e.contrast.map(c => `- ${c.fg} on ${c.bg}: ${c.ratio.toFixed(2)}:1 | normal text ${c.normalText ? 'PASS' : 'FAIL'} | large text/UI ${c.largeTextAndUI ? 'PASS' : 'FAIL'}`).join('\n')}\n\n## Guidance\n${list(e.guidance)}\n`;
   if (e.type === 'typeface') return `# ${e.name} (typeface)\n\n${e.summary}\n\nCategory: ${e.category} | Roles: ${e.roles.join(', ')} | Weights: ${e.weights.join(', ')} | Industries: ${(e.industries||[]).join(', ')}\n\n## Details\n- Designer: ${e.designer}\n- Font version: ${e.fontVersion || 'n/a'}; Google Fonts file version ${e.apiVersion} (updated ${e.lastModified})\n- Scripts: ${e.scripts.join(', ')}\n- Languages supported: ${e.languageCount} (examples: ${e.languages.slice(0, 15).join(', ')})\n- Web font (.woff2, ${e.woff2Subset} subset, weight ${e.woff2Weight}): ${e.woff2}\n- License: SIL Open Font License 1.1 (https://openfontlicense.org/)\n- Copyright: ${e.copyright}\n- Source: ${e.source}\n\n## Pairings\nVerified: both fonts are on Google Fonts and the suggested weights exist.\n${e.pairings.map(p => `- **${p.family}** works as the ${p.role === 'body' ? 'body' : 'header / display'} font for ${e.name} (display weights ${p.displayWeights.join(', ')}; body weights ${p.bodyWeights.join(', ')}). ${p.why}`).join('\n')}\n\n## CSS\n\`\`\`css\n${e.css}\n\`\`\`\n`;
 }
 fs.rmSync(out, { recursive: true, force: true });
@@ -200,7 +202,7 @@ const tpl = fs.readFileSync(path.join(root, 'site-src/template.html'), 'utf8');
 fs.copyFileSync(path.join(root, 'site-src/mambo.png'), (fs.mkdirSync(path.join(out, 'site'), { recursive: true }), path.join(out, 'site/mambo.png')));
 const src = f => fs.readFileSync(path.join(root, 'site-src', f), 'utf8');
 const fonts = JSON.parse(fs.readFileSync(path.join(root, 'data/google-fonts.json'), 'utf8'));
-let js = ['core.js', 'store.js', 'browse.js', 'systems.js', 'guides.js', 'tools.js', 'tools2.js', 'chatbot.js', 'arcade.js', 'arcade-icons.js', 'arcade-ui.js', 'arcade-taste.js', 'arcade-access.js', 'arcade-craft.js', 'arcade-comp.js', 'arcade-know.js', 'feed.js', 'app.js'].map(src).join('\n');
+let js = ['tokenmap.js', 'core.js', 'store.js', 'browse.js', 'systems.js', 'guides.js', 'tools.js', 'tools2.js', 'chatbot.js', 'arcade.js', 'arcade-icons.js', 'arcade-ui.js', 'arcade-taste.js', 'arcade-access.js', 'arcade-craft.js', 'arcade-comp.js', 'arcade-know.js', 'feed.js', 'app.js'].map(src).join('\n');
 const dataJson = JSON.stringify({ data: [...entries, ...iconEntries, ...profileEntries], iconSets, fonts, guides }).replace(/</g, '\\u003c');
 w(path.join(out, 'site/index.html'), tpl.replace('/*__CSS__*/', () => src('styles.css')).replace('/*__DATA__*/', () => dataJson).replace('/*__JS__*/', () => js.replace(/<\/script/gi, '<\\/script')));
 console.log(`Built ${entries.length} entries + ${iconEntries.length} icons + ${profileEntries.length} profiles + ${guides.length} guides -> dist/ (site, llms.txt, skill, markdown, json)`);

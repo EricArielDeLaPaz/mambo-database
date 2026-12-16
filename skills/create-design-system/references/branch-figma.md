@@ -33,4 +33,4 @@ Ask (multi-select): Document everything (what each token and component is for) |
 **Close the step.**
 
 ## Step 6. Export
-Write `README.md`, `tokens.json` and `tokens.css` from the final values (`output-formats.md`). **Close the step.**
+Write `README.md` and the `figma/`, `code/` and `ai/` files from the final values (`output-formats.md`). **Close the step.**
