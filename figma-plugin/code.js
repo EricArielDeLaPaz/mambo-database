@@ -1,8 +1,7 @@
 /* Mambo Database Importer: builds a design system exported from Mambo Database inside the open Figma file.
    It reads only what the interface sends it (the files from your zip). It makes no network requests.
    Written for documentAccess "dynamic-page": every lookup is async and Variable and VariableCollection objects are passed, never id strings. */
-const PLUGIN_BUILD = 'scope-fix-5cc3a5e+marker';
-console.info('[plugin] loaded', PLUGIN_BUILD);
+console.info('[plugin] Mambo Database Importer ready');
 figma.showUI(__html__, { width: 380, height: 660, themeColors: true });
 
 /* the current step, so an error tells you where it happened */
@@ -570,7 +569,7 @@ async function buildIcons(pack, ctx) {
         fill(ctx, t, 'color/surface/surface', { r: 0.97, g: 0.97, b: 0.97 }); radius(ctx, t, 'radius/md', 8); rz(t, 96, 72); t.primaryAxisSizingMode = 'AUTO'; t.counterAxisSizingMode = 'FIXED';
         t.appendChild(comp); const cap = await textNode(ctx, i.label, 'caption', 'color/text/secondary', 'icon-name'); t.appendChild(cap); rz(cap, 72, cap.height); cap.textAlignHorizontal = 'CENTER'; cap.textAutoResize = 'HEIGHT';
         ctx.stats.icons++;
-      } catch (e) { ctx.stats.iconsSkipped++; ctx.notes.add(`Icon ${i.name} was skipped: ${String(e && e.message || e)}`); console.warn('[Mambo Importer] icon skipped', i.name, e) }
+      } catch (e) { ctx.stats.iconsSkipped++; ctx.notes.add(`Icon ${i.name} was skipped: ${String(e && e.message || e)}`) }
     }
   }
 }
