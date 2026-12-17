@@ -80,10 +80,30 @@ async function upsertVariables(col, tokens, ctx) {
   }
   return map;
 }
+/* Which scopes Figma accepts for each variable type. BOOLEAN variables take no scopes at all. */
+const VALID_SCOPES = {
+  COLOR: ['ALL_SCOPES', 'ALL_FILLS', 'FRAME_FILL', 'SHAPE_FILL', 'TEXT_FILL', 'STROKE_COLOR', 'EFFECT_COLOR'],
+  FLOAT: ['ALL_SCOPES', 'CORNER_RADIUS', 'WIDTH_HEIGHT', 'GAP', 'OPACITY', 'STROKE_FLOAT', 'EFFECT_FLOAT', 'FONT_SIZE', 'FONT_WEIGHT', 'LINE_HEIGHT', 'LETTER_SPACING', 'PARAGRAPH_SPACING', 'PARAGRAPH_INDENT', 'TEXT_CONTENT'],
+  STRING: ['ALL_SCOPES', 'TEXT_CONTENT', 'FONT_FAMILY', 'FONT_STYLE'],
+  BOOLEAN: []
+};
+/* Sets variable.scopes safely. Problems are collected in `issues`; nothing is logged here, so loops stay quiet. [] is deliberate and hides a variable from every picker. */
+function applySafeScopes(variable, requested, issues) {
+  const note = (reason, attempted) => issues.push({ name: variable.name, type: variable.resolvedType, attempted: JSON.stringify(attempted), reason });
+  if (!Array.isArray(requested)) return;
+  if (variable.resolvedType === 'BOOLEAN') { if (requested.length) note('BOOLEAN variables take no scopes, so none were set', requested); return }
+  const valid = VALID_SCOPES[variable.resolvedType] || [];
+  let list = [...new Set(requested)];
+  const bad = list.filter(x => !valid.includes(x));
+  if (bad.length) { note('not valid for ' + variable.resolvedType + ': ' + bad.join(', '), requested); list = list.filter(x => valid.includes(x)); if (!list.length) list = ['ALL_SCOPES'] }
+  if (list.includes('ALL_SCOPES') && list.length > 1) list = ['ALL_SCOPES'];
+  try { variable.scopes = list } catch (e) {
+    note('Figma refused it: ' + String(e && e.message || e), list);
+    try { variable.scopes = ['ALL_SCOPES'] } catch (e2) { /* leave Figma's default */ }
+  }
+}
 function applyMeta(v, t, ctx) {
-  const sc = t.ext['com.figma.scopes'];
-  /* an empty list is deliberate: it hides the variable from every property picker */
-  if (Array.isArray(sc)) { try { v.scopes = sc } catch (e) { ctx.notes.add('A variable scope was refused by Figma and left as All scopes.') } }
+  applySafeScopes(v, t.ext['com.figma.scopes'], ctx.issues);
   v.hiddenFromPublishing = t.ext['com.figma.hiddenFromPublishing'] === true;
   const web = (t.ext['com.figma.codeSyntax'] || {}).WEB; if (web) v.setVariableCodeSyntax('WEB', web);
 }
@@ -316,6 +336,9 @@ const BUILDERS = {
 const ORDER = ['Button', 'Input', 'Select', 'Checkbox', 'Card', 'Badge', 'Alert', 'Dialog', 'Tabs', 'Navbar'];
 const TOKEN_PREFIX = { Button: 'button', Input: 'input', Select: 'select', Checkbox: 'checkbox', Card: 'card', Badge: 'badge', Alert: 'alert', Dialog: 'dialog', Tabs: 'tabs', Navbar: 'navbar' };
 
+/* the old proportions flag is deprecated; lock the ratio after the size is final */
+function safeLockAspectRatio(node) { if ('lockAspectRatio' in node && node.width > 0 && node.height > 0) node.lockAspectRatio() }
+function safeUnlockAspectRatio(node) { if ('unlockAspectRatio' in node) node.unlockAspectRatio() }
 const rz = (n, w, h) => n.resize(Math.max(0.01, isFinite(w) ? w : 0.01), Math.max(0.01, isFinite(h) ? h : 0.01));
 
 /* ---------- pages ---------- */
@@ -527,8 +550,8 @@ async function iconComponent(ctx, i, size) {
   const k = size / big;
   if (!(w * k >= 0.01 && h * k >= 0.01)) { node.remove(); throw new Error('the SVG is too thin to show at ' + size + 'px') }
   if (Math.abs(big - size) > 0.001) node.rescale(k);
-  const comp = figma.createComponent(); comp.name = 'icons/' + i.name; rz(comp, size, size); comp.fills = []; comp.clipsContent = false; comp.constrainProportions = true;
-  comp.appendChild(node); node.x = (size - node.width) / 2; node.y = (size - node.height) / 2; node.constrainProportions = true; node.constraints = { horizontal: 'SCALE', vertical: 'SCALE' }; node.name = 'vector';
+  const comp = figma.createComponent(); comp.name = 'icons/' + i.name; rz(comp, size, size); comp.fills = []; comp.clipsContent = false; 
+  comp.appendChild(node); node.x = (size - node.width) / 2; node.y = (size - node.height) / 2; node.constraints = { horizontal: 'SCALE', vertical: 'SCALE' }; node.name = 'vector'; safeLockAspectRatio(node); safeLockAspectRatio(comp);
   return comp;
 }
 async function buildIcons(pack, ctx) {
@@ -622,7 +645,7 @@ async function runLegacy(pack, ctx) {
 async function run(msg) {
   step = 'Reading the zip';
   const pack = msg.pack, o = Object.assign({ variables: true, styles: true, components: true, icons: true, overview: true }, msg.options);
-  const ctx = { iconSize: Number(o.iconSize) === 16 ? 16 : 24, stats: { orphans: 0, iconsSkipped: 0, renamedPage: 0, doc: 0, varsAdded: 0, varsUpdated: 0, aliases: 0, unlinked: 0, textStyles: 0, effectStyles: 0, shadowUses: 0, sets: 0, variants: 0, previews: 0, icons: 0, binds: 0, replaced: 0, overview: 0 }, notes: new Set(), fonts: new Set(), missing: new Set(), reused: [], created: [], cols: {}, maps: {}, modes: {}, pages: {}, type: {}, textStyles: [], effectStyles: [], darkBlocked: false };
+  const ctx = { issues: [], iconSize: Number(o.iconSize) === 16 ? 16 : 24, stats: { orphans: 0, iconsSkipped: 0, renamedPage: 0, doc: 0, varsAdded: 0, varsUpdated: 0, aliases: 0, unlinked: 0, textStyles: 0, effectStyles: 0, shadowUses: 0, sets: 0, variants: 0, previews: 0, icons: 0, binds: 0, replaced: 0, overview: 0 }, notes: new Set(), fonts: new Set(), missing: new Set(), reused: [], created: [], cols: {}, maps: {}, modes: {}, pages: {}, type: {}, textStyles: [], effectStyles: [], darkBlocked: false };
   const report = [];
   if (pack.legacy) {
     ctx.legacy = true; ctx.type = typeTable({});
@@ -655,6 +678,11 @@ async function run(msg) {
   if (s.orphans) report.push(`Cleaned up ${s.orphans} loose variant component${s.orphans === 1 ? '' : 's'} from an earlier run.`);
   if (s.doc) report.push('Documentation on the Design System page.');
   if (s.overview) report.push('Colors, type, shadows, spacing, radii and motion on the Overview page.');
+  if (ctx.issues.length) {
+    console.log('[plugin] ' + ctx.issues.length + ' variable scope issue(s):'); console.table(ctx.issues);
+    const names = ctx.issues.slice(0, 3).map(x => x.name).join(', ');
+    ctx.notes.add(`${ctx.issues.length} variable scope${ctx.issues.length === 1 ? ' was' : 's were'} refused or adjusted (${names}${ctx.issues.length > 3 ? ', and ' + (ctx.issues.length - 3) + ' more' : ''}). Details are in the Figma console under [plugin].`);
+  }
   const notes = [...ctx.notes, ...[...ctx.fonts].map(x => 'Font: ' + x + '. Install it and run the plugin again.')];
   if (ctx.missing.size) notes.push(`${ctx.missing.size} variables the components use were not found, so those layers use plain colors: ${[...ctx.missing].slice(0, 5).join(', ')}${ctx.missing.size > 5 ? '...' : ''}`);
   return { report, notes, stats: s, missing: [...ctx.missing], darkBlocked: ctx.darkBlocked };

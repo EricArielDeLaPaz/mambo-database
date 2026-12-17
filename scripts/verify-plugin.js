@@ -96,7 +96,9 @@ const ui = makeUi();
   ok(byCol('Primitives').every(v => v.hiddenFromPublishing === true), 'Primitives are hidden from publishing');
   ok(byCol('Semantic').concat(byCol('Component')).every(v => v.hiddenFromPublishing === false), 'Semantic and Component are published');
   const quiet = v => v.variableCollectionId === col('Primitives').id || ['duration', 'z', 'breakpoint', 'motion'].includes(v.name.split('/')[0]);
-  ok(vars.filter(quiet).every(v => v.scopes.length === 0 && v.hiddenFromPublishing === true), 'Primitives and code-only tokens (duration, z, breakpoint, motion) have scopes [] and are hidden from publishing');
+  ok(vars.filter(quiet).every(v => v.hiddenFromPublishing === true && (v.resolvedType === 'BOOLEAN' || v.scopes.length === 0)), 'Primitives and code-only tokens (duration, z, breakpoint, motion) have scopes [] and are hidden from publishing');
+  ok(vars.filter(v => v.resolvedType === 'BOOLEAN').every(v => v.scopes.join() === 'ALL_SCOPES'), 'BOOLEAN variables never get a scopes assignment (they keep Figma\'s default)');
+  ok(!last(f1).notes.some(n => /scope/.test(n)), 'a clean run reports no scope issues');
   const uiVars = vars.filter(v => !quiet(v));
   ok(uiVars.length > 150 && uiVars.every(v => v.scopes.length > 0 && !v.scopes.includes('ALL_SCOPES') && v.hiddenFromPublishing === false), 'Semantic and Component variables have narrow scopes and are published (' + uiVars.length + ')');
   const sc = n => JSON.stringify(vars.find(v => v.name === n && v.variableCollectionId !== col('Primitives').id).scopes.slice().sort());
@@ -204,7 +206,7 @@ const ui = makeUi();
   const cnt = dsr.findOne(n => n.name === 'doc-counts').findAll(n => n.name === 'count-value').map(t => Number(t.characters));
   ok(cnt[0] === f1.__variables.length && cnt[1] === 7 && cnt[2] === 4 && cnt[3] === 10 && cnt[4] === 2, 'live counts match the file: ' + cnt);
   const icons = pageOf('Icons'); ok(icons && icons.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length === 2, 'icons/* components created on the Icons page');
-  ok(icons.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).every(c => c.width === 24 && c.height === 24 && c.constrainProportions), 'icons are 24x24 components');
+  ok(icons.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).every(c => c.width === 24 && c.height === 24 && c.targetAspectRatio), 'icons are 24x24 components');
 
   head('7. Second run reuses everything');
   const countObj = f => ({ cols: f.__collections.length, vars: f.__variables.length, tx: f.__textStyles.length, fx: f.__effectStyles.length, sets: stats(f).sets.length, icons: f.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length, frames: f.root.findAll(n => n.name === 'Mambo Components').length, ov: f.root.findAll(n => n.name === 'Mambo Overview').length, doc: f.root.findAll(n => n.name === 'Mambo Design System').length });
@@ -356,7 +358,7 @@ const ui = makeUi();
   if (last(fFl).type === 'done') { audit(fFl, 'flat preset'); const o2 = fFl.root.children.find(p => p.name === 'Overview').findOne(n => n.name === 'overview-effects'); ok(o2 && o2.findAll(n => /^shadow-/.test(n.name)).length === 0, 'Overview shows no shadow cards for Flat') }
 
   head('14. Icons: 0, 1, 150+ at 24px and 16px, hostile shapes, one malformed SVG');
-  const sizeCheck = (f, size, expectN) => { const comps = f.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)); return ok(comps.length === expectN && comps.every(c => c.width === size && c.height === size && c.constrainProportions && c.children.length === 1 && c.children[0].constraints.horizontal === 'SCALE' && Math.max(c.children[0].width, c.children[0].height) <= size + 0.001 && Math.max(c.children[0].width, c.children[0].height) >= size - 0.001 || c.children[0].width * c.children[0].height > 0), `${size}px: ${comps.length} icon components all ${size}x${size} with centered scaled vectors (expected ${expectN})`) };
+  const sizeCheck = (f, size, expectN) => { const comps = f.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)); return ok(comps.length === expectN && comps.every(c => c.width === size && c.height === size && c.targetAspectRatio && c.children.length === 1 && c.children[0].constraints.horizontal === 'SCALE' && Math.max(c.children[0].width, c.children[0].height) <= size + 0.001 && Math.max(c.children[0].width, c.children[0].height) >= size - 0.001 || c.children[0].width * c.children[0].height > 0), `${size}px: ${comps.length} icon components all ${size}x${size} with centered scaled vectors (expected ${expectN})`) };
   const none = await packFrom(stressCode({ icons: [] })); const f0 = await runPlugin({}, msgOf(none.pack, {})); ok(last(f0).type === 'done' && f0.root.children.find(p => p.name === 'Icons').children.length === 0, '0 icons: run completes and the Icons page stays empty');
   const one = await packFrom(stressCode({ icons: [realIcons[0]] })); const f1i = await runPlugin({}, msgOf(one.pack, {})); ok(last(f1i).type === 'done', '1 icon imports'); sizeCheck(f1i, 24, 1);
   const big = await packFrom(stressCode({ icons: realIcons.concat([malformed], hostile) }));
@@ -433,6 +435,15 @@ const ui = makeUi();
   const lg = await runPlugin({}, { type: 'import', pack: { name: 'Legacy', legacy: { color: { primary: { $value: '#1d4ed8' }, ink: { $value: '#111' } }, spacing: { base: { $value: '4px' } }, radius: { md: { $value: '8px' }, none: { $value: '0' } }, shadow: { sm: { $value: { color: { r: 0, g: 0, b: 0, a: 0.2 }, offsetX: '0', offsetY: '1px', blur: '2px', spread: '0' } } }, typography: { body: { $description: 'Body', fontFamily: { $value: 'Inter' }, fontWeight: { $value: [400, 700] } } } }, icons: realIcons.slice(0, 30) }, options: { variables: true, styles: true, icons: true, iconSize: 16 } });
   ok(last(lg).type === 'done' && lg.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length === 30 && lg.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).every(c => c.width === 16), 'legacy tokens.json zip: variables, styles and 30 icons at 16px: ' + (last(lg).message || ''));
   ok(!last(lg).notes.some(n => /were not found/.test(n)), 'legacy run reports no phantom missing variables');
+
+
+  {
+    const bad = JSON.parse(JSON.stringify(sent.pack)), leaf = (o, f) => { for (const k in o) { const v = o[k]; if (v && typeof v === 'object') { if ('$value' in v) f(v); else leaf(v, f) } } };
+    let n = 0; leaf(bad.data.semL, t => { const e = t.$extensions = t.$extensions || {}, ty = e['com.figma.type'] || t.$type; if (n === 0 && ty === 'color') { e['com.figma.scopes'] = ['ALL_SCOPES', 'TEXT_FILL', 'GAP', 'TEXT_FILL']; n = 1 } else if (n === 1 && ty !== 'color' && ty !== 'boolean') { e['com.figma.scopes'] = ['FONT_STYLE']; n = 2 } });
+    const fbad = await runPlugin({}, { type: 'import', pack: bad, options: { variables: true } }), mbad = last(fbad);
+    ok(mbad.type === 'done' && mbad.notes.some(x => /2 variable scopes were refused or adjusted \(/.test(x)), 'bad scope requests are stripped and summarized in one notice with names: ' + mbad.notes.filter(x => /scope/.test(x)).join('|'));
+    ok(fbad.__variables.every(v => v.resolvedType === 'BOOLEAN' || v.scopes.length === 0 || v.scopes.every(x => x !== 'GAP' || v.resolvedType === 'FLOAT')), 'invalid scopes never reach the variable');
+  }
 
   ok(!f1.__messages.some(m => m.type === 'error'), 'zero runtime errors reported');
   finish();
