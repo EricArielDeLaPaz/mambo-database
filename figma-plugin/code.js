@@ -1,6 +1,8 @@
 /* Mambo Database Importer: builds a design system exported from Mambo Database inside the open Figma file.
    It reads only what the interface sends it (the files from your zip). It makes no network requests.
    Written for documentAccess "dynamic-page": every lookup is async and Variable and VariableCollection objects are passed, never id strings. */
+const PLUGIN_BUILD = 'scope-fix-5cc3a5e+marker';
+console.info('[plugin] loaded', PLUGIN_BUILD);
 figma.showUI(__html__, { width: 380, height: 660, themeColors: true });
 
 /* the current step, so an error tells you where it happened */
