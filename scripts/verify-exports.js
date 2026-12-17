@@ -227,6 +227,8 @@ head('9. Figma plugin');
   const m = /(\d+) of (\d+) plugin checks passed/.exec(pv.stdout || '');
   ok(pv.status === 0 && m && m[1] === m[2], 'scripts/verify-plugin.js passes: ' + (m ? m[0] : (pv.stderr || '').slice(0, 200)));
   note(m ? m[0] : 'no result');
+  const mv = cp.spawnSync(process.execPath, [P('scripts/verify-motion.js')], { cwd: root, encoding: 'utf8' }), mm = /(\d+) of (\d+) motion checks passed/.exec(mv.stdout || '');
+  ok(mv.status === 0 && mm && mm[1] === mm[2], 'scripts/verify-motion.js passes: ' + (mm ? mm[0] : (mv.stderr || mv.stdout || '').slice(0, 200)));
 }
 
 console.log(`\n${total - failed} of ${total} checks passed${failed ? `, ${failed} FAILED` : ''}`);
