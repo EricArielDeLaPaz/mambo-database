@@ -82,7 +82,8 @@ async function upsertVariables(col, tokens, ctx) {
 }
 function applyMeta(v, t, ctx) {
   const sc = t.ext['com.figma.scopes'];
-  if (Array.isArray(sc) && sc.length) { try { v.scopes = sc } catch (e) { ctx.notes.add('A variable scope was refused by Figma and left as All scopes.') } }
+  /* an empty list is deliberate: it hides the variable from every property picker */
+  if (Array.isArray(sc)) { try { v.scopes = sc } catch (e) { ctx.notes.add('A variable scope was refused by Figma and left as All scopes.') } }
   v.hiddenFromPublishing = t.ext['com.figma.hiddenFromPublishing'] === true;
   const web = (t.ext['com.figma.codeSyntax'] || {}).WEB; if (web) v.setVariableCodeSyntax('WEB', web);
 }
@@ -148,16 +149,8 @@ async function buildStyles(pack, ctx) {
   }
 }
 
-/* ---------- pages and idempotent regions ---------- */
-async function pageNamed(name) {
-  let p = figma.root.children.find(x => x.name === name && x.type === 'PAGE');
-  if (!p) { p = figma.createPage(); p.name = name }
-  await p.loadAsync(); return p;
-}
-function clearGenerated(page, tag, ctx) { page.children.filter(n => n.getPluginData('mambo') === tag).forEach(n => { n.remove(); ctx.stats.replaced++ }) }
-
 /* ---------- node binding helpers ---------- */
-const need = (ctx, name) => { const v = getVar(ctx, name); if (!v) ctx.missing.add(name); return v };
+const need = (ctx, name) => { if (ctx.legacy) return null; const v = getVar(ctx, name); if (!v) ctx.missing.add(name); return v };
 function fill(ctx, n, name, fallback) {
   const v = name ? need(ctx, name) : null;
   if (v) { n.fills = [figma.variables.setBoundVariableForPaint({ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }, 'color', v)]; ctx.stats.binds++ }
@@ -171,7 +164,7 @@ function stroke(ctx, n, colorName, weightName, weight) {
 }
 function num(ctx, n, field, name, fallback) {
   /* width and height are read-only on Figma nodes: resize() is the only way to set them */
-  if (field === 'width') n.resize(fallback, n.height); else if (field === 'height') n.resize(n.width, fallback); else n[field] = fallback;
+  if (field === 'width') rz(n, fallback, n.height); else if (field === 'height') rz(n, n.width, fallback); else n[field] = fallback;
   const v = need(ctx, name);
   if (v) { n.setBoundVariable(field, v); ctx.stats.binds++ }
 }
@@ -195,7 +188,7 @@ function fillW(n) { n.layoutSizingHorizontal = 'FILL' }
 function stretch(n) { fillW(n); if (n.type === 'TEXT') n.textAutoResize = 'HEIGHT' }
 /* a fixed width with a height that still hugs its content */
 function setWidth(n, w) {
-  n.resize(w, Math.max(n.height, 1));
+  rz(n, w, Math.max(n.height, 1));
   if (n.layoutMode === 'VERTICAL') { n.primaryAxisSizingMode = 'AUTO'; n.counterAxisSizingMode = 'FIXED' } else { n.primaryAxisSizingMode = 'FIXED'; n.counterAxisSizingMode = 'AUTO' }
 }
 async function shadowOn(ctx, n, key) { const st = ctx.effectStyles.find(s => s.name === 'shadow/' + key); if (st) { await n.setEffectStyleIdAsync(st.id); ctx.stats.shadowUses++ } else ctx.notes.add('Shadow style shadow/' + key + ' is missing, so a component has no shadow. Import Styles too.') }
@@ -323,56 +316,283 @@ const BUILDERS = {
 const ORDER = ['Button', 'Input', 'Select', 'Checkbox', 'Card', 'Badge', 'Alert', 'Dialog', 'Tabs', 'Navbar'];
 const TOKEN_PREFIX = { Button: 'button', Input: 'input', Select: 'select', Checkbox: 'checkbox', Card: 'card', Badge: 'badge', Alert: 'alert', Dialog: 'dialog', Tabs: 'tabs', Navbar: 'navbar' };
 
+const rz = (n, w, h) => n.resize(Math.max(0.01, isFinite(w) ? w : 0.01), Math.max(0.01, isFinite(h) ? h : 0.01));
+
+/* ---------- pages ---------- */
+const PAGE_ORDER = ['Design System', 'Overview', 'Icons', 'Components'];
+const VARIANT_NAME = /^[^=,]+=[^,]+(, [^=,]+=[^,]+)*$/;
+async function setupPages(ctx) {
+  step = 'Pages';
+  const root = figma.root, named = n => root.children.find(p => p.type === 'PAGE' && p.name === n), first = root.children[0];
+  /* a blank default Page 1 becomes the Design System page instead of staying behind empty */
+  if (!named('Design System') && first && first.name === 'Page 1') { await first.loadAsync(); if (first.children.length === 0) { first.name = 'Design System'; ctx.stats.renamedPage = 1 } }
+  for (const n of PAGE_ORDER) if (!named(n)) { const p = figma.createPage(); p.name = n }
+  PAGE_ORDER.forEach((n, i) => root.insertChild(i, named(n)));
+  for (const n of PAGE_ORDER) { const p = named(n); await p.loadAsync(); ctx.pages[n] = p }
+}
+/* removes the earlier generated section, and loose variant components left behind by an interrupted run */
+function sweepPage(page, tag, ctx, orphans) {
+  page.children.slice().forEach(n => {
+    const tagged = n.getPluginData('mambo') === tag, orphan = orphans && n.type === 'COMPONENT' && VARIANT_NAME.test(n.name);
+    if (tagged || orphan) { n.remove(); ctx.stats.replaced++; if (orphan && !tagged) ctx.stats.orphans++ }
+  });
+}
+async function pageRoot(ctx, page, tag, name, width) {
+  await figma.setCurrentPageAsync(page); sweepPage(page, tag, ctx, tag === 'components');
+  const r = figma.createFrame(); r.name = name; r.setPluginData('mambo', tag); auto(r, 'VERTICAL', { cross: 'MIN' }); r.clipsContent = false;
+  r.itemSpacing = 64; ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(f => { r[f] = 64 });
+  fill(ctx, r, 'color/surface/canvas', { r: 1, g: 1, b: 1 }); modeOn(ctx, r, 'Light'); page.appendChild(r); setWidth(r, width || 1440); return r;
+}
+/* Light or Dark on a frame, only when that mode really exists in the file */
+function modeOn(ctx, n, mode) {
+  const col = ctx.cols.Semantic, id = ctx.modes.Semantic && ctx.modes.Semantic[mode];
+  if (col && id) { n.setExplicitVariableModeForCollection(col, id); const cc = ctx.cols.Component; if (cc && ctx.modes.Component && ctx.modes.Component[mode]) n.setExplicitVariableModeForCollection(cc, ctx.modes.Component[mode]); return true }
+  return false;
+}
+const BOX = { paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0 };
+function pad(n, v) { Object.keys(BOX).forEach(k => { n[k] = v }) }
+function box(ctx, parent, name, dir, gap, p) { const f = frame(ctx, name, dir, { cross: 'MIN' }); parent.appendChild(f); f.itemSpacing = gap === undefined ? 16 : gap; if (p) pad(f, p); return f }
+function card(ctx, parent, name, dir, gap, p) { const f = box(ctx, parent, name, dir, gap, p === undefined ? 24 : p); fill(ctx, f, 'color/surface/surface', { r: 0.97, g: 0.97, b: 0.97 }); stroke(ctx, f, 'color/border/subtle', 'border-width/1', 1); radius(ctx, f, 'radius/lg', 12); return f }
+async function put(ctx, parent, chars, key, color, name, wide) { const t = await textNode(ctx, chars, key, color, name); parent.appendChild(t); if (wide) stretch(t); return t }
+async function section(ctx, parent, name, title, blurb) { const s = box(ctx, parent, name, 'VERTICAL', 24); fillW(s); await put(ctx, s, title, 'heading', 'color/text/primary', 'title', true); if (blurb) await put(ctx, s, blurb, 'body-small', 'color/text/secondary', 'description', true); return s }
+function wrapRow(ctx, parent, name, gap) { const f = frame(ctx, name, 'HORIZONTAL', { cross: 'MIN' }); parent.appendChild(f); f.layoutWrap = 'WRAP'; f.itemSpacing = gap || 16; f.counterAxisSpacing = gap || 16; fillW(f); return f }
+const cssName = n => '--' + String(n).replace(/\//g, '-');
+const hexOf = t => String((t && t.value && t.value.hex) || '').toUpperCase();
+const pct = v => Math.round(v * 100) + '%';
+
+/* ---------- Design System page: the cover and the documentation ---------- */
+async function buildDoc(pack, ctx) {
+  step = 'Design System page';
+  const d = pack.data, man = d.manifest || {}, page = ctx.pages['Design System'];
+  const root = await pageRoot(ctx, page, 'doc', 'Mambo Design System', 1200);
+  const varCount = Object.values(ctx.maps).reduce((a, m) => a + m.size, 0), tx = (await figma.getLocalTextStylesAsync()).filter(s => /^typography\//.test(s.name)).length, fx = (await figma.getLocalEffectStylesAsync()).filter(s => /^shadow\//.test(s.name)).length;
+  const compPage = ctx.pages.Components, iconPage = ctx.pages.Icons;
+  const sets = compPage.findAll(n => n.type === 'COMPONENT_SET').length, icons = iconPage.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length;
+  const header = card(ctx, root, 'doc-header', 'VERTICAL', 16, 40); fillW(header);
+  await put(ctx, header, pack.name || 'Design system', 'display', 'color/text/primary', 'system-name', true);
+  await put(ctx, header, `Platforms: ${(man.platforms || []).join(', ') || 'not set'}\nIndustries: ${man.industries || 'not set'}\nGrid base: ${man.spacingBase || 4}px\nModes: Light${ctx.modes.Semantic && ctx.modes.Semantic.Dark ? ', Dark' : ' (Dark was not added to this file)'}`, 'body', 'color/text/secondary', 'system-facts', true);
+  const counts = wrapRow(ctx, header, 'doc-counts', 12); counts.name = 'doc-counts';
+  for (const [n, l] of [[varCount, 'variables'], [tx, 'text styles'], [fx, 'shadow styles'], [sets, 'component sets'], [icons, 'icons']]) {
+    const c = box(ctx, counts, 'count', 'VERTICAL', 4, 16); fill(ctx, c, 'color/surface/surface-sunken', { r: 0.93, g: 0.93, b: 0.93 }); radius(ctx, c, 'radius/md', 8);
+    await put(ctx, c, String(n), 'title', 'color/text/primary', 'count-value'); await put(ctx, c, l, 'caption', 'color/text/secondary', 'count-label');
+  }
+  const idx = await section(ctx, root, 'doc-page-index', 'Page index', 'Every page in this file, in order.');
+  for (const [n, t] of [['01 Design System', 'This page: what the system is, the rules, and the component index.'], ['02 Overview', 'Every foundation on canvas: colors in Light and Dark, type, shadows, spacing, radii and motion.'], ['03 Icons', 'Icon components at one base size, grouped by set.'], ['04 Components', 'The ten core component sets with Light and Dark previews.']]) {
+    const r = box(ctx, idx, 'doc-page-row', 'HORIZONTAL', 24); fillW(r); const a = await put(ctx, r, n, 'label', 'color/text/primary', 'page-name'); rz(a, 160, a.height); a.textAutoResize = 'HEIGHT'; await put(ctx, r, t, 'body-small', 'color/text/secondary', 'page-purpose');
+  }
+  const rules = await section(ctx, root, 'doc-section-rules', 'Architecture and token rules');
+  for (const line of [
+    'Three tiers. Primitives (hidden raw ramps and scales) feed Semantic (meaning, with Light and Dark modes), which feeds Component (per component tokens). Bind designs to Component or Semantic variables, never to Primitives.',
+    'Names match code one to one. The variable path with slashes is the CSS variable with hyphens: color/text/primary is --color-text-primary. The same names are in code/tokens.css and code/tokens.ts.',
+    'Theming. Light and Dark are variable modes in Figma and the data-theme="dark" attribute on the root element in code.',
+    `Spacing follows a strict ${man.spacingBase || 4}px grid. The space/1 to space/24 variables are multiples of 4.`,
+    'Accessibility. WCAG 2.2 AA: 4.5:1 for text and 3:1 for UI parts. AAA text is 7:1. Touch targets are 24px minimum (AA) and 44px recommended.',
+    'Scopes. Semantic and Component variables only appear in the picker they belong to (fill, text, stroke, radius, gap, size). Primitives and code-only tokens (duration, z, breakpoint, motion) are hidden from every picker.'])
+    await put(ctx, rules, line, 'body', 'color/text/primary', 'rule', true);
+  const ci = await section(ctx, root, 'doc-component-index', 'Component and handoff index', 'For humans and for AI agents reading this file through Figma MCP (get_metadata, get_design_context, get_screenshot).');
+  const W = [110, 100, 380, 110, 300], cols = ['Figma', 'Code', 'Variant and State props', 'Token prefix', 'Handoff'];
+  const row = async (cells, name, head) => { const r = box(ctx, ci, name, 'HORIZONTAL', 16); for (let i = 0; i < cells.length; i++) { const t = await put(ctx, r, cells[i], head ? 'label' : 'body-small', 'color/text/primary', 'cell'); rz(t, W[i], t.height); t.textAutoResize = 'HEIGHT' } return r };
+  await row(cols, 'doc-component-header', true);
+  for (const c of (man.components || []).filter(x => x.figmaVariants)) {
+    const props = Object.entries(c.figmaVariants).map(([k, v]) => `${k}: ${v.join(', ')}`).join('\n');
+    await row([c.figma, c.code, props, (TOKEN_PREFIX[c.figma] || c.figma.toLowerCase()) + '/*', 'Tokens: code/tokens.css, code/tokens.ts. Rules: ai/AGENTS.md.' + (c.figma === 'Button' ? ' Code Connect: ai/Button.figma.ts.' : '')], 'doc-component-row');
+  }
+  await put(ctx, ci, `Library components in the export: ${(man.library || []).length}. Read ai/component-manifest.json for the full list and token bindings.`, 'caption', 'color/text/secondary', 'doc-note', true);
+  ctx.stats.doc = 1;
+}
+
+/* ---------- Overview page: every foundation on canvas ---------- */
+const COLOR_GROUPS = [['Surfaces', n => /^color\/surface\//.test(n)], ['Text', n => /^color\/text\//.test(n)], ['Borders', n => /^color\/border\//.test(n) || n === 'focus-ring/color'], ['Actions', n => /^color\/action\//.test(n)], ['Feedback', n => /^color\/feedback\//.test(n)], ['Brand and custom', n => /^color\/custom\//.test(n)]];
+async function swatchSide(ctx, parent, mode, name, hex, rgb) {
+  const f = frame(ctx, mode.toLowerCase(), 'HORIZONTAL', { cross: 'MIN' }); parent.appendChild(f);
+  const r = figma.createRectangle(); r.name = 'swatch'; rz(r, 88, 48); RADII.forEach(k => { r[k] = 8 });
+  const v = ctx.maps.Semantic && ctx.maps.Semantic.get(name), real = !!(v && modeOn(ctx, f, mode));
+  if (real) { RADII.forEach(k => num(ctx, r, k, 'radius/md', 8)); fill(ctx, r, name, rgb) } else r.fills = [{ type: 'SOLID', color: rgb }];
+  f.appendChild(r); return f;
+}
+async function buildOverview(pack, ctx) {
+  step = 'Overview: colors';
+  const d = pack.data, page = ctx.pages.Overview, root = await pageRoot(ctx, page, 'overview', 'Mambo Overview', 1440);
+  await put(ctx, root, (pack.name || 'Design system') + ' foundations', 'display', 'color/text/primary', 'overview-title', true);
+  const dark = ctx.modes.Semantic && ctx.modes.Semantic.Dark;
+  /* colors: one card per token, Light and Dark side by side */
+  const light = flatten(d.semL).filter(t => t.type === 'color'), darkMap = new Map(flatten(d.semD || {}).map(t => [t.name, t]));
+  const colors = await section(ctx, root, 'overview-colors', 'Colors', 'Each card shows the Light and Dark value of one Semantic variable, with its CSS variable name.');
+  for (const [label, test] of COLOR_GROUPS) {
+    const items = light.filter(t => test(t.name)); if (!items.length) continue;
+    const g = box(ctx, colors, 'colors-' + label.toLowerCase().replace(/ /g, '-'), 'VERTICAL', 16); fillW(g);
+    await put(ctx, g, `${label} (${items.length})`, 'title', 'color/text/primary', 'group-title');
+    const row = wrapRow(ctx, g, 'swatches', 16);
+    for (const t of items) {
+      const c = box(ctx, row, 'swatch-card', 'VERTICAL', 8, 12); fill(ctx, c, 'color/surface/surface', { r: 0.97, g: 0.97, b: 0.97 }); radius(ctx, c, 'radius/md', 8); stroke(ctx, c, 'color/border/subtle', 'border-width/1', 1);
+      const samples = box(ctx, c, 'samples', 'HORIZONTAL', 8);
+      const dk = darkMap.get(t.name);
+      await swatchSide(ctx, samples, 'Light', t.name, hexOf(t), rgbOf(t.value));
+      await swatchSide(ctx, samples, 'Dark', t.name, hexOf(dk), rgbOf((dk || t).value));
+      const meta = box(ctx, c, 'meta', 'VERTICAL', 2);
+      await put(ctx, meta, t.name, 'label', 'color/text/primary', 'variable-path'); await put(ctx, meta, cssName(t.name), 'caption', 'color/text/secondary', 'css-variable');
+      await put(ctx, meta, `Light ${hexOf(t)}   Dark ${hexOf(dk)}${dark ? '' : ' (not a mode in this file)'}`, 'caption', 'color/text/secondary', 'hex-values');
+    }
+  }
+  step = 'Overview: typography';
+  const styles = d.styles || {}, ty = await section(ctx, root, 'overview-typography', 'Typography', 'Each sample uses the typography text style of the same name.');
+  for (const [k, t] of Object.entries(styles.typography || {})) {
+    const v = t.$value, r = box(ctx, ty, 'type-' + k, 'HORIZONTAL', 32); fillW(r);
+    const sample = await textNode(ctx, 'The quick brown fox jumps over the lazy dog', k, 'color/text/primary', 'sample'); r.appendChild(sample); rz(sample, 640, sample.height); sample.textAutoResize = 'HEIGHT';
+    const size = v.fontSize && v.fontSize.value !== undefined ? v.fontSize.value : v.fontSize, lh = typeof v.lineHeight === 'number' ? pct(v.lineHeight) : (v.lineHeight && v.lineHeight.value + 'px');
+    const m = await put(ctx, r, `typography/${k}\n${v.fontFamily}, ${size}px / ${lh}, weight ${v.fontWeight}, letter-spacing ${(v.letterSpacing && v.letterSpacing.value) || 0}px\n.text-${k}`, 'caption', 'color/text/secondary', 'spec'); rz(m, 420, m.height); m.textAutoResize = 'HEIGHT';
+  }
+  step = 'Overview: shadows';
+  const fx = await section(ctx, root, 'overview-effects', 'Shadows, gradient and focus ring', 'Elevation uses the shadow effect styles. The focus ring uses focus-ring/width, focus-ring/offset and focus-ring/color.');
+  const frow = wrapRow(ctx, fx, 'effects-row', 24);
+  for (const [k, t] of Object.entries(styles.shadow || {})) {
+    const s = t.$value, c = box(ctx, frow, 'shadow-' + k, 'VERTICAL', 16, 24);
+    const surf = frame(ctx, 'elevated', 'VERTICAL', { cross: 'CENTER', main: 'CENTER' }); c.appendChild(surf); rz(surf, 160, 96); surf.primaryAxisSizingMode = 'FIXED'; surf.counterAxisSizingMode = 'FIXED';
+    fill(ctx, surf, 'color/surface/surface-raised', { r: 1, g: 1, b: 1 }); radius(ctx, surf, 'radius/md', 8); await shadowOn(ctx, surf, k);
+    await put(ctx, c, `shadow/${k}\nX ${s.offsetX.value}  Y ${s.offsetY.value}  Blur ${s.blur.value}  Spread ${s.spread.value}\nOpacity ${pct(s.color.alpha)}\n${cssName('shadow/' + k)}`, 'caption', 'color/text/secondary', 'spec');
+  }
+  const grad = styles.gradient && styles.gradient.brand;
+  if (grad) {
+    const c = box(ctx, frow, 'gradient-brand', 'VERTICAL', 16, 24), r = figma.createRectangle(); r.name = 'gradient'; rz(r, 240, 96); RADII.forEach(k => num(ctx, r, k, 'radius/md', 8));
+    const stops = grad.$value.map(s => ({ position: s.position, color: { r: s.color.components[0], g: s.color.components[1], b: s.color.components[2], a: s.color.alpha } }));
+    r.fills = [{ type: 'GRADIENT_LINEAR', gradientTransform: [[0.7071, 0.7071, 0], [-0.7071, 0.7071, 0.5]], gradientStops: stops }]; c.appendChild(r);
+    await put(ctx, c, `gradient/brand\n135deg, ${grad.$value.map(s => hexOf({ value: s.color })).join(' to ')}\n--gradient-brand`, 'caption', 'color/text/secondary', 'spec');
+  }
+  {
+    const c = box(ctx, frow, 'focus-ring', 'VERTICAL', 16, 24), ring = frame(ctx, 'ring', 'HORIZONTAL', { cross: 'CENTER', main: 'CENTER' }); c.appendChild(ring);
+    ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(f => num(ctx, ring, f, 'focus-ring/offset', 2)); radius(ctx, ring, 'radius/md', 8); stroke(ctx, ring, 'focus-ring/color', 'focus-ring/width', 2); ring.strokeAlign = 'OUTSIDE';
+    const inner = figma.createRectangle(); inner.name = 'target'; rz(inner, 120, 40); RADII.forEach(k => num(ctx, inner, k, 'radius/md', 8)); fill(ctx, inner, 'color/action/primary/default', { r: 0.1, g: 0.3, b: 0.85 }); ring.appendChild(inner);
+    const w = d.semL['focus-ring'] || {};
+    await put(ctx, c, `focus-ring\nwidth ${(w.width && w.width.$value.value) || 2}px  offset ${(w.offset && w.offset.$value.value) || 2}px\n--focus-ring-width, --focus-ring-offset, --focus-ring-color`, 'caption', 'color/text/secondary', 'spec');
+  }
+  step = 'Overview: spacing';
+  const prim = d.prim, sp = await section(ctx, root, 'overview-spacing', 'Spacing and touch targets', 'A strict 4px grid. The bars use the space variables.');
+  const spRow = box(ctx, sp, 'space-scale', 'VERTICAL', 8);
+  for (let i = 1; i <= 16; i++) {
+    const t = prim.space && prim.space[String(i)]; if (!t) continue; const r = box(ctx, spRow, 'space-' + i, 'HORIZONTAL', 16); r.counterAxisAlignItems = 'CENTER';
+    const l = await put(ctx, r, `space/${i}  ${t.$value.value}px  ${cssName('space/' + i)}`, 'caption', 'color/text/primary', 'label'); rz(l, 260, l.height); l.textAutoResize = 'HEIGHT';
+    const bar = figma.createRectangle(); bar.name = 'bar'; rz(bar, t.$value.value, 16); num(ctx, bar, 'width', 'space/' + i, t.$value.value); fill(ctx, bar, 'color/action/primary/default', { r: 0.1, g: 0.3, b: 0.85 }); r.appendChild(bar);
+  }
+  const tg = wrapRow(ctx, sp, 'touch-targets', 32);
+  for (const [vn, label] of [['target/min-aa', '24px minimum (WCAG 2.2 AA)'], ['target/recommended', '44px recommended']]) {
+    const c = box(ctx, tg, vn.replace('/', '-'), 'VERTICAL', 12, 16), v = (d.semL.target || {})[vn.split('/')[1]], size = v ? v.$value.value : 24, r = figma.createRectangle(); r.name = 'target-box'; rz(r, size, size);
+    num(ctx, r, 'width', vn, size); num(ctx, r, 'height', vn, size); RADII.forEach(k => { r[k] = 4 }); fill(ctx, r, 'color/action/primary/default', { r: 0.1, g: 0.3, b: 0.85 }); c.appendChild(r);
+    await put(ctx, c, `${vn}\n${label}\n${cssName(vn)}`, 'caption', 'color/text/secondary', 'spec');
+  }
+  step = 'Overview: radii';
+  const rd = await section(ctx, root, 'overview-radii', 'Corner radii and border widths'), rr = wrapRow(ctx, rd, 'radii', 24);
+  for (const n of Object.keys(prim.radius || {})) {
+    const t = prim.radius[n], c = box(ctx, rr, 'radius-' + n, 'VERTICAL', 8), r = figma.createRectangle(); r.name = 'box'; rz(r, 72, 72); RADII.forEach(k => num(ctx, r, k, 'radius/' + n, Math.min(t.$value.value, 36)));
+    fill(ctx, r, 'color/surface/surface-sunken', { r: 0.9, g: 0.9, b: 0.9 }); stroke(ctx, r, 'color/border/strong', 'border-width/1', 1); c.appendChild(r);
+    await put(ctx, c, `radius/${n}\n${t.$value.value >= 9999 ? 'full' : t.$value.value + 'px'}`, 'caption', 'color/text/secondary', 'spec');
+  }
+  const br = wrapRow(ctx, rd, 'border-widths', 24);
+  for (const n of Object.keys(prim['border-width'] || {})) {
+    const t = prim['border-width'][n], c = box(ctx, br, 'border-' + n, 'VERTICAL', 8), r = figma.createRectangle(); r.name = 'box'; rz(r, 72, 72); RADII.forEach(k => { r[k] = 8 }); r.fills = []; stroke(ctx, r, 'color/border/strong', 'border-width/' + n, t.$value.value); c.appendChild(r);
+    await put(ctx, c, `border-width/${n}\n${t.$value.value}px`, 'caption', 'color/text/secondary', 'spec');
+  }
+  step = 'Overview: motion';
+  const mo = await section(ctx, root, 'overview-motion', 'Motion and easing', 'Duration and easing tokens are code only. They are listed here so design and code share the names.');
+  const dr = wrapRow(ctx, mo, 'durations', 16);
+  for (const n of Object.keys(prim.duration || {})) { const t = prim.duration[n], c = card(ctx, dr, 'duration-' + n, 'VERTICAL', 4, 16); await put(ctx, c, `duration/${n}`, 'label', 'color/text/primary', 'name'); await put(ctx, c, `${t.$value.value}s\n${cssName('duration/' + n)}`, 'caption', 'color/text/secondary', 'spec') }
+  const er = wrapRow(ctx, mo, 'easings', 16);
+  for (const [n, t] of Object.entries(styles.easing || {})) {
+    const b = t.$value, c = card(ctx, er, 'easing-' + n, 'VERTICAL', 12, 16);
+    const g = figma.createNodeFromSvg(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80" fill="none"><path d="M4 76 C ${4 + b[0] * 72} ${76 - b[1] * 72} ${4 + b[2] * 72} ${76 - b[3] * 72} 76 4" stroke="#000" stroke-width="3" stroke-linecap="round"/></svg>`);
+    g.name = 'curve'; g.findAll(x => x.type === 'VECTOR').forEach(x => stroke(ctx, x, 'color/action/primary/default', null, 3)); c.appendChild(g);
+    await put(ctx, c, `easing/${n}\ncubic-bezier(${b.join(', ')})\n${cssName('easing/' + n)}`, 'caption', 'color/text/secondary', 'spec');
+  }
+  ctx.stats.overview = 1;
+}
+
+/* ---------- Icons page: one base size, grouped by set ---------- */
+function groupIcons(icons, sets) {
+  const by = new Map(), ids = (sets || []).slice().sort((a, b) => b.length - a.length);
+  icons.forEach(i => { const set = ids.find(s => i.name.startsWith(s + '-')) || (i.name.includes('-') ? i.name.split('-')[0] : 'icons'); if (!by.has(set)) by.set(set, []); by.get(set).push(Object.assign({ label: i.name.slice(set.length + 1) || i.name }, i)) });
+  const out = [];
+  [...by.keys()].sort().forEach(set => {
+    const list = by.get(set).sort((a, b) => a.name.localeCompare(b.name));
+    if (list.length <= 48) { out.push({ title: `${set} (${list.length})`, items: list }); return }
+    /* a large set is split by first letter into ranges of about 36 icons */
+    let cur = [], from = '', last = '';
+    const flush = () => { if (cur.length) out.push({ title: `${set} ${from.toUpperCase()}-${last.toUpperCase()} (${cur.length})`, items: cur }); cur = [] };
+    list.forEach(i => { const ch = (i.label[0] || '#').toLowerCase(); if (cur.length >= 36 && ch !== last) flush(); if (!cur.length) from = ch; cur.push(i); last = ch });
+    flush();
+  });
+  return out;
+}
+async function iconComponent(ctx, i, size) {
+  const node = figma.createNodeFromSvg(i.svg), w = node.width, h = node.height, big = Math.max(w, h);
+  if (!(w > 0 && h > 0 && isFinite(big))) { node.remove(); throw new Error('the SVG has no size') }
+  const k = size / big;
+  if (!(w * k >= 0.01 && h * k >= 0.01)) { node.remove(); throw new Error('the SVG is too thin to show at ' + size + 'px') }
+  if (Math.abs(big - size) > 0.001) node.rescale(k);
+  const comp = figma.createComponent(); comp.name = 'icons/' + i.name; rz(comp, size, size); comp.fills = []; comp.clipsContent = false; comp.constrainProportions = true;
+  comp.appendChild(node); node.x = (size - node.width) / 2; node.y = (size - node.height) / 2; node.constrainProportions = true; node.constraints = { horizontal: 'SCALE', vertical: 'SCALE' }; node.name = 'vector';
+  return comp;
+}
+async function buildIcons(pack, ctx) {
+  step = 'Icons';
+  const page = ctx.pages.Icons, size = ctx.iconSize, root = await pageRoot(ctx, page, 'icons', 'Mambo Icons', 1200);
+  const manifestSets = (pack.data && pack.data.manifest && pack.data.manifest.iconSets) || [];
+  await put(ctx, root, `Icons (${size}px)`, 'display', 'color/text/primary', 'icons-title', true);
+  const groups = groupIcons(pack.icons || [], manifestSets), tiles = [];
+  for (const g of groups) {
+    const sec = await section(ctx, root, 'icons-' + g.title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), g.title), grid = wrapRow(ctx, sec, 'icon-grid', 12);
+    for (const i of g.items) {
+      try {
+        const comp = await iconComponent(ctx, i, size), t = box(ctx, grid, 'icon-tile', 'VERTICAL', 8, 12); t.counterAxisAlignItems = 'CENTER';
+        fill(ctx, t, 'color/surface/surface', { r: 0.97, g: 0.97, b: 0.97 }); radius(ctx, t, 'radius/md', 8); rz(t, 96, 72); t.primaryAxisSizingMode = 'AUTO'; t.counterAxisSizingMode = 'FIXED';
+        t.appendChild(comp); const cap = await textNode(ctx, i.label, 'caption', 'color/text/secondary', 'icon-name'); t.appendChild(cap); rz(cap, 72, cap.height); cap.textAlignHorizontal = 'CENTER'; cap.textAutoResize = 'HEIGHT';
+        ctx.stats.icons++;
+      } catch (e) { ctx.stats.iconsSkipped++; ctx.notes.add(`Icon ${i.name} was skipped: ${String(e && e.message || e)}`); console.warn('[Mambo Importer] icon skipped', i.name, e) }
+    }
+  }
+}
+
+/* ---------- Components page: three sections, spec headers, Light and Dark previews ---------- */
+const CATEGORIES = [['Actions and navigation', ['Button', 'Tabs', 'Navbar']], ['Form controls', ['Input', 'Select', 'Checkbox']], ['Surfaces and feedback', ['Card', 'Badge', 'Alert', 'Dialog']]];
 function combos(props) {
   const keys = Object.keys(props); let out = [{}];
   keys.forEach(k => { out = out.flatMap(o => props[k].map(v => Object.assign({}, o, { [k]: v }))) });
   return out;
 }
 const variantName = (props, p) => Object.keys(props).map(k => `${k}=${p[k]}`).join(', ');
-
 async function buildComponents(pack, ctx) {
   step = 'Components: page and layout';
-  const manifest = pack.data.manifest || {}, byFigma = new Map((manifest.components || []).map(c => [c.figma, c]));
-  await figma.setCurrentPageAsync(ctx.pages.Components); clearGenerated(ctx.pages.Components, 'components', ctx);
+  const manifest = pack.data.manifest || {}, byFigma = new Map((manifest.components || []).map(c => [c.figma, c])), page = ctx.pages.Components;
   ctx.textStyles = await figma.getLocalTextStylesAsync(); ctx.effectStyles = await figma.getLocalEffectStylesAsync();
-  const root = figma.createFrame(); root.name = 'Mambo Components'; root.setPluginData('mambo', 'components'); auto(root, 'VERTICAL', { cross: 'MIN' });
-  root.itemSpacing = 64; ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(f => { root[f] = 64 });
-  fill(ctx, root, 'color/surface/canvas', { r: 1, g: 1, b: 1 }); if (ctx.cols.Semantic && ctx.modes.Semantic.Light) root.setExplicitVariableModeForCollection(ctx.cols.Semantic, ctx.modes.Semantic.Light);
-  ctx.pages.Components.appendChild(root);
-  const heading = async (parent, text, key) => { const h = await textNode(ctx, text, key || 'heading', 'color/text/primary', text); parent.appendChild(h); return h };
-  await heading(root, (pack.name || 'Design system') + ' components', 'display');
+  const root = await pageRoot(ctx, page, 'components', 'Mambo Components', 1440);
+  await put(ctx, root, (pack.name || 'Design system') + ' components', 'display', 'color/text/primary', 'components-title', true);
   ctx.sets = {}; ctx.instance = (setName, vname) => { const s = ctx.sets[setName], c = s && s.children.find(x => x.name === vname); return c ? c.createInstance() : null };
+  const previews = await section(ctx, root, 'theme-previews', 'Theme previews', 'The same live instances in Light and Dark, side by side.'), prevRow = box(ctx, previews, 'theme-preview-row', 'HORIZONTAL', 32);
+  const secs = {}; for (const [title] of CATEGORIES) secs[title] = await section(ctx, root, 'section-' + title.toLowerCase().replace(/ /g, '-'), title);
 
-  for (const figmaName of ORDER) {
+  for (const [title, names] of CATEGORIES) for (const figmaName of names) {
     step = 'Components: ' + figmaName;
-    const mc = byFigma.get(figmaName), props = (mc && mc.figmaVariants) || DEFAULT_SETS[figmaName];
-    const section = frame(ctx, figmaName + ' section', 'VERTICAL', { cross: 'MIN' }); root.appendChild(section); section.itemSpacing = 16;
-    await heading(section, figmaName, 'heading');
-    const comps = [], rows = combos(props), keys = Object.keys(props), cols = props[keys[keys.length - 1]].length;
+    const mc = byFigma.get(figmaName), props = (mc && mc.figmaVariants) || DEFAULT_SETS[figmaName], keys = Object.keys(props), prefix = TOKEN_PREFIX[figmaName];
+    const section_ = box(ctx, secs[title], figmaName + ' section', 'VERTICAL', 16); fillW(section_);
+    const spec = card(ctx, section_, 'spec-header', 'VERTICAL', 4, 16); fillW(spec);
+    await put(ctx, spec, `${figmaName}   code: ${(mc && mc.code) || figmaName}   tokens: ${prefix}/*`, 'label', 'color/text/primary', 'spec-title', true);
+    await put(ctx, spec, keys.map(k => `${k}: ${props[k].join(', ')}`).join('   |   '), 'caption', 'color/text/secondary', 'spec-props', true);
+    const comps = [], rows = combos(props), cols = props[keys[keys.length - 1]].length;
     for (const p of rows) { const c = figma.createComponent(); c.name = variantName(props, p); await BUILDERS[figmaName](ctx, c, p); comps.push(c) }
-    const set = figma.combineAsVariants(comps, section); set.name = figmaName; ctx.sets[figmaName] = set;
-    const gap = 24, pad = 24, cw = Math.max(...comps.map(c => c.width)), ch = Math.max(...comps.map(c => c.height));
-    comps.forEach((c, i) => { c.x = pad + (i % cols) * (cw + gap); c.y = pad + Math.floor(i / cols) * (ch + gap) });
-    set.resize(pad * 2 + cols * cw + (cols - 1) * gap, pad * 2 + Math.ceil(comps.length / cols) * ch + (Math.ceil(comps.length / cols) - 1) * gap);
-    const prefix = TOKEN_PREFIX[figmaName];
+    const set = figma.combineAsVariants(comps, section_); set.name = figmaName; ctx.sets[figmaName] = set;
+    const gap = 24, p0 = 24, cw = Math.max(...comps.map(c => c.width)), ch = Math.max(...comps.map(c => c.height)), nr = Math.ceil(comps.length / cols);
+    comps.forEach((c, i) => { c.x = p0 + (i % cols) * (cw + gap); c.y = p0 + Math.floor(i / cols) * (ch + gap) });
+    rz(set, p0 * 2 + cols * cw + (cols - 1) * gap, p0 * 2 + nr * ch + (nr - 1) * gap);
     set.description = `${figmaName} for ${pack.name || 'this system'}. ${mc ? 'Code component ' + mc.code + (mc.libraryId ? ' (library entry ' + mc.libraryId + ')' : '') + '. ' : ''}Variants: ${keys.map(k => k + ' ' + props[k].join(', ')).join('; ')}. Bound to the Component variables ${prefix}/* and the Semantic variables behind them. Generated by Mambo Database Importer.`;
     ctx.stats.sets++; ctx.stats.variants += comps.length;
     if (figmaName === 'Tabs') {
-      const bar = frame(ctx, 'Tab Bar', 'HORIZONTAL', { cross: 'MAX' }); section.appendChild(bar); num(ctx, bar, 'itemSpacing', 'tabs/gap', 8); stroke(ctx, bar, 'tabs/border', 'border-width/1', 1);
+      const bar = frame(ctx, 'Tab Bar', 'HORIZONTAL', { cross: 'MAX' }); section_.appendChild(bar); num(ctx, bar, 'itemSpacing', 'tabs/gap', 8); stroke(ctx, bar, 'tabs/border', 'border-width/1', 1);
       for (const n of ['Selected', 'Default', 'Default']) { const i = ctx.instance('Tabs', 'State=' + n); if (i) bar.appendChild(i) }
     }
   }
 
   step = 'Components: Light and Dark preview';
-  /* Light and Dark previews: the same live instances, one frame per mode */
-  const prev = frame(ctx, 'Theme preview section', 'VERTICAL', { cross: 'MIN' }); root.appendChild(prev); prev.itemSpacing = 16;
-  await heading(prev, 'Light and Dark preview', 'heading');
-  const row = frame(ctx, 'Theme preview', 'HORIZONTAL', { cross: 'MIN' }); prev.appendChild(row); row.itemSpacing = 32;
   const makePreview = async mode => {
-    const f = frame(ctx, 'Preview ' + mode, 'VERTICAL', { cross: 'MIN' }); row.appendChild(f); f.itemSpacing = 24; radius(ctx, f, 'card/radius', 12);
-    ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(x => { f[x] = 32 }); fill(ctx, f, 'color/surface/canvas', { r: 1, g: 1, b: 1 });
-    f.setExplicitVariableModeForCollection(ctx.cols.Semantic, ctx.modes.Semantic[mode]);
-    if (ctx.cols.Component && ctx.modes.Component[mode]) f.setExplicitVariableModeForCollection(ctx.cols.Component, ctx.modes.Component[mode]);
+    const f = frame(ctx, 'Preview ' + mode, 'VERTICAL', { cross: 'MIN' }); prevRow.appendChild(f); f.itemSpacing = 24; radius(ctx, f, 'card/radius', 12);
+    pad(f, 32); fill(ctx, f, 'color/surface/canvas', { r: 1, g: 1, b: 1 }); stroke(ctx, f, 'color/border/subtle', 'border-width/1', 1); modeOn(ctx, f, mode);
     f.appendChild(await textNode(ctx, mode + ' mode', 'label', 'color/text/secondary', 'mode label'));
     for (const [s, v] of [['Button', 'Variant=Primary, State=Default'], ['Input', 'State=Default'], ['Card', 'Variant=Default'], ['Badge', 'Variant=Success'], ['Alert', 'Variant=Info']]) { const i = ctx.instance(s, v); if (i) f.appendChild(i) }
     ctx.stats.previews++;
@@ -380,46 +600,6 @@ async function buildComponents(pack, ctx) {
   if (ctx.cols.Semantic && ctx.modes.Semantic.Light) await makePreview('Light');
   if (ctx.cols.Semantic && ctx.modes.Semantic.Dark) await makePreview('Dark'); else ctx.notes.add('The Dark preview frame was skipped because the file has no Dark mode.');
   figma.viewport.scrollAndZoomIntoView([root]);
-}
-
-/* ---------- color and theme overview ---------- */
-async function buildOverview(pack, ctx) {
-  step = 'Overview';
-  const page = ctx.pages.Overview; await figma.setCurrentPageAsync(page); clearGenerated(page, 'overview', ctx);
-  ctx.textStyles = ctx.textStyles || await figma.getLocalTextStylesAsync();
-  const sem = { Light: flatten(pack.data.semL).filter(t => t.type === 'color'), Dark: flatten(pack.data.semD).filter(t => t.type === 'color') };
-  const root = figma.createFrame(); root.name = 'Mambo Color and Theme Overview'; root.setPluginData('mambo', 'overview'); auto(root, 'HORIZONTAL', { cross: 'MIN' }); noFill(root); root.itemSpacing = 48; page.appendChild(root);
-  for (const mode of ['Light', 'Dark']) {
-    const f = frame(ctx, mode + ' colors', 'VERTICAL', { cross: 'MIN' }); root.appendChild(f); f.itemSpacing = 16; ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(x => { f[x] = 32 }); setWidth(f, 720);
-    const hasVars = ctx.maps.Semantic && ctx.cols.Semantic && ctx.modes.Semantic && ctx.modes.Semantic[mode], first = sem[mode][0];
-    f.fills = [{ type: 'SOLID', color: first ? rgbOf(((sem[mode].find(t => t.name === 'color/surface/canvas') || first).value)) : { r: 1, g: 1, b: 1 } }];
-    if (hasVars) { const bg = ctx.maps.Semantic.get('color/surface/canvas'); if (bg) { f.fills = [figma.variables.setBoundVariableForPaint({ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }, 'color', bg)]; ctx.stats.binds++ } f.setExplicitVariableModeForCollection(ctx.cols.Semantic, ctx.modes.Semantic[mode]) }
-    const ink = mode === 'Light' ? 'color/text/primary' : 'color/text/primary';
-    const head = await textNode(ctx, mode + ' mode', 'heading', hasVars ? ink : '', mode + ' heading'); if (!hasVars) head.fills = [{ type: 'SOLID', color: mode === 'Light' ? { r: 0.1, g: 0.1, b: 0.1 } : { r: 0.95, g: 0.95, b: 0.95 } }]; f.appendChild(head);
-    const grid = frame(ctx, 'swatches', 'HORIZONTAL', { cross: 'MIN' }); grid.layoutWrap = 'WRAP'; grid.itemSpacing = 16; grid.counterAxisSpacing = 16; f.appendChild(grid); fillW(grid);
-    for (const t of sem[mode]) {
-      const card = frame(ctx, t.name.replace(/^color\//, ''), 'VERTICAL', { cross: 'MIN' }); card.itemSpacing = 4; grid.appendChild(card);
-      const r = figma.createRectangle(); r.name = 'swatch'; r.resize(96, 48); r.cornerRadius = 8;
-      const v = hasVars && ctx.maps.Semantic.get(t.name);
-      if (v) { RADII.forEach(k => num(ctx, r, k, 'radius/md', 8)); r.fills = [figma.variables.setBoundVariableForPaint({ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }, 'color', v)]; ctx.stats.binds++ } else r.fills = [{ type: 'SOLID', color: rgbOf(t.value) }];
-      card.appendChild(r);
-      const lab = await textNode(ctx, t.name.replace(/^color\//, '') + '\n' + String(t.value.hex || '').toUpperCase(), 'caption', hasVars ? 'color/text/secondary' : '', 'label'); if (!hasVars) lab.fills = [{ type: 'SOLID', color: mode === 'Light' ? { r: 0.2, g: 0.2, b: 0.2 } : { r: 0.9, g: 0.9, b: 0.9 } }];
-      card.appendChild(lab); lab.resize(96, 20); lab.textAutoResize = 'HEIGHT';
-    }
-  }
-  figma.viewport.scrollAndZoomIntoView([root]); ctx.stats.overview = 1;
-}
-
-/* ---------- icons ---------- */
-async function buildIcons(pack, ctx) {
-  step = 'Icons';
-  const page = ctx.pages.Icons; await figma.setCurrentPageAsync(page); clearGenerated(page, 'icons', ctx);
-  const root = figma.createFrame(); root.name = 'Mambo Icons'; root.setPluginData('mambo', 'icons'); auto(root, 'HORIZONTAL', { cross: 'MIN' }); root.layoutWrap = 'WRAP'; setWidth(root, 640);
-  root.itemSpacing = 24; root.counterAxisSpacing = 24; ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(x => { root[x] = 32 }); root.fills = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }]; page.appendChild(root);
-  for (const i of pack.icons || []) {
-    try { const node = figma.createNodeFromSvg(i.svg), comp = figma.createComponentFromNode(node); comp.name = 'icons/' + i.name; root.appendChild(comp); ctx.stats.icons++ }
-    catch (e) { ctx.notes.add(`Icon ${i.name} could not be read.`) }
-  }
 }
 
 /* ---------- older zips: one tokens.json ---------- */
@@ -442,30 +622,39 @@ async function runLegacy(pack, ctx) {
 async function run(msg) {
   step = 'Reading the zip';
   const pack = msg.pack, o = Object.assign({ variables: true, styles: true, components: true, icons: true, overview: true }, msg.options);
-  const ctx = { stats: { varsAdded: 0, varsUpdated: 0, aliases: 0, unlinked: 0, textStyles: 0, effectStyles: 0, shadowUses: 0, sets: 0, variants: 0, previews: 0, icons: 0, binds: 0, replaced: 0, overview: 0 }, notes: new Set(), fonts: new Set(), missing: new Set(), reused: [], created: [], cols: {}, maps: {}, modes: {}, pages: {}, type: {}, textStyles: [], effectStyles: [], darkBlocked: false };
+  const ctx = { iconSize: Number(o.iconSize) === 16 ? 16 : 24, stats: { orphans: 0, iconsSkipped: 0, renamedPage: 0, doc: 0, varsAdded: 0, varsUpdated: 0, aliases: 0, unlinked: 0, textStyles: 0, effectStyles: 0, shadowUses: 0, sets: 0, variants: 0, previews: 0, icons: 0, binds: 0, replaced: 0, overview: 0 }, notes: new Set(), fonts: new Set(), missing: new Set(), reused: [], created: [], cols: {}, maps: {}, modes: {}, pages: {}, type: {}, textStyles: [], effectStyles: [], darkBlocked: false };
   const report = [];
   if (pack.legacy) {
+    ctx.legacy = true; ctx.type = typeTable({});
     await runLegacy(pack, ctx);
-    if (o.icons && (pack.icons || []).length) { ctx.pages.Icons = await pageNamed('Icons'); await buildIcons(pack, ctx) }
+    if (o.icons && (pack.icons || []).length) { await setupPages(ctx); ctx.textStyles = await figma.getLocalTextStylesAsync(); ctx.effectStyles = []; await buildIcons(pack, ctx); await figma.setCurrentPageAsync(ctx.pages.Icons) }
   } else {
     const d = pack.data;
     ctx.type = typeTable(d.styles);
+    if (o.components || o.icons || o.overview) await setupPages(ctx);
     if (o.variables) await buildVariables(pack, ctx);
     await loadExisting(ctx);
     if (o.styles) await buildStyles(pack, ctx);
+    ctx.textStyles = await figma.getLocalTextStylesAsync(); ctx.effectStyles = await figma.getLocalEffectStylesAsync();
     if (o.components) {
+      step = 'Components';
       if (!ctx.maps.Component || !ctx.maps.Semantic) throw new Error('The components need the Semantic and Component variables. Tick Variables, or import the figma folder first.');
-      ctx.pages.Components = await pageNamed('Components'); await buildComponents(pack, ctx);
+      await buildComponents(pack, ctx);
     }
-    if (o.icons && (pack.icons || []).length) { ctx.pages.Icons = await pageNamed('Icons'); await buildIcons(pack, ctx) }
-    if (o.overview && d.semL) { ctx.pages.Overview = await pageNamed('Overview'); await buildOverview(pack, ctx) }
+    if (o.icons && (pack.icons || []).length) await buildIcons(pack, ctx);
+    if (o.overview && d.semL) await buildOverview(pack, ctx);
+    /* the documentation page is built last so its live counts are right */
+    if (o.overview || o.components) await buildDoc(pack, ctx);
+    if (ctx.pages['Design System']) await figma.setCurrentPageAsync(ctx.pages['Design System']);
   }
   const s = ctx.stats;
   if (s.varsAdded + s.varsUpdated) report.push(`Variables: ${s.varsAdded} added, ${s.varsUpdated} updated${ctx.created.length ? '. Created ' + ctx.created.join(', ') : ''}${ctx.reused.length ? '. Reused ' + ctx.reused.join(', ') : ''}. ${s.aliases} alias links${s.unlinked ? ', ' + s.unlinked + ' without a target' : ''}.`);
   if (s.textStyles || s.effectStyles) report.push(`Styles: ${s.textStyles} text, ${s.effectStyles} shadow.`);
   if (s.sets) report.push(`Components: ${s.sets} component sets (${s.variants} variants) with ${s.binds} variable bindings, plus ${s.previews} theme preview frame${s.previews === 1 ? '' : 's'}${s.replaced ? '. Replaced the earlier generated section' : ''}.`);
-  if (s.icons) report.push(`Icons: ${s.icons} components on the Icons page.`);
-  if (s.overview) report.push('Color and theme overview on the Overview page.');
+  if (s.icons) report.push(`Icons: ${s.icons} components at ${ctx.iconSize}px on the Icons page${s.iconsSkipped ? ', ' + s.iconsSkipped + ' skipped' : ''}.`);
+  if (s.orphans) report.push(`Cleaned up ${s.orphans} loose variant component${s.orphans === 1 ? '' : 's'} from an earlier run.`);
+  if (s.doc) report.push('Documentation on the Design System page.');
+  if (s.overview) report.push('Colors, type, shadows, spacing, radii and motion on the Overview page.');
   const notes = [...ctx.notes, ...[...ctx.fonts].map(x => 'Font: ' + x + '. Install it and run the plugin again.')];
   if (ctx.missing.size) notes.push(`${ctx.missing.size} variables the components use were not found, so those layers use plain colors: ${[...ctx.missing].slice(0, 5).join(', ')}${ctx.missing.size > 5 ? '...' : ''}`);
   return { report, notes, stats: s, missing: [...ctx.missing], darkBlocked: ctx.darkBlocked };

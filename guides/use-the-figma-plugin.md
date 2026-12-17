@@ -1,7 +1,7 @@
 ---
 id: use-the-figma-plugin
 title: Add your design system to Figma with the plugin
-summary: Export your system from the Design Systems tab and let the Mambo Database Importer plugin add its variables, shadow and text styles, icons and a color overview to a Figma file, while the same zip still serves your AI assistant and your website build.
+summary: Export your system from the Design Systems tab and let the Mambo Database Importer plugin add its variables, shadow and text styles, icons and a documentation and visual specimens to a Figma file, while the same zip still serves your AI assistant and your website build.
 topic: Setup
 level: Beginner
 order: 16
@@ -34,11 +34,14 @@ The Design Systems tab can export **Everything (.zip)**. The zip holds Figma var
 ## What you get in Figma
 - Three variable collections: `Primitives` (one mode), `Semantic` and `Component` (Light and Dark). Semantic variables link to Primitives and Component variables link to Semantic, so changing a primitive flows through everything.
 - Text styles `typography/*` and effect styles `shadow/*`.
-- A `Components` page with Button, Input, Select, Checkbox, Card, Badge, Alert, Dialog, Tabs and Navbar as component sets, plus a Light frame and a Dark frame showing live instances side by side.
-- Icon components named `icons/*` on an `Icons` page.
-- An `Overview` page with Light and Dark color swatches.
+- Four pages in a fixed order: `Design System`, `Overview`, `Icons`, `Components`. A blank default Page 1 is renamed to Design System.
+- `Design System`: documentation for people and AI. A header with live counts, a page index, the token rules (three tiers, names that match code, Light and Dark, the 4px grid, WCAG 2.2 AA and AAA, 24px and 44px targets) and a component index with Figma MCP and Code Connect notes.
+- `Overview`: every color with Light and Dark samples, the CSS variable and hex, typography specimens using the real text styles, shadows, the brand gradient, the focus ring, spacing bars, touch targets, corner radii, border widths and motion tokens.
+- `Icons`: components named `icons/*` at 24px (or 16px if you choose it), scaled and centered, grouped by icon set. An icon that cannot be read is skipped with a notice.
+- `Components`: Light and Dark theme previews first, then Button, Tabs and Navbar, Input, Select and Checkbox, and Card, Badge, Alert and Dialog as component sets, each with a spec header above it.
+- Strict variable scopes: Primitives and code-only tokens are hidden, and every other variable appears only in the picker it belongs to.
 
-Run it again after you change your system. Variables and styles with the same name are updated, and the generated Components, Icons and Overview sections are replaced rather than duplicated.
+Run it again after you change your system. Variables and styles with the same name are updated, and the generated Design System, Overview, Icons and Components sections are replaced rather than duplicated.
 
 ## Fonts and plans
 If a font is not installed on your computer, the plugin uses Inter and tells you. Install the font, then run the plugin again. If your Figma plan allows one mode per collection, the plugin imports Light and tells you that Dark was skipped.

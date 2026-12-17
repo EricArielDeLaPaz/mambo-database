@@ -50,9 +50,9 @@ async function load(file){
       const sets=data.manifest?data.manifest.components.filter(c=>c.figmaVariants).length:0,cs=data.styles||{};
       opts.push(['variables','Variables','Primitives '+count(data.prim)+', Semantic '+count(data.semL)+' (Light and Dark), Component '+count(data.compL)+' (Light and Dark)',count(data.prim)>0]);
       opts.push(['styles','Styles',keys(cs.typography)+' text styles, '+keys(cs.shadow)+' shadow styles',keys(cs.typography)+keys(cs.shadow)>0]);
-      opts.push(['components','Core components',(sets||10)+' Auto Layout component sets on a Components page, with Light and Dark previews',true]);
+      opts.push(['components','Core components',(sets||10)+' Auto Layout component sets on a Components page, with spec headers and Light and Dark previews',true]);
       opts.push(['icons','Icons',icons.length+' icons',icons.length>0]);
-      opts.push(['overview','Color and theme overview','Light and Dark swatches side by side',true]);
+      opts.push(['overview','Overview and documentation','Overview page (colors in Light and Dark, type, shadows, spacing, radii, motion) and the Design System page',true]);
       $('#kind').textContent='Full design system pack';
     }else{
       pack={name:title,legacy:JSON.parse(files[tk]),icons};
@@ -64,12 +64,13 @@ async function load(file){
     }
     $('#nm').textContent=pack.name;const box=$('#opts');box.innerHTML='';
     opts.forEach(([id,label,detail,ok])=>{const l=document.createElement('label');l.className='opt';const i=document.createElement('input');i.type='checkbox';i.id='o-'+id;i.checked=ok;i.disabled=!ok;const d=document.createElement('span');d.textContent=label;const sm=document.createElement('small');sm.textContent=detail;d.appendChild(sm);l.append(i,d);box.appendChild(l)});
+    if(icons.length){const l=document.createElement('label');l.className='opt';const d=document.createElement('span');d.textContent='Icon base size';const sel=document.createElement('select');sel.id='icon-size';[['24','24px (default)'],['16','16px']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.appendChild(o)});const sm=document.createElement('small');sm.textContent='Each icon is scaled to fit, centered, in a square component of this size';d.appendChild(sm);l.append(d,sel);box.appendChild(l)}
     $('#sum').hidden=false;st('');$('#go').focus();
   }catch(err){pack=null;$('#sum').hidden=true;st(err.message,'bad')}}
 $('#pick').onclick=()=>$('#f').click();$('#f').onchange=e=>e.target.files[0]&&load(e.target.files[0]);
 const dr=$('#drop');dr.ondragover=e=>e.preventDefault();dr.ondrop=e=>{e.preventDefault();e.dataTransfer.files[0]&&load(e.dataTransfer.files[0])};
-$('#go').onclick=()=>{const options={};['variables','styles','components','icons','overview'].forEach(k=>{const i=document.getElementById('o-'+k);options[k]=!!(i&&i.checked)});
-  if(!Object.values(options).some(Boolean)){st('Tick at least one item.','bad');return}
+$('#go').onclick=()=>{const options={};const is=document.getElementById('icon-size');options.iconSize=is&&Number(is.value)===16?16:24;['variables','styles','components','icons','overview'].forEach(k=>{const i=document.getElementById('o-'+k);options[k]=!!(i&&i.checked)});
+  if(!['variables','styles','components','icons','overview'].some(k=>options[k])){st('Tick at least one item.','bad');return}
   $('#go').disabled=true;st('Building. Large systems can take a minute...');parent.postMessage({pluginMessage:{type:'import',pack,options}},'*')};
 onmessage=e=>{const m=e.data.pluginMessage;if(!m)return;$('#go').disabled=false;
   if(m.type==='done'){$('#sum').hidden=true;const t=document.createElement('div');t.innerHTML='<b class="ok">Done.</b>';const ul=document.createElement('ul');m.report.forEach(x=>{const li=document.createElement('li');li.textContent=x;ul.appendChild(li)});$('#st').className='';$('#st').textContent='';$('#st').append(t,ul);

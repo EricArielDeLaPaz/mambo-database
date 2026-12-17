@@ -26,6 +26,30 @@ if (!fs.existsSync(P('dist/skill/mambo-database'))) note('note: there is no mamb
 const { loadSite } = require('./lib/site-sandbox.js');
 const { run, ls, ctx, src } = loadSite();
 
+
+/* the scope Figma should show each UI-facing variable under (Figma's VariableScope values per resolved type) */
+const ALLOWED = { COLOR: ['ALL_FILLS', 'FRAME_FILL', 'SHAPE_FILL', 'TEXT_FILL', 'STROKE_COLOR', 'EFFECT_COLOR'], FLOAT: ['CORNER_RADIUS', 'WIDTH_HEIGHT', 'GAP', 'OPACITY', 'STROKE_FLOAT', 'EFFECT_FLOAT', 'FONT_WEIGHT', 'FONT_SIZE', 'LINE_HEIGHT', 'LETTER_SPACING', 'PARAGRAPH_SPACING', 'PARAGRAPH_INDENT'], STRING: ['TEXT_CONTENT', 'FONT_FAMILY', 'FONT_STYLE'] };
+function scopeWant(id, type) {
+  const seg = id.split('/'), leaf = seg[seg.length - 1], top = seg[0], FILL = ['FRAME_FILL', 'SHAPE_FILL'];
+  if (type === 'color') {
+    if (top === 'color') { const g = seg[1]; if (g === 'custom') return null; if (g === 'surface') return FILL; if (g === 'text') return ['TEXT_FILL']; if (g === 'border') return ['STROKE_COLOR']; if (g === 'action') return leaf === 'text' ? ['TEXT_FILL'] : FILL; if (g === 'feedback') return leaf === 'bg' ? FILL : leaf === 'border' ? ['STROKE_COLOR'] : leaf === 'text' ? ['TEXT_FILL'] : ['SHAPE_FILL', 'STROKE_COLOR'] }
+    if (top === 'focus-ring') return ['STROKE_COLOR'];
+    if (leaf === 'indicator' || leaf === 'scrim') return FILL;
+    if (leaf === 'check' || leaf === 'icon') return ['SHAPE_FILL', 'STROKE_COLOR'];
+    if (/^border/.test(leaf)) return ['STROKE_COLOR'];
+    if (/^text|-text$|^placeholder$|^link$/.test(leaf)) return ['TEXT_FILL'];
+    if (/^bg|-bg$/.test(leaf)) return FILL;
+    return null;
+  }
+  if (type === 'dimension') {
+    if (leaf === 'radius') return ['CORNER_RADIUS'];
+    if (top === 'focus-ring') return leaf === 'width' ? ['STROKE_FLOAT'] : ['EFFECT_FLOAT'];
+    if (top === 'target' || ['min-height', 'height', 'size', 'target'].includes(leaf)) return ['WIDTH_HEIGHT'];
+    if (['padding', 'padding-x', 'gap'].includes(leaf)) return ['GAP'];
+  }
+  return null;
+}
+
 /* the three systems */
 head('2. Systems');
 const legacy = { folders: ['Unsorted', 'Work'], active: 'old1', systems: [{ id: 'old1', name: 'Legacy & Co', folder: 'Work', platforms: ['desktop', 'mobile-app'], industry: 'finance', colors: [{ id: 'a', name: 'Background', hex: '#fffaf0', role: 'Background' }, { id: 'b', name: 'Text', hex: '#1a1a1a', role: 'Text' }, { id: 'c', name: 'Primary', hex: '#0b5fff', role: 'Primary' }, { id: 'd', name: 'Danger', hex: '#c0262d', role: 'Danger' }, { id: 'e', name: 'Brand teal', hex: '#0f766e', role: 'Other' }, { id: 'f', name: 'Border', hex: '#8a8a8a', role: 'Border' }], fonts: [{ id: 'f1', role: 'Body', family: 'Inter', weights: '400,700' }], states: ['default', 'focus'], spacing: 8, radii: '6, 12', shadows: [], components: [{ id: 'button', states: ['hover', 'focus'] }], icons: [] }] };
@@ -81,7 +105,11 @@ for (const [k, s] of Object.entries(systems)) {
         else if (t.$type === 'fontFamily') ok(typeof v === 'string' && !v.includes(','), w + ': font family is not one string');
         else ok(typeof v === 'number', w + ': number is not scalar');
         ok(!Array.isArray(v), w + ': array value');
-        ok(Array.isArray(e['com.figma.scopes']) && e['com.figma.scopes'].length > 0, w + ': empty or missing com.figma.scopes');
+        const sc = e['com.figma.scopes'], quiet = n.startsWith('01-') || ['duration', 'z', 'breakpoint', 'motion'].includes(id.split('/')[0]);
+        ok(Array.isArray(sc), w + ': missing com.figma.scopes');
+        if (quiet) { ok(Array.isArray(sc) && sc.length === 0 && e['com.figma.hiddenFromPublishing'] === true, w + ': primitives and code-only tokens need scopes [] and hiddenFromPublishing true'); }
+        else { ok(Array.isArray(sc) && sc.length > 0 && !sc.includes('ALL_SCOPES') && sc.every(x => ALLOWED[t.$type === 'color' ? 'COLOR' : t.$type === 'fontFamily' ? 'STRING' : 'FLOAT'].includes(x)), w + ': UI variables need narrow valid scopes, got ' + JSON.stringify(sc));
+          const want = scopeWant(id, t.$type, n); if (want) ok(JSON.stringify(sc.slice().sort()) === JSON.stringify(want.slice().sort()), `${w}: scopes ${JSON.stringify(sc)} should be ${JSON.stringify(want)}`) }
         ok(typeof (e['com.figma.codeSyntax'] || {}).WEB === 'string', w + ': missing codeSyntax.WEB');
         ok(n.startsWith('01-') === (e['com.figma.hiddenFromPublishing'] === true), w + ': hiddenFromPublishing');
       }

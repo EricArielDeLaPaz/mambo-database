@@ -44,8 +44,10 @@ function createFigma(opts = {}) {
         },
         setVariableCodeSyntax(platform, value) { if (!['WEB', 'ANDROID', 'iOS'].includes(platform)) fail('Bad code syntax platform ' + platform); if (typeof value !== 'string' || !value) fail('Bad code syntax value'); v.codeSyntax[platform] = value },
         remove() { variables.splice(variables.indexOf(v), 1) } };
+      /* Figma's VariableScope values, by resolved type. An empty list hides the variable from every picker. */
+      const SCOPES = { COLOR: ['ALL_SCOPES', 'ALL_FILLS', 'FRAME_FILL', 'SHAPE_FILL', 'TEXT_FILL', 'STROKE_COLOR', 'EFFECT_COLOR'], FLOAT: ['ALL_SCOPES', 'TEXT_CONTENT', 'CORNER_RADIUS', 'WIDTH_HEIGHT', 'GAP', 'OPACITY', 'STROKE_FLOAT', 'EFFECT_FLOAT', 'FONT_WEIGHT', 'FONT_SIZE', 'LINE_HEIGHT', 'LETTER_SPACING', 'PARAGRAPH_SPACING', 'PARAGRAPH_INDENT'], STRING: ['ALL_SCOPES', 'TEXT_CONTENT', 'FONT_FAMILY', 'FONT_STYLE'], BOOLEAN: ['ALL_SCOPES'] };
       let scopes = ['ALL_SCOPES'];
-      Object.defineProperty(v, 'scopes', { get: () => scopes, set: s => { if (!Array.isArray(s) || !s.length) fail('Variable scopes must be a non-empty array'); s.forEach(x => { if (!VALID_SCOPES.has(x)) fail('Bad scope ' + x) }); const ok = { COLOR: /FILL|STROKE|EFFECT_COLOR|ALL_SCOPES/, FLOAT: /CORNER|WIDTH|GAP|STROKE_FLOAT|EFFECT_FLOAT|OPACITY|FONT_SIZE|FONT_WEIGHT|LINE_HEIGHT|LETTER|PARAGRAPH|ALL_SCOPES/, STRING: /TEXT_CONTENT|FONT_FAMILY|FONT_STYLE|ALL_SCOPES/, BOOLEAN: /ALL_SCOPES/ }[type]; s.forEach(x => { if (!ok.test(x)) fail('Scope ' + x + ' is not valid for ' + type) }); scopes = s.slice() } });
+      Object.defineProperty(v, 'scopes', { get: () => scopes, set: s => { if (!Array.isArray(s)) fail('Variable scopes must be an array'); s.forEach(x => { if (!SCOPES[type].includes(x)) fail('Scope ' + x + ' is not a valid VariableScope for ' + type + ' variables') }); if (new Set(s).size !== s.length) fail('Duplicate scope'); if (s.includes('ALL_SCOPES') && s.length > 1) fail('ALL_SCOPES cannot be combined with other scopes'); if (s.includes('ALL_FILLS') && (s.includes('FRAME_FILL') || s.includes('SHAPE_FILL') || s.includes('TEXT_FILL'))) fail('ALL_FILLS cannot be combined with FRAME_FILL, SHAPE_FILL or TEXT_FILL'); scopes = s.slice() } });
       const cs = {}; Object.defineProperty(v, 'codeSyntax', { get: () => cs, set: () => { throw new TypeError('no setter for property codeSyntax') }, enumerable: true });
       ['id', 'resolvedType', 'variableCollectionId', 'valuesByMode'].forEach(k => { const val = v[k]; Object.defineProperty(v, k, { get: () => val, set: () => { throw new TypeError('no setter for property ' + k) }, enumerable: true }) });
       Object.preventExtensions(v); variables.push(v); collection.variableIds.push(v.id); return v;
@@ -61,17 +63,29 @@ function createFigma(opts = {}) {
 
   /* styles */
   const textStyles = [], effectStyles = [];
-  const mkStyle = (kind, list) => { const s = { id: nid('S'), type: kind, name: 'Style', remove() { list.splice(list.indexOf(s), 1) } }; if (kind === 'TEXT') { let fn = { family: 'Inter', style: 'Regular' }; Object.defineProperty(s, 'fontName', { get: () => fn, set: f => { if (!loaded.has(f.family + '|' + f.style)) fail('Cannot set fontName of style ' + s.name + ': font ' + f.family + ' ' + f.style + ' not loaded'); fn = f } }); s.fontSize = 12; s.lineHeight = { unit: 'AUTO' }; s.letterSpacing = { value: 0, unit: 'PIXELS' }; } else s.effects = []; list.push(s); return s };
+  const mkStyle = (kind, list) => { const s = { id: nid('S'), type: kind, name: 'Style', remove() { list.splice(list.indexOf(s), 1) } }; if (kind === 'TEXT') { let fn = { family: 'Inter', style: 'Regular' }; Object.defineProperty(s, 'fontName', { get: () => fn, set: f => { if (!loaded.has(f.family + '|' + f.style)) fail('Cannot set fontName of style ' + s.name + ': font ' + f.family + ' ' + f.style + ' not loaded'); fn = f } }); s.fontSize = 12; s.lineHeight = { unit: 'AUTO' }; s.letterSpacing = { value: 0, unit: 'PIXELS' }; } else { let ef = []; Object.defineProperty(s, 'effects', { get: () => ef, set: x => { checkEffects(x); ef = x.slice() }, enumerable: true }) } list.push(s); return s };
 
   /* nodes. Like Figma's runtime: some properties are read-only (assigning throws "no setter for property"),
      unknown properties cannot be added, and FILL sizing needs an Auto Layout parent. */
   const byId = new Map();
   const READONLY = ['id', 'type', 'parent', 'children', 'boundVariables', 'width', 'height', 'effectStyleId', 'textStyleId', 'fillStyleId', 'strokeStyleId', 'gridStyleId', 'vectorNetwork', 'mainComponent', 'variantGroupProperties', 'defaultVariant', 'removed'];
-  const WRITABLE = { topLeftRadius: 0, topRightRadius: 0, bottomLeftRadius: 0, bottomRightRadius: 0, name: '', visible: true, locked: false, x: 0, y: 0, rotation: 0, opacity: 1, blendMode: 'PASS_THROUGH', clipsContent: true, layoutMode: 'NONE', layoutWrap: 'NO_WRAP', primaryAxisSizingMode: 'AUTO', counterAxisSizingMode: 'AUTO', primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN', counterAxisAlignContent: 'AUTO', itemSpacing: 0, counterAxisSpacing: 0, paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0, minWidth: null, maxWidth: null, minHeight: null, maxHeight: null, layoutAlign: 'INHERIT', layoutGrow: 0, layoutPositioning: 'AUTO', strokeWeight: 1, strokeTopWeight: 1, strokeRightWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1, strokeAlign: 'INSIDE', effects: [], constraints: { horizontal: 'MIN', vertical: 'MIN' }, description: '' };
+  const WRITABLE = { topLeftRadius: 0, topRightRadius: 0, bottomLeftRadius: 0, bottomRightRadius: 0, name: '', visible: true, locked: false, x: 0, y: 0, rotation: 0, opacity: 1, blendMode: 'PASS_THROUGH', clipsContent: true, layoutMode: 'NONE', layoutWrap: 'NO_WRAP', primaryAxisSizingMode: 'AUTO', counterAxisSizingMode: 'AUTO', primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN', counterAxisAlignContent: 'AUTO', itemSpacing: 0, counterAxisSpacing: 0, paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0, minWidth: null, maxWidth: null, minHeight: null, maxHeight: null, layoutAlign: 'INHERIT', layoutGrow: 0, layoutPositioning: 'AUTO', strokeWeight: 1, strokeTopWeight: 1, strokeRightWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1, strokeAlign: 'INSIDE', constrainProportions: false, effects: [], constraints: { horizontal: 'MIN', vertical: 'MIN' }, description: '' };
   const TEXT_PROPS = { fontSize: 12, textAlignVertical: 'TOP', textAutoResize: 'WIDTH_AND_HEIGHT', lineHeight: { unit: 'AUTO' }, letterSpacing: { value: 0, unit: 'PIXELS' }, textAlignHorizontal: 'LEFT' };
   /* the enum values Figma accepts, with Figma's own wording for the error */
   const ENUMS = { layoutMode: ['NONE', 'HORIZONTAL', 'VERTICAL'], primaryAxisAlignItems: ['MIN', 'MAX', 'CENTER', 'SPACE_BETWEEN'], counterAxisAlignItems: ['MIN', 'MAX', 'CENTER', 'BASELINE'], primaryAxisSizingMode: ['FIXED', 'AUTO'], counterAxisSizingMode: ['FIXED', 'AUTO'], layoutWrap: ['NO_WRAP', 'WRAP'], counterAxisAlignContent: ['AUTO', 'SPACE_BETWEEN'], textAlignHorizontal: ['LEFT', 'CENTER', 'RIGHT', 'JUSTIFIED'], textAlignVertical: ['TOP', 'CENTER', 'BOTTOM'], textAutoResize: ['NONE', 'WIDTH_AND_HEIGHT', 'HEIGHT', 'TRUNCATE'], strokeAlign: ['CENTER', 'INSIDE', 'OUTSIDE'], layoutPositioning: ['AUTO', 'ABSOLUTE'], layoutSizingHorizontal: ['FIXED', 'HUG', 'FILL'], layoutSizingVertical: ['FIXED', 'HUG', 'FILL'] };
   const FRAMEY = ['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'];
+  function checkEffects(list) {
+    if (!Array.isArray(list)) fail('effects must be an array');
+    list.forEach(e => {
+      if (!e || !['DROP_SHADOW', 'INNER_SHADOW', 'LAYER_BLUR', 'BACKGROUND_BLUR'].includes(e.type)) fail('Bad effect type ' + (e && e.type));
+      if (e.type.endsWith('SHADOW')) {
+        const c = e.color; if (!(c && ['r', 'g', 'b', 'a'].every(k => typeof c[k] === 'number' && c[k] >= 0 && c[k] <= 1))) fail(e.type + ' needs color {r,g,b,a} in 0..1: ' + JSON.stringify(c));
+        if (!(e.offset && isFinite(e.offset.x) && isFinite(e.offset.y))) fail(e.type + ' needs offset {x,y}');
+        if (!(typeof e.radius === 'number' && e.radius >= 0)) fail(e.type + ' radius must be >= 0'); if (e.spread !== undefined && !isFinite(e.spread)) fail(e.type + ' spread must be a number');
+        if (e.visible !== true) fail(e.type + ' needs visible: true'); if (e.blendMode !== 'NORMAL') fail(e.type + ' needs blendMode NORMAL');
+      }
+    });
+  }
   function enumCheck(k, x, n, type) {
     const list = ENUMS[k]; if (!list) return;
     if (!list.includes(x)) fail(`in set_${k}: Property "${k}" failed validation: Invalid option: expected one of ${list.map(v => '"' + v + '"').join('|')}`);
@@ -89,21 +103,23 @@ function createFigma(opts = {}) {
   function node(type, extra) {
     const n = {}, own = { id: nid('N'), type, parent: null, children: [], boundVariables: {}, width: 100, height: 100, effectStyleId: '', textStyleId: '', fillStyleId: '', strokeStyleId: '', gridStyleId: '', vectorNetwork: { vertices: [], segments: [] }, removed: false };
     const pluginData = {}, explicitModes = {};
-    READONLY.forEach(k => Object.defineProperty(n, k, { get: () => own[k], set: noSetter(k), enumerable: true, configurable: false }));
-    const defaults = Object.assign({}, WRITABLE, type === 'TEXT' ? TEXT_PROPS : {}, extra || {});
+    READONLY.forEach(k => Object.defineProperty(n, k, { get: () => { if (k === 'children' && type === 'PAGE' && own.pageNotReady && own.pageNotReady()) fail('Cannot read children of page "' + own.pageName() + '": it is not loaded. Call await page.loadAsync() first (documentAccess dynamic-page)'); return own[k] }, set: noSetter(k), enumerable: true, configurable: false }));
+    const defaults = Object.assign({}, WRITABLE, extra || {});
     /* writable properties are plain; a few are validated */
-    Object.keys(defaults).forEach(k => { let v = defaults[k]; Object.defineProperty(n, k, { get: () => v, set: x => { enumCheck(k, x, n, type); if (k === 'counterAxisSpacing' && n.layoutWrap !== 'WRAP') fail('counterAxisSpacing needs layoutWrap WRAP'); if (k === 'clipsContent' && !['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'].includes(type)) fail('clipsContent on ' + type); if (/^(itemSpacing|padding|counterAxisSpacing)/.test(k) && !['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'].includes(type)) fail(k + ' on ' + type); if (k === 'name' && typeof x !== 'string') fail('name must be a string'); if ((k === 'x' || k === 'y') && !isFinite(x)) fail(k + ' must be a number'); v = x }, enumerable: true, configurable: false }) });
+    Object.keys(defaults).forEach(k => { let v = defaults[k]; Object.defineProperty(n, k, { get: () => v, set: x => { enumCheck(k, x, n, type); if (k === 'counterAxisSpacing' && n.layoutWrap !== 'WRAP') fail('counterAxisSpacing needs layoutWrap WRAP'); if (k === 'clipsContent' && !['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'].includes(type)) fail('clipsContent on ' + type); if (/^(itemSpacing|padding|counterAxisSpacing)/.test(k) && !['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'].includes(type)) fail(k + ' on ' + type); if (k === 'name' && typeof x !== 'string') fail('name must be a string'); if (/^(min|max)(Width|Height)$/.test(k) && x !== null) { if (!(typeof x === 'number' && isFinite(x) && x >= 0)) fail(k + ' must be null or a number >= 0'); const al = n.layoutMode !== 'NONE' && FRAMEY.includes(type), child = n.__own.parent && ['HORIZONTAL', 'VERTICAL'].includes(n.__own.parent.layoutMode); if (!al && !child) fail(k + ' only works on Auto Layout frames or children of Auto Layout (' + n.name + ')') } if (k === 'effects') checkEffects(x); if (k === 'constrainProportions' && typeof x !== 'boolean') fail('constrainProportions must be a boolean'); if (k === 'constraints') { const C = ['MIN', 'MAX', 'CENTER', 'STRETCH', 'SCALE']; if (!x || !C.includes(x.horizontal) || !C.includes(x.vertical)) fail('constraints need horizontal and vertical of ' + C.join('|')) } if ((k === 'opacity') && !(x >= 0 && x <= 1)) fail('opacity must be 0..1'); if (/Radius$/.test(k) && !(typeof x === 'number' && x >= 0 && isFinite(x))) fail(k + ' must be a number >= 0'); if (/^(padding|itemSpacing|counterAxisSpacing|strokeWeight|stroke(Top|Right|Bottom|Left)Weight)/.test(k) && !(typeof x === 'number' && x >= 0 && isFinite(x))) fail(k + ' must be a finite number >= 0, got ' + x); if ((k === 'x' || k === 'y') && !isFinite(x)) fail(k + ' must be a number'); v = x }, enumerable: true, configurable: false }) });
     /* sizing along the layout: FILL and HUG need the right kind of parent */
     ['layoutSizingHorizontal', 'layoutSizingVertical'].forEach(k => { let v = 'FIXED'; Object.defineProperty(n, k, { get: () => v, set: x => { enumCheck(k, x, n, type); v = x }, enumerable: true }) });
     let fills = [], strokes = [], radius = 0;
-    const checkPaints = (a, what) => { if (!Array.isArray(a)) fail(what + ' must be an array'); a.forEach(p => { if (!p || !p.type) fail('Bad paint'); if (p.type === 'SOLID' && !(p.color && typeof p.color.r === 'number')) fail('Bad SOLID paint color'); if (p.boundVariables && p.boundVariables.color && !variables.some(x => x.id === p.boundVariables.color.id)) fail('Paint bound to unknown variable') }); return a.slice() };
+    const checkPaints = (a, what) => { if (!Array.isArray(a)) fail(what + ' must be an array'); a.forEach(p => { if (!p || !p.type) fail('Bad paint'); if (p.type === 'SOLID' && !(p.color && ['r', 'g', 'b'].every(c => typeof p.color[c] === 'number' && p.color[c] >= 0 && p.color[c] <= 1))) fail('Bad SOLID paint color: channels must be numbers 0..1 ' + JSON.stringify(p.color)); if (p.type === 'GRADIENT_LINEAR') { const t = p.gradientTransform; if (!(Array.isArray(t) && t.length === 2 && t.every(r => Array.isArray(r) && r.length === 3 && r.every(v => typeof v === 'number' && isFinite(v))))) fail('GRADIENT_LINEAR needs a 2x3 gradientTransform'); if (!(Array.isArray(p.gradientStops) && p.gradientStops.length >= 2)) fail('GRADIENT_LINEAR needs at least two gradientStops'); p.gradientStops.forEach(g => { if (!(typeof g.position === 'number' && g.position >= 0 && g.position <= 1)) fail('gradient stop position must be 0..1'); const c = g.color; if (!(c && ['r', 'g', 'b', 'a'].every(k => typeof c[k] === 'number' && c[k] >= 0 && c[k] <= 1))) fail('gradient stop color needs r, g, b, a in 0..1: ' + JSON.stringify(c)) }) } if (p.boundVariables && p.boundVariables.color && !variables.some(x => x.id === p.boundVariables.color.id)) fail('Paint bound to unknown variable') }); return a.slice() };
     Object.defineProperty(n, 'fills', { get: () => fills, set: a => { fills = checkPaints(a, 'fills') }, enumerable: true });
     Object.defineProperty(n, 'strokes', { get: () => strokes, set: a => { strokes = checkPaints(a, 'strokes') }, enumerable: true });
     Object.defineProperty(n, 'cornerRadius', { get: () => radius, set: x => { if (typeof x !== 'number') fail('cornerRadius must be a number'); radius = x }, enumerable: true });
     const def = (k, f) => Object.defineProperty(n, k, { value: f, writable: false, enumerable: false });
-    def('resize', (w, h) => { if (!(w >= 0.01 && h >= 0.01)) fail('resize: bad size ' + w + 'x' + h); own.width = w; own.height = h; if (own.parent && own.parent.layoutMode !== 'NONE') { /* resizing takes the node out of FILL and HUG on both axes in the mock, like Figma for fixed sizes */ } });
-    def('appendChild', c => { if (c.removed) fail('appendChild: node was removed'); if (c === n) fail('appendChild: node cannot hold itself'); if (c.type === 'PAGE' || c.type === 'DOCUMENT') fail('appendChild: bad child'); if (['TEXT', 'RECTANGLE', 'ELLIPSE', 'VECTOR'].includes(type)) fail('appendChild: ' + type + ' cannot have children'); const o = c.__own; if (o.parent) o.parent.children.splice(o.parent.children.indexOf(c), 1); o.parent = n; own.children.push(c) });
-    def('remove', () => { if (own.parent) own.parent.children.splice(own.parent.children.indexOf(n), 1); own.parent = null; const mark = x => { x.__own.removed = true; x.children.forEach(mark) }; mark(n); hit('remove') });
+    def('resizeWithoutConstraints', (w, h) => n.resize(w, h)); def('rescale', k => { if (!(k > 0 && isFinite(k))) fail('rescale: scale must be a positive number, got ' + k); if (!(own.width * k >= 0.01 && own.height * k >= 0.01)) fail('rescale: the result would be smaller than 0.01'); own.width *= k; own.height *= k; own.children.forEach(c => { if (c.rescale) { c.x = c.x * k; c.y = c.y * k; c.rescale(k) } }) });
+    def('resize', (w, h) => { if (typeof w !== 'number' || typeof h !== 'number' || !isFinite(w) || !isFinite(h) || !(w >= 0.01 && h >= 0.01)) fail('resize: bad size ' + w + 'x' + h + ' (both sides must be finite numbers of at least 0.01)'); own.width = w; own.height = h; if (own.parent && own.parent.layoutMode !== 'NONE') { /* resizing takes the node out of FILL and HUG on both axes in the mock, like Figma for fixed sizes */ } });
+    def('appendChild', c => { if (c.removed) fail('appendChild: node was removed'); if (c === n) fail('appendChild: node cannot hold itself'); if (c.type === 'PAGE' || c.type === 'DOCUMENT') fail('appendChild: bad child'); if (['TEXT', 'RECTANGLE', 'ELLIPSE', 'VECTOR'].includes(type)) fail('appendChild: ' + type + ' cannot have children'); const o = c.__own; if (type === 'PAGE' && own.pageNotReady && own.pageNotReady()) fail('Cannot add to page "' + own.pageName() + '": it is not loaded. Call await page.loadAsync() first'); if (o.parent) o.parent.__own.children.splice(o.parent.__own.children.indexOf(c), 1); o.parent = n; own.children.push(c) });
+    def('insertChild', (i, c) => { if (!Number.isInteger(i) || i < 0 || i > own.children.length) fail('insertChild: index ' + i + ' is out of range 0..' + own.children.length); if (type === 'DOCUMENT' && c.type !== 'PAGE') fail('insertChild: the document only holds pages'); if (type !== 'DOCUMENT' && c.type === 'PAGE') fail('insertChild: bad child'); if (c.removed) fail('insertChild: node was removed'); const o = c.__own; let at = i; if (o.parent) { const sib = o.parent.__own.children, k = sib.indexOf(c); sib.splice(k, 1); if (o.parent === n && k < at) at-- } o.parent = n; own.children.splice(at, 0, c) });
+    def('remove', () => { if (own.parent) own.parent.__own.children.splice(own.parent.__own.children.indexOf(n), 1); own.parent = null; const mark = x => { x.__own.removed = true; x.children.forEach(mark) }; mark(n); hit('remove') });
     def('findAll', f => { const r = []; (function w(x) { x.children.forEach(c => { if (!f || f(c)) r.push(c); w(c) }) })(n); return r });
     def('findOne', f => n.findAll(f)[0] || null);
     def('setPluginData', (k, v) => { pluginData[k] = String(v) }); def('getPluginData', k => pluginData[k] || '');
@@ -112,8 +128,11 @@ function createFigma(opts = {}) {
       if (field === 'fills' || field === 'strokes') fail('setBoundVariable: use setBoundVariableForPaint for ' + field);
       if (typeof v === 'string') fail('setBoundVariable needs a Variable object, not an id string');
       if (!v || !v.id || !variables.includes(v)) fail('setBoundVariable: unknown variable');
-      if (!NUM_FIELDS.has(field)) fail('setBoundVariable: unsupported field ' + field);
-      if (v.resolvedType !== 'FLOAT') fail('setBoundVariable: ' + field + ' needs a FLOAT variable, got ' + v.resolvedType);
+      const want = NUM_FIELDS.has(field) ? 'FLOAT' : field === 'visible' ? 'BOOLEAN' : ['characters', 'fontFamily', 'fontStyle'].includes(field) ? 'STRING' : null;
+      if (!want) fail('setBoundVariable: unsupported field ' + field);
+      if (v.resolvedType !== want) fail('setBoundVariable: ' + field + ' needs a ' + want + ' variable, got ' + v.resolvedType);
+      if (['characters', 'fontFamily', 'fontStyle', 'fontSize', 'letterSpacing', 'lineHeight'].includes(field) && type !== 'TEXT') fail('setBoundVariable: ' + field + ' only exists on text nodes');
+      if (/^(padding|itemSpacing|counterAxisSpacing)/.test(field) && !FRAMEY.includes(type)) fail('setBoundVariable: ' + field + ' needs a frame');
       if (/Radius$/.test(field) && !['RECTANGLE', 'FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'ELLIPSE'].includes(type)) fail('radius on ' + type);
       own.boundVariables[field] = { type: 'VARIABLE_ALIAS', id: v.id }; hit('setBoundVariable');
     });
@@ -137,12 +156,14 @@ function createFigma(opts = {}) {
     const n = node('TEXT'), own = n.__own;
     let fn = { family: 'Inter', style: 'Regular' }, chars = '';
     const need = () => { if (!loaded.has(fn.family + '|' + fn.style)) fail('Cannot write to a text node with an unloaded font: ' + fn.family + ' ' + fn.style) };
+    const TV = { fontSize: x => typeof x === 'number' && x >= 1 && isFinite(x) || 'fontSize must be a number >= 1, got ' + x, lineHeight: x => (x && x.unit === 'AUTO' && Object.keys(x).length === 1) || (x && ['PIXELS', 'PERCENT'].includes(x.unit) && typeof x.value === 'number' && isFinite(x.value)) || 'lineHeight must be {unit:"PIXELS"|"PERCENT", value} or {unit:"AUTO"}, got ' + JSON.stringify(x), letterSpacing: x => (x && ['PIXELS', 'PERCENT'].includes(x.unit) && typeof x.value === 'number' && isFinite(x.value)) || 'letterSpacing must be {unit, value}, got ' + JSON.stringify(x), textAlignHorizontal: () => true, textAutoResize: () => true, textAlignVertical: () => true };
+    Object.keys(TV).forEach(k => { let v = TEXT_PROPS[k]; Object.defineProperty(n, k, { get: () => v, set: x => { enumCheck(k, x, n, 'TEXT'); if (!/^textA(utoResize|lignVertical)$/.test(k)) need(); const r = TV[k](x); if (r !== true) fail(r); v = x }, enumerable: true, configurable: true }) });
     Object.defineProperty(n, 'fontName', { get: () => fn, set: f => { if (!loaded.has(f.family + '|' + f.style)) fail('Font not loaded: ' + f.family + ' ' + f.style); fn = f }, enumerable: true });
     Object.defineProperty(n, 'characters', { get: () => chars, set: v => { need(); chars = String(v) }, enumerable: true, configurable: true });
     Object.defineProperty(n, 'setTextStyleIdAsync', { value: async id => { if (!textStyles.some(x => x.id === id)) fail('Unknown text style'); own.textStyleId = id } });
     return seal(n);
   }
-  const frameLike = (type, extra) => seal(node(type, extra));
+  const frameLike = (type, extra) => { const n = node(type, extra); if (type === 'COMPONENT_SET') Object.defineProperty(n, 'createInstance', { value: () => fail('createInstance is not available on a ComponentSetNode. Use defaultVariant.createInstance() or a variant ComponentNode') }); return seal(n) };
   const plain = type => seal(node(type));
   const cloneInto = (src, parent) => {
     const t = src.type === 'INSTANCE' || src.type === 'COMPONENT' ? 'FRAME' : src.type, c = t === 'TEXT' ? textNode() : frameLike(t);
@@ -154,7 +175,7 @@ function createFigma(opts = {}) {
   function component() { const c = node('COMPONENT'); Object.defineProperty(c, 'createInstance', { value: () => { const i = cloneInto(c, null); i.__own.type = 'INSTANCE'; i.__own.mainComponent = c; i.name = c.name; hit('createInstance'); return i } }); return seal(c) }
 
   const pages = [];
-  function makePage(name) { const p = node('PAGE', { name }); let ld = false; Object.defineProperty(p, 'loaded', { get: () => ld, set: v => { ld = v } }); Object.defineProperty(p, 'loadAsync', { value: async () => { ld = true } }); seal(p); pages.push(p); return p }
+  function makePage(name) { const p = node('PAGE', { name }); let ld = false; p.__own.pageNotReady = () => !ld && current !== p; p.__own.unload = () => { ld = false }; p.__own.pageName = () => p.name; Object.defineProperty(p, 'loaded', { get: () => ld, set: v => { ld = v } }); Object.defineProperty(p, 'loadAsync', { value: async () => { ld = true } }); seal(p); pages.push(p); return p }
   o.pages.forEach(makePage);
   const root = node('DOCUMENT', { name: 'Document' }); const attach = p => { p.__own.parent = root; root.__own.children.push(p) }; seal(root); pages.forEach(attach);
   let current = pages[0]; current.loaded = true;
@@ -162,7 +183,7 @@ function createFigma(opts = {}) {
 
   const figma = {
     __calls: calls, __loaded: loaded, __textStyles: textStyles, __effectStyles: effectStyles, __collections: collections, __variables: variables, __messages: [], __notifications: [], __closed: false,
-    root, variables: variablesApi,
+    root, variables: variablesApi, __unloadPages() { pages.forEach(p => { if (p !== current) p.__own.unload() }) },
     get currentPage() { return current }, set currentPage(v) { throw new TypeError('no setter for property currentPage') },
     async setCurrentPageAsync(p) { if (!pages.includes(p)) fail('setCurrentPageAsync: unknown page'); current = p; p.loaded = true },
     createPage() { const p = makePage('Page ' + (pages.length + 1)); attach(p); return p },
@@ -171,12 +192,19 @@ function createFigma(opts = {}) {
     async loadFontAsync(f) { if (!f || !f.family || !f.style) fail('loadFontAsync: bad font'); if (!o.installedFonts.some(x => x[0] === f.family && x[1] === f.style)) fail('The font "' + f.family + ' ' + f.style + '" could not be loaded'); loaded.add(f.family + '|' + f.style); hit('loadFontAsync') },
     createFrame() { return place(frameLike('FRAME')) }, createRectangle() { return place(plain('RECTANGLE')) }, createEllipse() { return place(plain('ELLIPSE')) },
     createText() { return place(textNode()) }, createComponent() { return place(component()) },
-    createNodeFromSvg(svg) { if (!/<svg[\s>]/.test(svg)) fail('createNodeFromSvg: not an svg'); const f = place(frameLike('FRAME', { name: 'svg' })), v = plain('VECTOR'); v.name = 'Vector'; f.appendChild(v); return f },
+    createNodeFromSvg(svg) {
+      if (typeof svg !== 'string' || !/<svg[\s>]/.test(svg) || !/<\/svg>\s*$|\/>\s*$/.test(svg.trim())) fail('createNodeFromSvg: malformed SVG');
+      const tag = svg.match(/<svg\b[^>]*>/)[0], at = k => { const m = tag.match(new RegExp('\\s' + k + '="([^"]*)"')); return m ? m[1] : null };
+      const vb = at('viewBox'), vbn = vb ? vb.trim().split(/[\s,]+/).map(Number) : null; let w = parseFloat(at('width')), h = parseFloat(at('height'));
+      if (vbn && (vbn.length !== 4 || vbn.some(x => !isFinite(x)))) fail('createNodeFromSvg: bad viewBox');
+      if (!(w > 0)) w = vbn ? vbn[2] : NaN; if (!(h > 0)) h = vbn ? vbn[3] : NaN;
+      if (!(w > 0 && h > 0 && isFinite(w) && isFinite(h))) fail('createNodeFromSvg: the SVG has no usable size');
+      const f = place(frameLike('FRAME', { name: 'svg' })), v = plain('VECTOR'); v.name = 'Vector'; f.appendChild(v); f.__own.width = w; f.__own.height = h; v.__own.width = w; v.__own.height = h; return f },
     createComponentFromNode(n) { const c = component(); c.x = n.x; c.y = n.y; c.resize(n.width, n.height); n.children.slice().forEach(k => c.appendChild(k)); n.remove(); place(c); return c },
     combineAsVariants(nodes, parent) {
-      if (!nodes || !nodes.length) fail('combineAsVariants: no nodes'); if (!parent) fail('combineAsVariants needs a parent');
+      if (!Array.isArray(nodes) || !nodes.length) fail('combineAsVariants: no nodes'); if (!parent || parent.removed || !parent.appendChild) fail('combineAsVariants needs a valid parent'); if (['TEXT', 'RECTANGLE', 'ELLIPSE', 'VECTOR', 'COMPONENT_SET'].includes(parent.type)) fail('combineAsVariants: ' + parent.type + ' cannot be the parent'); nodes.forEach(n => { if (n.removed) fail('combineAsVariants: ' + n.name + ' was removed') });
       nodes.forEach(n => { if (n.type !== 'COMPONENT') fail('combineAsVariants: ' + n.name + ' is not a component') });
-      const props = n => n.name.split(',').map(s => s.trim()).map(s => { const i = s.indexOf('='); if (i < 1) fail('Variant name must be Property=Value: ' + n.name); return [s.slice(0, i), s.slice(i + 1)] });
+      const props = n => n.name.split(',').map(s => s.trim()).map(s => { const i = s.indexOf('='); if (i < 1 || !s.slice(i + 1).length) fail('Variant name must be Property=Value: ' + n.name); return [s.slice(0, i), s.slice(i + 1)] });
       const keys = props(nodes[0]).map(x => x[0]).join('|'), seen = new Set();
       nodes.forEach(n => { if (props(n).map(x => x[0]).join('|') !== keys) fail('Inconsistent variant properties: ' + n.name); if (seen.has(n.name)) fail('Duplicate variant ' + n.name); seen.add(n.name) });
       const set = frameLike('COMPONENT_SET'), vgp = {};

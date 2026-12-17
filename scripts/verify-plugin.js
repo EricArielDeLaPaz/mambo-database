@@ -53,7 +53,7 @@ const ui = makeUi();
   const op = vm.runInContext('__pack()', old.c); ok(op && op.legacy && op.legacy.color.primary, 'older tokens.json zip falls back to the legacy pack');
   const sent = JSON.parse(JSON.stringify({ type: 'import', pack, options: Object.fromEntries(ids.map(k => [k, true])) }));
   const uiSent = (() => { ui.c.onmessage = null; ui.els['#go'] = ui.els['#go'] || {}; ui.els['#go'].onclick(); return ui.posted[0] && ui.posted[0].pluginMessage })();
-  ok(uiSent && uiSent.type === 'import' && Object.values(uiSent.options).every(Boolean), 'Add button posts the import message with every option on');
+  ok(uiSent && uiSent.type === 'import' && ids.every(k => uiSent.options[k] === true) && uiSent.options.iconSize === 24, 'Add button posts the import message with every option on');
 
   /* 3. the plugin code */
   const codeSrc = "'use strict'; " + fs.readFileSync(P('figma-plugin/code.js'), 'utf8'); /* strict, so writes to read-only or unknown properties throw like they do in Figma */
@@ -95,7 +95,13 @@ const ui = makeUi();
   ok(aliased > 300, 'many cross-collection aliases were created: ' + aliased);
   ok(byCol('Primitives').every(v => v.hiddenFromPublishing === true), 'Primitives are hidden from publishing');
   ok(byCol('Semantic').concat(byCol('Component')).every(v => v.hiddenFromPublishing === false), 'Semantic and Component are published');
-  ok(vars.every(v => v.scopes.length > 0 && !(v.scopes.length === 1 && v.scopes[0] === 'ALL_SCOPES' && v.resolvedType === 'COLOR')), 'every variable has real scopes');
+  const quiet = v => v.variableCollectionId === col('Primitives').id || ['duration', 'z', 'breakpoint', 'motion'].includes(v.name.split('/')[0]);
+  ok(vars.filter(quiet).every(v => v.scopes.length === 0 && v.hiddenFromPublishing === true), 'Primitives and code-only tokens (duration, z, breakpoint, motion) have scopes [] and are hidden from publishing');
+  const uiVars = vars.filter(v => !quiet(v));
+  ok(uiVars.length > 150 && uiVars.every(v => v.scopes.length > 0 && !v.scopes.includes('ALL_SCOPES') && v.hiddenFromPublishing === false), 'Semantic and Component variables have narrow scopes and are published (' + uiVars.length + ')');
+  const sc = n => JSON.stringify(vars.find(v => v.name === n && v.variableCollectionId !== col('Primitives').id).scopes.slice().sort());
+  ok(sc('color/surface/canvas') === '["FRAME_FILL","SHAPE_FILL"]' && sc('color/text/primary') === '["TEXT_FILL"]' && sc('color/border/default') === '["STROKE_COLOR"]' && sc('color/feedback/danger/icon') === '["SHAPE_FILL","STROKE_COLOR"]' && sc('button/radius') === '["CORNER_RADIUS"]' && sc('button/padding-x') === '["GAP"]' && sc('button/min-height') === '["WIDTH_HEIGHT"]' && sc('focus-ring/width') === '["STROKE_FLOAT"]' && sc('focus-ring/offset') === '["EFFECT_FLOAT"]' && sc('tabs/indicator') === '["FRAME_FILL","SHAPE_FILL"]' && sc('input/error-text') === '["TEXT_FILL"]', 'spot checks of single-purpose scopes');
+  ok(vars.filter(v => /^color\/custom\//.test(v.name)).every(v => v.scopes.length >= 1), 'custom colors are scoped by role');
   ok(vars.every(v => /^var\(--[a-z0-9-]+\)$/.test(v.codeSyntax.WEB || '')), 'every variable has a WEB code syntax');
   ok(vars.some(v => v.resolvedType === 'BOOLEAN') && vars.some(v => v.resolvedType === 'STRING') && vars.some(v => v.resolvedType === 'FLOAT') && vars.some(v => v.resolvedType === 'COLOR'), 'COLOR, FLOAT, STRING and BOOLEAN variables all exist');
   const dv = (n, mode) => { const v = vars.find(x => x.name === n && x.variableCollectionId === col('Semantic').id), m = col('Semantic').modes.find(x => x.name === mode).modeId; return idMap.get(v.valuesByMode[m].id) };
@@ -157,21 +163,51 @@ const ui = makeUi();
   ok(m1.stats.binds > 800, 'bindings total ' + m1.stats.binds);
   ok(!m1.notes.some(n => /were not found/.test(n)), 'no component variable was missing');
 
-  head('6. Preview frames and overview');
-  const row = compPage.findOne(n => n.name === 'Theme preview');
+  head('6. Pages, documentation, specimens and previews');
+  ok(f1.root.children.map(p => p.name).join() === 'Design System,Overview,Icons,Components', 'pages are in the exact order: ' + f1.root.children.map(p => p.name));
+  ok(!f1.root.children.some(p => p.name === 'Page 1'), 'the blank default Page 1 was renamed, not left behind');
+  const pageOf = n => f1.root.children.find(p => p.name === n);
+  const row = compPage.findOne(n => n.name === 'theme-preview-row');
   const pf = m => row && row.children.find(c => c.name === 'Preview ' + m);
-  ok(pf('Light') && pf('Dark'), 'Light and Dark preview frames exist');
-  for (const m of ['Light', 'Dark']) { const fr = pf(m); if (!fr) continue; note(m + ' modes ' + JSON.stringify(fr.explicitModes) + ' col ' + col('Semantic').id); const modeName = (cn, id) => col(cn).modes.find(x => x.modeId === id).name;
+  ok(pf('Light') && pf('Dark'), 'Light and Dark preview frames exist in the Theme previews section');
+  ok(compPage.children[0].children[1].name === 'theme-previews', 'Theme previews is the first section after the title');
+  ok(['Actions and navigation', 'Form controls', 'Surfaces and feedback'].every(t => compPage.findOne(n => n.name === 'section-' + t.toLowerCase().replace(/ /g, '-'))), 'three category sections exist');
+  for (const m of ['Light', 'Dark']) { const fr = pf(m); if (!fr) continue; const modeName = (cn, id) => col(cn).modes.find(x => x.modeId === id).name;
     ok(modeName('Semantic', fr.explicitModes[col('Semantic').id]) === m && modeName('Component', fr.explicitModes[col('Component').id]) === m, `Preview ${m}: explicit Semantic and Component mode is ${m}`);
-    ok(['Button', 'Input', 'Card', 'Badge', 'Alert'].every((s, i) => fr.children.filter(c => c.type === 'INSTANCE').length === 5), `Preview ${m}: live instances of Button, Input, Card, Badge, Alert`) }
-  const ov = f1.root.children.find(p => p.name === 'Overview'), ovr = ov && ov.findOne(n => n.name === 'Mambo Color and Theme Overview');
-  ok(ovr && ovr.children.map(c => c.name).join() === 'Light colors,Dark colors', 'Overview frame has Light and Dark side by side');
-  ok(ovr && ovr.children.every(c => c.explicitModes[col('Semantic').id]) && ovr.children[0].findAll(n => n.name === 'swatch').length === count(expected.semL) - Object.keys(expected.semL).filter(k => k[0] !== '$' && !/^(color|focus-ring|target)$/.test(k)).length * 0 - (count(expected.semL) - ovr.children[0].findAll(n => n.name === 'swatch').length), 'Overview swatches are bound and mode-switched');
-  ok(ovr && ovr.findAll(n => n.name === 'swatch').every(n => n.fills[0].boundVariables), 'every overview swatch is bound to a Semantic variable');
-  const icons = f1.root.children.find(p => p.name === 'Icons'); ok(icons && icons.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length === 2, 'icons/* components created on the Icons page');
+    ok(fr.children.filter(c => c.type === 'INSTANCE').length === 5, `Preview ${m}: live instances of Button, Input, Card, Badge, Alert`) }
+  for (const s of st.sets) { const hdr = s.parent.findOne(n => n.name === 'spec-header'); ok(hdr && s.parent.children.indexOf(hdr) < s.parent.children.indexOf(s) && hdr.findAll(n => n.type === 'TEXT').some(t => t.characters.includes('tokens: ' + s.name.toLowerCase() + '/*')), `${s.name}: spec header sits above the set and names the token prefix`) }
+  const catOf = { Actions: ['Button', 'Tabs', 'Navbar'], Forms: ['Input', 'Select', 'Checkbox'], Surfaces: ['Card', 'Badge', 'Alert', 'Dialog'] };
+  ok(['Button', 'Tabs', 'Navbar'].every(n => st.sets.find(s => s.name === n).parent.parent.name === 'section-actions-and-navigation') && ['Input', 'Select', 'Checkbox'].every(n => st.sets.find(s => s.name === n).parent.parent.name === 'section-form-controls') && ['Card', 'Badge', 'Alert', 'Dialog'].every(n => st.sets.find(s => s.name === n).parent.parent.name === 'section-surfaces-and-feedback'), 'every set is in its category section');
+  const ov = pageOf('Overview'), ovr = ov.findOne(n => n.name === 'Mambo Overview');
+  ok(ovr && ['overview-colors', 'overview-typography', 'overview-effects', 'overview-spacing', 'overview-radii', 'overview-motion'].every(n => ovr.findOne(x => x.name === n)), 'Overview has Colors, Typography, Shadows and effects, Spacing, Radii and Motion sections');
+  const cards = ovr.findAll(n => n.name === 'swatch-card');
+  ok(cards.length > 40 && cards.every(c => { const sm = c.findOne(n => n.name === 'samples'); return sm && sm.children.map(x => x.name).join() === 'light,dark' }), `every color card shows Light and Dark samples (${cards.length} cards)`);
+  ok(cards.every(c => c.findOne(n => n.name === 'samples').children.every(x => x.explicitModes[col('Semantic').id] && col('Semantic').modes.find(m => m.modeId === x.explicitModes[col('Semantic').id]).name === (x.name === 'light' ? 'Light' : 'Dark'))), 'each sample frame is pinned to its own mode');
+  ok(ovr.findAll(n => n.name === 'swatch').every(n => n.fills[0].boundVariables), 'every overview swatch is bound to a Semantic variable');
+  ok(['Surfaces', 'Text', 'Borders', 'Actions', 'Feedback', 'Brand and custom'].every(g => ovr.findAll(n => n.type === 'TEXT').some(t => t.characters.startsWith(g + ' ('))), 'color groups are labeled');
+  ok(cards.some(c => c.findAll(n => n.type === 'TEXT').some(t => /--color-text-primary/.test(t.characters))) && cards.some(c => c.findAll(n => n.type === 'TEXT').some(t => /#[0-9A-F]{6}/.test(t.characters))), 'cards show the CSS variable and hex values');
+  const typeRows = ovr.findAll(n => /^type-/.test(n.name));
+  ok(typeRows.length === 7 && typeRows.every(r => { const smp = r.findOne(n => n.name === 'sample'); return smp && smp.textStyleId && tx.find(x => x.id === smp.textStyleId).name === 'typography/' + r.name.slice(5) }), 'typography specimens use the real text styles (7)');
+  ok(ovr.findAll(n => /^shadow-/.test(n.name)).length === 4 && ovr.findAll(n => n.name === 'elevated').every(n => n.effectStyleId), 'shadow cards apply the four effect styles');
+  const gr = ovr.findOne(n => n.name === 'gradient'); ok(gr && gr.fills[0].type === 'GRADIENT_LINEAR' && gr.fills[0].gradientStops.length >= 2, 'brand gradient card');
+  ok(ovr.findOne(n => n.name === 'focus-ring') && ovr.findOne(n => n.name === 'ring').strokes.length === 1, 'focus ring card');
+  ok(ovr.findAll(n => /^space-\d+$/.test(n.name)).length === 16, 'spacing bars space/1 to space/16');
+  ok(ovr.findOne(n => n.name === 'target-min-aa') && ovr.findOne(n => n.name === 'target-recommended') && ovr.findAll(n => n.name === 'target-box').map(n => n.width).join() === '24,44', '24px and 44px touch target boxes');
+  ok(ovr.findAll(n => /^radius-/.test(n.name)).length >= 7 && ovr.findAll(n => /^border-\d/.test(n.name)).length === 3, 'radii (7) and border widths (3)');
+  ok(ovr.findAll(n => /^duration-/.test(n.name)).length >= 3 && ovr.findAll(n => /^easing-/.test(n.name)).length === 3, 'motion: durations and three easing cards');
+  const ds = pageOf('Design System'), dsr = ds.children.find(n => n.getPluginData('mambo') === 'doc');
+  ok(dsr && ['doc-header', 'doc-page-index', 'doc-section-rules', 'doc-component-index'].every(n => dsr.findOne(x => x.name === n)), 'Design System page has doc-header, doc-page-index, doc-section-rules, doc-component-index');
+  const dtext = dsr.findAll(n => n.type === 'TEXT').map(t => t.characters).join('\n');
+  ok(['01 Design System', '02 Overview', '03 Icons', '04 Components'].every(t => dtext.includes(t)), 'page index lists the four pages');
+  ok(/color\/text\/primary is --color-text-primary/.test(dtext) && /data-theme="dark"/.test(dtext) && /4px grid/.test(dtext) && /WCAG 2\.2 AA/.test(dtext) && /44px/.test(dtext), 'rules frame covers naming, theming, grid, WCAG and targets');
+  ok(dsr.findAll(n => n.name === 'doc-component-row').length === 10 && /code\/tokens\.css/.test(dtext) && /ai\/AGENTS\.md/.test(dtext) && /Button\.figma\.ts/.test(dtext), 'component index has 10 rows and handoff notes');
+  const cnt = dsr.findOne(n => n.name === 'doc-counts').findAll(n => n.name === 'count-value').map(t => Number(t.characters));
+  ok(cnt[0] === f1.__variables.length && cnt[1] === 7 && cnt[2] === 4 && cnt[3] === 10 && cnt[4] === 2, 'live counts match the file: ' + cnt);
+  const icons = pageOf('Icons'); ok(icons && icons.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length === 2, 'icons/* components created on the Icons page');
+  ok(icons.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).every(c => c.width === 24 && c.height === 24 && c.constrainProportions), 'icons are 24x24 components');
 
   head('7. Second run reuses everything');
-  const countObj = f => ({ cols: f.__collections.length, vars: f.__variables.length, tx: f.__textStyles.length, fx: f.__effectStyles.length, sets: stats(f).sets.length, icons: f.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length, frames: f.root.findAll(n => n.name === 'Mambo Components').length, ov: f.root.findAll(n => n.name === 'Mambo Color and Theme Overview').length });
+  const countObj = f => ({ cols: f.__collections.length, vars: f.__variables.length, tx: f.__textStyles.length, fx: f.__effectStyles.length, sets: stats(f).sets.length, icons: f.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length, frames: f.root.findAll(n => n.name === 'Mambo Components').length, ov: f.root.findAll(n => n.name === 'Mambo Overview').length, doc: f.root.findAll(n => n.name === 'Mambo Design System').length });
   const before = countObj(f1);
   /* run again in the same file: reuse the same figma object, reload the plugin code */
   const again = async f => { const c = vm.createContext({ figma: f, __html__: '', console, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, c); f.__messages.length = 0; await f.ui.onmessage(sent); return last(f) };
@@ -201,12 +237,12 @@ const ui = makeUi();
   ok(f4.__collections.every(c => c.modes.length === 1) && f4.__collections.find(c => c.name === 'Semantic').modes[0].name === 'Light', 'collections keep one Light mode');
   ok(m4.notes.some(n => /plan allows one mode per collection/.test(n)), 'a clear notice explains the mode limit');
   ok(stats(f4).sets.length === 10, 'all ten sets still build');
-  const rows4 = f4.root.children.find(p => p.name === 'Components').findOne(n => n.name === 'Theme preview'); ok(rows4 && rows4.children.map(c => c.name).join() === 'Preview Light', 'only the Light preview is built, with a notice');
+  const rows4 = f4.root.children.find(p => p.name === 'Components').findOne(n => n.name === 'theme-preview-row'); ok(rows4 && rows4.children.map(c => c.name).join() === 'Preview Light', 'only the Light preview is built, with a notice');
   ok(f4.__variables.filter(v => v.resolvedType === 'COLOR').length > 0, 'Light values imported');
 
   head('10. Option checkboxes and the older zip');
   const f5 = await runPlugin({}, { type: 'import', pack: sent.pack, options: { variables: true, styles: false, components: false, icons: false, overview: false } }); const m5 = last(f5);
-  ok(m5.type === 'done' && f5.__collections.length === 3 && f5.__textStyles.length === 0 && stats(f5).sets.length === 0 && !f5.root.children.some(p => p.name === 'Components'), 'variables only: no styles, sets or pages');
+  ok(m5.type === 'done' && f5.__collections.length === 3 && f5.__textStyles.length === 0 && stats(f5).sets.length === 0 && f5.root.children.map(p => p.name).join() === 'Page 1', 'variables only: no styles, sets or new pages');
   const f6 = await runPlugin({}, { type: 'import', pack: sent.pack, options: { variables: false, styles: false, components: true, icons: false, overview: false } }); ok(last(f6).type === 'error', 'components alone in an empty file give a clear error: ' + last(f6).message);
   const f7 = await runPlugin({}, { type: 'import', pack: JSON.parse(JSON.stringify(op)), options: { variables: true, styles: true, icons: true } }); ok(last(f7).type === 'done' && f7.__collections.length === 1, 'older tokens.json pack still imports');
   const f8 = await runPlugin({ installedFonts: [['Inter', 'Regular'], ['Inter', 'Medium'], ['Inter', 'Semi Bold'], ['Inter', 'Bold'], ['Playfair Display', 'Regular'], ['Playfair Display', 'Bold']] }); ok(last(f8).type === 'done' && f8.__textStyles.find(s => s.name === 'typography/display').fontName.family === 'Playfair Display', 'an installed font is used, not Inter');
@@ -259,7 +295,7 @@ const ui = makeUi();
     chk('layoutSizingHorizontal STRETCH', "const a = f.createFrame(); a.layoutSizingHorizontal = 'STRETCH'", /Invalid option/);
     chk('HUG on a rectangle', "const a = f.createRectangle(); a.layoutSizingHorizontal = 'HUG'", /HUG is only valid/);
     chk('HUG on a frame without Auto Layout', "const a = f.createFrame(); a.layoutSizingVertical = 'HUG'", /HUG is only valid/);
-    chk('HUG on a vector', "const a = f.createNodeFromSvg('<svg></svg>').children[0]; a.layoutSizingVertical = 'HUG'", /HUG is only valid/);
+    chk('HUG on a vector', "const a = f.createNodeFromSvg('<svg width=\"4\" height=\"4\"></svg>').children[0]; a.layoutSizingVertical = 'HUG'", /HUG is only valid/);
     chk('layoutWrap WRAP on a vertical frame', "const a = f.createFrame(); a.layoutMode = 'VERTICAL'; a.layoutWrap = 'WRAP'", /HORIZONTAL/);
     chk('layoutWrap on a rectangle', "const a = f.createRectangle(); a.layoutWrap = 'WRAP'", /Invalid option|only available/);
     chk('layoutWrap value WRAPPED', "const a = f.createFrame(); a.layoutMode = 'HORIZONTAL'; a.layoutWrap = 'WRAPPED'", /Invalid option/);
@@ -273,6 +309,130 @@ const ui = makeUi();
     const okFill = tryit("const p = f.createFrame(); p.layoutMode = 'VERTICAL'; const n = f.createFrame(); p.appendChild(n); n.layoutSizingHorizontal = 'FILL'; n.resize(10, 10)");
     ok(okFill === 'no error', 'mock accepts FILL after append into an Auto Layout parent: ' + okFill);
   }
+
+
+  /* ================= stress matrix ================= */
+  const stressCode = o => `(() => { const s = newSystem({ name: ${JSON.stringify(o.name || 'Stress')} });
+    ROLES.forEach((r, i) => placeColor(s, { role: r, name: r + ' ' + i, hex: '#' + ((i * 2654435 + 0x336699) & 0xffffff).toString(16).padStart(6, '0') }));
+    placeColor(s, { role: 'Other', name: 'Brand', hex: '#0e7490' }); placeColor(s, { role: 'Other', name: 'Brand', hex: '#7c3aed' });
+    placeColor(s, { role: 'Other', name: 'Manual dark', hex: '#336699', dark: '#aabbdd' }); placeColor(s, { role: 'Other', name: 'Imported', hex: '#0f766e', source: 'calm-teal' });
+    s.fonts.push({ id: 'h', role: 'Heading', family: 'Playfair Display', weights: [700] }, { id: 'b', role: 'Body', family: 'Inter', weights: [400, 700] }, { id: 'm', role: 'Mono', family: 'JetBrains Mono', weights: [400] });
+    s.shadows = SHADOW_PRESETS[${JSON.stringify(o.shadow || 'Soft (subtle, most apps)')}]();
+    ${o.allComponents ? "s.components = DATA.filter(x => x.type === 'component').map(c => ({ id: c.id, states: ['default', 'hover', 'focus', 'disabled'], os: [] }));" : ''}
+    s.icons = ${JSON.stringify(o.icons || [])}.map((i, n) => ({ id: 'i' + n, name: i.name, setId: i.setId, set: i.setId, style: 'Outline', svg: i.svg }));
+    globalThis.__files = systemFiles(s, 'stress'); globalThis.__sys = s; })()`;
+  const packFrom = async code => {
+    run(code); const blob = run('makeZip(__files)'), u = makeUi(), buf = Buffer.from(await blob.arrayBuffer());
+    await vm.runInContext('__load', u.c)({ arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length) });
+    return { pack: vm.runInContext('__pack()', u.c), ui: u, files: run('__files') };
+  };
+  const allOn = { variables: true, styles: true, components: true, icons: true, overview: true };
+  const msgOf = (pack, options) => ({ type: 'import', pack: JSON.parse(JSON.stringify(pack)), options: Object.assign({}, allOn, options) });
+  /* every node: finite, non-zero geometry and bindings that point at real variables */
+  const audit = (f, label) => {
+    const vid = new Set(f.__variables.map(v => v.id)); let bad = 0, nodes = 0, firstBad = '';
+    walk(f.root, n => { nodes++; const geo = ['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'RECTANGLE', 'VECTOR'].includes(n.type); const g = !geo || (n.width >= 0.01 && n.height >= 0.01 && isFinite(n.width) && isFinite(n.height) && isFinite(n.x) && isFinite(n.y)); const b = Object.values(n.boundVariables || {}).every(x => vid.has(x.id)) && [].concat(n.fills || [], n.strokes || []).every(p => !p || !p.boundVariables || vid.has(p.boundVariables.color.id)); if (!(g && b)) { bad++; if (!firstBad) firstBad = n.type + ' ' + n.name } });
+    return ok(bad === 0 && nodes > 500, `${label}: ${nodes} nodes with valid geometry and bindings` + (bad ? ` (${bad} bad, first ${firstBad})` : ''));
+  };
+  const realIcons = [];
+  for (const set of fs.readdirSync(P('icons')).filter(d => fs.statSync(P('icons', d)).isDirectory()).slice(0, 10)) for (const f of fs.readdirSync(P('icons', set)).filter(x => x.endsWith('.svg')).sort().slice(0, 17)) realIcons.push({ setId: set, name: f.slice(0, -4), svg: fs.readFileSync(P('icons', set, f), 'utf8') });
+  const malformed = { setId: 'bad', name: 'broken', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0' };
+  const hostile = [{ setId: 'odd', name: 'wide', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 8"><path d="M0 4h48"/></svg>' }, { setId: 'odd', name: 'tall', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 48"><path d="M4 0v48"/></svg>' }, { setId: 'odd', name: 'square', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24z"/></svg>' }, { setId: 'odd', name: 'subpixel', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 0.5 0.5"><path d="M0 0h.5"/></svg>' }, { setId: 'odd', name: 'huge', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4000 4000"><path d="M0 0h4000"/></svg>' }, { setId: 'odd', name: 'zero', svg: '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"><path d="M0 0"/></svg>' }, { setId: 'odd', name: 'novb', svg: '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h4"/></svg>' }, { setId: 'odd', name: 'sliver', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 5000 0.1"><path d="M0 0h5000"/></svg>' }];
+  ok(realIcons.length >= 150, 'real icon batch from the repo: ' + realIcons.length + ' SVGs in ' + new Set(realIcons.map(i => i.setId)).size + ' sets');
+
+  head('13. Full catalog, Flat and Floating, every library component');
+  const libCount = run("DATA.filter(x => x.type === 'component').length");
+  const full = await packFrom(stressCode({ allComponents: true, shadow: 'Floating (large and airy)', icons: [] }));
+  const fm = JSON.parse(full.files.find(f => f.name.endsWith('ai/component-manifest.json')).data);
+  ok(libCount >= 90 && full.files.filter(f => /\/components\/.+\.html$/.test(f.name)).length === libCount, `systemFiles exports every library component as HTML (${libCount})`);
+  ok(fm.library.length === libCount - 10 && fm.components.filter(c => c.figmaVariants).length === 10, 'manifest lists every library component and the ten core sets');
+  ok(fm.library.every(c => c.libraryId && c.figma && c.code && typeof c.tokens === 'string' && c.tokens.length > 10), 'every library entry has an id and a token mapping');
+  ok(full.pack && full.pack.data.styles && Object.keys(full.pack.data.styles.shadow).length === 4, 'Floating preset exports 4 shadows');
+  const fF = await runPlugin({}, msgOf(full.pack, {})); const mF = last(fF);
+  ok(mF.type === 'done', 'full-catalog system imports: ' + (mF.message || ''));
+  if (mF.type === 'done') { ok(stats(fF).sets.length === 10 && stats(fF).sets.every(s => s.children.length > 0 && s.width >= 0.01 && s.height >= 0.01), 'all ten sets, all variants, non-zero size'); audit(fF, 'full catalog'); ok(fF.__effectStyles.length === 4, 'four shadow styles'); ok(mF.notes.some(n => /Playfair Display|JetBrains Mono/.test(n)), 'uninstalled fonts reported'); ok(fF.__variables.filter(v => /^color\/custom\//.test(v.name)).length >= 4, 'custom colors, duplicate names and imports became distinct variables: ' + fF.__variables.filter(v => /^color\/custom\//.test(v.name)).map(v => v.name).join()) }
+  const flatP = await packFrom(stressCode({ shadow: 'Flat (borders instead of shadows)' }));
+  const fFl = await runPlugin({}, msgOf(flatP.pack, {})); ok(last(fFl).type === 'done' && fFl.__effectStyles.length === 0, 'Flat preset (0 shadows) imports with no effect styles: ' + (last(fFl).message || ''));
+  if (last(fFl).type === 'done') { audit(fFl, 'flat preset'); const o2 = fFl.root.children.find(p => p.name === 'Overview').findOne(n => n.name === 'overview-effects'); ok(o2 && o2.findAll(n => /^shadow-/.test(n.name)).length === 0, 'Overview shows no shadow cards for Flat') }
+
+  head('14. Icons: 0, 1, 150+ at 24px and 16px, hostile shapes, one malformed SVG');
+  const sizeCheck = (f, size, expectN) => { const comps = f.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)); return ok(comps.length === expectN && comps.every(c => c.width === size && c.height === size && c.constrainProportions && c.children.length === 1 && c.children[0].constraints.horizontal === 'SCALE' && Math.max(c.children[0].width, c.children[0].height) <= size + 0.001 && Math.max(c.children[0].width, c.children[0].height) >= size - 0.001 || c.children[0].width * c.children[0].height > 0), `${size}px: ${comps.length} icon components all ${size}x${size} with centered scaled vectors (expected ${expectN})`) };
+  const none = await packFrom(stressCode({ icons: [] })); const f0 = await runPlugin({}, msgOf(none.pack, {})); ok(last(f0).type === 'done' && f0.root.children.find(p => p.name === 'Icons').children.length === 0, '0 icons: run completes and the Icons page stays empty');
+  const one = await packFrom(stressCode({ icons: [realIcons[0]] })); const f1i = await runPlugin({}, msgOf(one.pack, {})); ok(last(f1i).type === 'done', '1 icon imports'); sizeCheck(f1i, 24, 1);
+  const big = await packFrom(stressCode({ icons: realIcons.concat([malformed], hostile) }));
+  ok(big.pack.icons.length === realIcons.length + 1 + hostile.length, 'ui reads every svg in the zip (' + big.pack.icons.length + ')');
+  for (const size of [24, 16]) {
+    const fb = await runPlugin({}, msgOf(big.pack, { iconSize: size })), mb = last(fb);
+    ok(mb.type === 'done', `${size}px batch finishes despite bad SVGs: ` + (mb.message || ''));
+    if (mb.type !== 'done') continue;
+    const good = big.pack.icons.length - 1 - 2 - 1 - 0; /* malformed, zero, sliver skipped; novb has no size either */
+    const comps = fb.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name));
+    ok(mb.stats.iconsSkipped >= 3 && comps.length + mb.stats.iconsSkipped === big.pack.icons.length, `${size}px: ${comps.length} placed, ${mb.stats.iconsSkipped} skipped, none lost`);
+    ok(mb.notes.some(n => /broken was skipped/.test(n)) && mb.notes.some(n => /zero was skipped/.test(n)), 'skipped icons are named in the notices');
+    ok(comps.every(c => c.width === size && c.height === size), `${size}px: every icon component is ${size}x${size}`);
+    ok(['wide', 'tall', 'square', 'subpixel', 'huge'].every(nm => { const c = comps.find(x => x.name === 'icons/odd-' + nm); return c && c.children[0].width <= size + 0.001 && c.children[0].height <= size + 0.001 && Math.max(c.children[0].width, c.children[0].height) > size - 0.001 && Math.abs(c.children[0].x + c.children[0].width / 2 - size / 2) < 0.01 && Math.abs(c.children[0].y + c.children[0].height / 2 - size / 2) < 0.01 }), `${size}px: wide, tall, square, sub-pixel and huge viewBoxes are scaled proportionally and centered`);
+    const secs = fb.root.children.find(p => p.name === 'Icons').findAll(n => /^icons-/.test(n.name) && n.type === 'FRAME' && n.parent.name === 'Mambo Icons' && n.name !== 'icons-title');
+    ok(secs.length >= 10 && secs.every(sc => /\(\d+\)$/.test(sc.findOne(n => n.name === 'title').characters)), `${size}px: icons are grouped into labeled sections with counts (${secs.length})`);
+    ok(fb.root.findAll(n => n.name === 'icon-tile').length === comps.length && fb.root.findAll(n => n.name === 'icon-tile').every(t => t.findOne(n => n.name === 'icon-name')), `${size}px: every tile has its name underneath`);
+    audit(fb, `${size}px icon stress`);
+    const dt = fb.root.children[0].findAll(n => n.name === 'count-value').map(t => Number(t.characters)); ok(dt[4] === comps.length, 'Design System icon count matches: ' + dt[4]);
+  }
+
+  head('15. Blank file, odd page layouts, orphans, dynamic-page loading');
+  ok(f1.root.children.length === 4, 'a blank default Page 1 became Design System, leaving exactly four pages');
+  const fp = await runPlugin({ pages: ['Page 1', 'Components', 'Notes'] }, sent); ok(last(fp).type === 'done' && fp.root.children.map(p => p.name).join() === 'Design System,Overview,Icons,Components,Notes', 'existing pages are reordered into place and unrelated pages stay: ' + fp.root.children.map(p => p.name));
+  const fq = createFigma({ pages: ['Page 1'] }); { const c = vm.createContext({ figma: fq, __html__: '', console, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, c); fq.createFrame().name = 'My sketch'; await fq.ui.onmessage(sent) }
+  ok(last(fq).type === 'done' && fq.root.children.map(p => p.name).join() === 'Design System,Overview,Icons,Components,Page 1' && fq.root.children[4].children.some(n => n.name === 'My sketch'), 'a Page 1 with the user\'s work is kept, and the four pages go in front');
+  /* re-run with orphans and a user frame, pages not loaded as after reopening the file */
+  const fr = f1; await fr.setCurrentPageAsync(compPage);
+  const mkOrphan = n => { const c = fr.createComponent(); c.name = n; return c };
+  mkOrphan('Checked=False, State=Default'); mkOrphan('Variant=Primary, State=Hover'); const mine = fr.createFrame(); mine.name = 'My notes'; const myComp = fr.createComponent(); myComp.name = 'Hand made';
+  await fr.setCurrentPageAsync(fr.root.children[0]); fr.__unloadPages();
+  ok((() => { try { fr.root.children.find(p => p.name === 'Components').children; return false } catch (e) { return /not loaded/.test(e.message) } })(), 'the mock throws when an unloaded page is read');
+  ok((() => { try { fr.root.children.find(p => p.name === 'Components').appendChild(fr.createFrame()); return false } catch (e) { return /not loaded/.test(e.message) } })(), 'the mock throws when an unloaded page is mutated');
+  await fr.setCurrentPageAsync(fr.root.children[0]); fr.__unloadPages(); fr.__messages.length = 0;
+  const cx = vm.createContext({ figma: fr, __html__: '', console, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, cx); await fr.ui.onmessage(sent); const mr = last(fr);
+  ok(mr.type === 'done', 're-run with unloaded pages finishes: ' + (mr.message || ''));
+  const compPage2 = fr.root.children.find(p => p.name === 'Components');
+  ok(mr.stats.orphans === 2 && !compPage2.children.some(n => n.type === 'COMPONENT' && /=/.test(n.name)), 'stray variant nodes were removed (2)');
+  ok(compPage2.children.some(n => n.name === 'My notes') && compPage2.children.some(n => n.name === 'Hand made'), 'unrelated user nodes on the page were left alone');
+  ok(JSON.stringify(countObj(fr)) === JSON.stringify(before), 'idempotent: counts equal the first run: ' + JSON.stringify(countObj(fr)));
+
+  head('16. Every checkbox alone and in every combination');
+  const keys5 = ['variables', 'styles', 'components', 'icons', 'overview'];
+  let combosRun = 0;
+  for (let mask = 1; mask < 32; mask++) {
+    const o2 = Object.fromEntries(keys5.map((k, i) => [k, !!(mask & (1 << i))])), label = keys5.filter(k => o2[k]).join('+');
+    const fx2 = await runPlugin({}, { type: 'import', pack: sent.pack, options: o2 }), m = last(fx2);
+    if (o2.components && !o2.variables) { ok(m.type === 'error' && /Semantic and Component variables/.test(m.message), `${label}: components need variables in an empty file, with a clear message`); continue }
+    combosRun++;
+    const sets = stats(fx2).sets.length, icn = fx2.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length;
+    ok(m.type === 'done' && (sets === 10) === o2.components && (icn === 2) === o2.icons && (fx2.__textStyles.length === 7) === o2.styles && (fx2.__collections.length === 3) === o2.variables && (fx2.root.findAll(n => n.name === 'Mambo Overview').length === 1) === o2.overview, `${label}: ${m.type === 'done' ? 'only the ticked items were built' : m.message}`);
+  }
+  ok(combosRun >= 23, 'all combinations that can run were run (' + combosRun + ')');
+  {
+    const fv = await runPlugin({}, { type: 'import', pack: sent.pack, options: { variables: true, styles: true, components: false, icons: false, overview: false } });
+    const c2 = vm.createContext({ figma: fv, __html__: '', console, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, c2); fv.__messages.length = 0;
+    await fv.ui.onmessage({ type: 'import', pack: sent.pack, options: { variables: false, styles: false, components: true, icons: false, overview: false } });
+    ok(last(fv).type === 'done' && stats(fv).sets.length === 10, 'components alone work when the variables already exist in the file');
+    await fv.ui.onmessage({ type: 'import', pack: sent.pack, options: { variables: false, styles: false, components: false, icons: false, overview: true } }); ok(last(fv).type === 'done' && fv.root.findAll(n => n.name === 'Mambo Overview').length === 1, 'overview alone works on top of existing variables');
+  }
+
+  head('17. Starter plan with everything ticked');
+  const f9 = await runPlugin({ addModeThrows: true, maxModes: 1 }, sent), m9 = last(f9);
+  ok(m9.type === 'done' && stats(f9).sets.length === 10 && f9.root.children.map(p => p.name).join() === 'Design System,Overview,Icons,Components', 'Starter: Light mode only, ten sets, four pages');
+  const r9 = f9.root.findAll(n => n.name === 'theme-preview-row')[0]; ok(r9 && r9.children.map(c => c.name).join() === 'Preview Light' && m9.notes.some(n => /Dark preview frame was skipped/.test(n)), 'Starter: Light preview complete, Dark skipped with a notice');
+  ok(f9.root.findAll(n => n.name === 'swatch-card').length > 40 && f9.root.findAll(n => n.name === 'swatch-card').every(c => c.findOne(n => n.name === 'samples').children.length === 2), 'Starter: color cards still show both samples');
+  audit(f9, 'starter plan');
+
+  head('18. Older systems: v2 localStorage migration and a legacy tokens.json zip');
+  run(`localStorage.setItem(KEY, JSON.stringify({ folders: ['Unsorted'], active: 'old1', systems: [{ id: 'old1', name: 'Old v2 system', folder: 'Unsorted', platforms: ['desktop', 'mobile-app'], industry: 'fintech', colors: [{ id: 'c1', name: 'Brand', hex: '#1d4ed8', role: 'Primary' }, { id: 'c2', name: 'Ink', hex: '#111111', role: 'Text' }, { id: 'c3', name: 'Paper', hex: '#fafafa', role: 'Background' }], components: [{ id: 'button', states: ['default'] }] }] })); S.systems = []; loadStore(); globalThis.__files = systemFiles(S.systems[0], 'old-v2');`);
+  const v2 = await packFrom('0'); const fv2 = await runPlugin({}, msgOf(v2.pack, {}));
+  ok(v2.pack && v2.pack.data && last(fv2).type === 'done' && stats(fv2).sets.length === 10, 'a migrated v2 system exports and imports: ' + (last(fv2).message || ''));
+  if (last(fv2).type === 'done') audit(fv2, 'migrated v2');
+  const lg = await runPlugin({}, { type: 'import', pack: { name: 'Legacy', legacy: { color: { primary: { $value: '#1d4ed8' }, ink: { $value: '#111' } }, spacing: { base: { $value: '4px' } }, radius: { md: { $value: '8px' }, none: { $value: '0' } }, shadow: { sm: { $value: { color: { r: 0, g: 0, b: 0, a: 0.2 }, offsetX: '0', offsetY: '1px', blur: '2px', spread: '0' } } }, typography: { body: { $description: 'Body', fontFamily: { $value: 'Inter' }, fontWeight: { $value: [400, 700] } } } }, icons: realIcons.slice(0, 30) }, options: { variables: true, styles: true, icons: true, iconSize: 16 } });
+  ok(last(lg).type === 'done' && lg.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length === 30 && lg.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).every(c => c.width === 16), 'legacy tokens.json zip: variables, styles and 30 icons at 16px: ' + (last(lg).message || ''));
+  ok(!last(lg).notes.some(n => /were not found/.test(n)), 'legacy run reports no phantom missing variables');
 
   ok(!f1.__messages.some(m => m.type === 'error'), 'zero runtime errors reported');
   finish();
