@@ -70,7 +70,10 @@ const MOTION_LIB = (() => {
   }
   /* css(preset, tokens, { vars: true }) writes custom properties when vars is set, plain numbers otherwise. */
   function css(p, t, o) {
-    const m = timing(p, t), vars = !o || o.vars !== false, cls = '.mo-' + p.id;
+    const m = timing(p, t), vars = !o || o.vars !== false, cls = '.mo-' + p.id, emu = o && o.emulate;
+    /* emulate: the reduced-motion rules apply under .mo-stage.reduce, so a page can preview them without the system setting */
+    const wrapRed = rules => emu ? rules.map(r => r.split('\n').map(l => l).join('\n')).join('\n') : `@media (prefers-reduced-motion: reduce) {\n${rules.join('\n')}\n}`;
+    const pre = emu ? '.mo-stage.reduce ' : '';
     const dur = vars ? `var(--motion-duration-${m.durKey})` : m.ms + 'ms', ease = vars ? `var(--motion-easing-${m.easeKey})` : cubic(m.bezier);
     const out = []; const rd = p.reduced || {};
     if (p.style === 'state') {
@@ -79,16 +82,16 @@ const MOTION_LIB = (() => {
       out.push(`${cls} { ${p.rest}; transition: ${pr.map(x => `${x} ${dur} ${ease}${m.delay ? ' ' + m.delay + 'ms' : ''}`).join(', ')}; }`);
       out.push(`${all.join(',\n')} { ${p.active}; }`);
       const red = [];
-      if (rd.rest) red.push(`  ${cls} { ${rd.rest}; transition: opacity ${rd.strategy === 'instant' ? '0ms' : 'var(--motion-duration-fast)'} linear; }`);
-      else red.push(`  ${cls} { transition-property: ${rd.strategy === 'opacity' ? 'opacity, box-shadow' : 'none'}; transition-duration: ${rd.strategy === 'instant' ? '0ms' : vars ? 'var(--motion-duration-fast)' : t.reduced.durationMs + 'ms'}; }`);
-      red.push(`  ${all.join(',\n  ')} { ${rd.active}; }`);
-      out.push(`@media (prefers-reduced-motion: reduce) {\n${red.join('\n')}\n}`);
+      if (rd.rest) red.push(`  ${pre}${cls} { ${rd.rest}; transition: opacity ${rd.strategy === 'instant' ? '0ms' : 'var(--motion-duration-fast)'} linear; }`);
+      else red.push(`  ${pre}${cls} { transition-property: ${rd.strategy === 'opacity' ? 'opacity, box-shadow' : 'none'}; transition-duration: ${rd.strategy === 'instant' ? '0ms' : vars ? 'var(--motion-duration-fast)' : t.reduced.durationMs + 'ms'}; }`);
+      red.push(`  ${all.map(x => pre + x).join(',\n  ')} { ${rd.active}; }`);
+      out.push(wrapRed(red));
     } else {
       const name = 'mo-' + p.id, body = p.keyframes.steps ? p.keyframes.steps.join('\n  ') : `from { ${p.keyframes.from}; }\n  to { ${p.keyframes.to}; }`;
       out.push(`@keyframes ${name} {\n  ${body}\n}`);
       const extra = p.id === 'skeleton-shimmer' ? 'background: linear-gradient(90deg, var(--color-surface-surface-sunken, #eee) 25%, var(--color-surface-surface, #f7f7f7) 50%, var(--color-surface-surface-sunken, #eee) 75%); background-size: 200% 100%; ' : p.id === 'checkbox-check-draw' ? 'stroke-dasharray: 24; ' : '';
       out.push(`${cls}.is-on { ${extra}animation: ${name} ${p.loop ? m.ms + 'ms' : dur} ${ease} ${p.loop ? 'infinite' : '1 both'}; }`);
-      out.push(`@media (prefers-reduced-motion: reduce) {\n  ${cls}.is-on { ${rd.active}; }\n}`);
+      out.push(wrapRed([`  ${pre}${cls}.is-on { ${rd.active}; }`]));
     }
     return out.join('\n');
   }

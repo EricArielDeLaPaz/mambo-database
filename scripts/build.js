@@ -10,6 +10,9 @@ const w = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.wri
 
 // ---------- load + validate ----------
 const entries = walk(path.join(root, 'entries')).map(read);
+/* Animation presets come from site-src/motion.js, the single source for every motion output. */
+const MOTION = require('../site-src/motion.js');
+MOTION.entries().forEach(e => entries.push(e));
 const ids = new Set(); const errors = [];
 for (const e of entries) {
   const key = e.type + '/' + e.id;
@@ -107,12 +110,13 @@ ${compExtras(e)}
 Related: ${(e.related || []).join(', ')}
 `;
   if (e.type === 'document') return `# ${e.name} (documentation link)\n\n${e.summary}\n\nCategory: ${e.category} | Publisher: ${e.publisher} | For: ${e.audience.join(', ')}\n\nOfficial documentation: ${e.url}\n\nThis entry links to the official documentation; the content belongs to its publisher and keeps its own license.\n`;
+  if (e.type === 'animation') { const p = MOTION.PRESETS.find(x => x.id === e.presetId), t = MOTION.resolve({}); return `# ${e.name} (animation)\n\n${e.summary}\n\nGroup: ${e.category} | Role: ${p.role} | Trigger: ${p.trigger} | Properties: ${p.props}\n\n## CSS\n\n\`\`\`css\n${MOTION.css(p, t)}\n\`\`\`\n\n## DTCG 2025.10\n\n\`\`\`json\n${JSON.stringify(MOTION.dtcgPreset(p, t), null, 2)}\n\`\`\`\n\n## Figma\n\n${MOTION.figmaText(p, t)}\n` }
   if (e.type === 'extension') return `# ${e.name} (website extension)\n\n${e.summary}\n\nCategory: ${e.category} | Publisher: ${e.publisher} | Price: ${e.price} | Browsers: ${e.browsers.join(', ')}\n\nWhat it is good for: ${e.goodFor}\n\nOfficial store page: ${e.url}\n\nInstall: ${(e.install || []).join(' ')}\n\nLicense/terms: ${e.license}${e.browsersNote ? `\nBrowsers note: ${e.browsersNote}` : ''}\nChecked: ${e.checked}. This entry links to the official store page; the extension and its store page belong to their publisher and keep their own terms.\n`;
   if (e.type === 'color') return `# ${e.name} (color set)\n\n${e.summary}\n\nIndustries: ${(e.industries||[]).join(', ')} | Mood: ${e.mood||'-'}\n\n## Roles\n${Object.entries(e.roles).map(([k, v]) => `- ${k}: ${v}`).join('\n')}\n\n## Contrast checks (WCAG 2.2)\n${e.contrast.map(c => `- ${c.fg} on ${c.bg}: ${c.ratio.toFixed(2)}:1 | normal text ${c.normalText ? 'PASS' : 'FAIL'} | large text/UI ${c.largeTextAndUI ? 'PASS' : 'FAIL'}`).join('\n')}\n\n## Guidance\n${list(e.guidance)}\n`;
   if (e.type === 'typeface') return `# ${e.name} (typeface)\n\n${e.summary}\n\nCategory: ${e.category} | Roles: ${e.roles.join(', ')} | Weights: ${e.weights.join(', ')} | Industries: ${(e.industries||[]).join(', ')}\n\n## Details\n- Designer: ${e.designer}\n- Font version: ${e.fontVersion || 'n/a'}; Google Fonts file version ${e.apiVersion} (updated ${e.lastModified})\n- Scripts: ${e.scripts.join(', ')}\n- Languages supported: ${e.languageCount} (examples: ${e.languages.slice(0, 15).join(', ')})\n- Web font (.woff2, ${e.woff2Subset} subset, weight ${e.woff2Weight}): ${e.woff2}\n- License: SIL Open Font License 1.1 (https://openfontlicense.org/)\n- Copyright: ${e.copyright}\n- Source: ${e.source}\n\n## Pairings\nVerified: both fonts are on Google Fonts and the suggested weights exist.\n${e.pairings.map(p => `- **${p.family}** works as the ${p.role === 'body' ? 'body' : 'header / display'} font for ${e.name} (display weights ${p.displayWeights.join(', ')}; body weights ${p.bodyWeights.join(', ')}). ${p.why}`).join('\n')}\n\n## CSS\n\`\`\`css\n${e.css}\n\`\`\`\n`;
 }
 fs.rmSync(out, { recursive: true, force: true });
-const folder = { component: 'components', color: 'colors', typeface: 'typography', document: 'documents', profile: 'profiles', extension: 'extensions' };
+const folder = { component: 'components', color: 'colors', typeface: 'typography', document: 'documents', profile: 'profiles', extension: 'extensions', animation: 'animations' };
 for (const e of entries) { const rel = `${folder[e.type]}/${e.id}.md`; e.md = md(e); w(path.join(out, 'entries', rel), e.md); }
 
 // ---------- index, llms.txt, skill ----------

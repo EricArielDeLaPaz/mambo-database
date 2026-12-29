@@ -50,4 +50,15 @@ ok(M.audit(M.resolve({ feel: 'standard', durations: { base: 600 } })).some(x => 
 /* the validator itself rejects bad documents */
 const badDoc = { motion: { duration: { a: { $type: 'duration', $value: '150ms' }, b: { $type: 'duration', $value: { value: 150, unit: 'px' } } }, easing: { c: { $type: 'cubicBezier', $value: [1.5, 0, 0, 1] } }, transition: { d: { $type: 'transition', $value: { duration: '{motion.duration.zzz}', timingFunction: '{motion.easing.c}' } } } } };
 ok(M.validateDtcg(badDoc).length >= 6, 'validator catches bare strings, bad units, x out of range, missing fields and dead aliases: ' + M.validateDtcg(badDoc).length);
+
+/* Browse: the build exposes every preset as an Animation entry, with generated Markdown */
+const fs = require('fs'), path = require('path'), lib = path.join(__dirname, '..', 'dist', 'data', 'library.json');
+if (fs.existsSync(lib)) {
+  const L = JSON.parse(fs.readFileSync(lib, 'utf8')).filter(e => e.type === 'animation');
+  ok(L.length === M.PRESETS.length && L.every(e => e.id.startsWith('motion-') && e.summary && e.category), 'library.json lists every preset as an Animation entry');
+  const dir = path.join(__dirname, '..', 'dist', 'entries', 'animations'); const files = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  ok(files.length === M.PRESETS.length && files.every(f => { const t = fs.readFileSync(path.join(dir, f), 'utf8'); return /## CSS/.test(t) && /## DTCG 2025\.10/.test(t) && /## Figma/.test(t) && /prefers-reduced-motion/.test(t) && !/[\u2013\u2014]/.test(t) }), 'each animation has Markdown with CSS, DTCG and Figma sections and no dashes');
+}
+const site = path.join(__dirname, '..', 'dist', 'site', 'index.html');
+if (fs.existsSync(site)) { const h = fs.readFileSync(site, 'utf8'); ok(/function animDetails/.test(h) && /role="tablist"/.test(h) && /data-mo-speed/.test(h) && /mo-all-red/.test(h), 'site has the animation card, speed buttons, tabs and the category-wide reduced-motion toggle'); }
 console.log(`${pass} of ${pass + fail} motion checks passed`); process.exit(fail ? 1 : 0);

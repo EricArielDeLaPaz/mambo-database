@@ -92,6 +92,7 @@ function renderFilters() {
   ${styleShown() ? `<fieldset><legend class="eyebrow">${[...B.types][0] === 'icon' ? 'Icon style' : 'Style'}</legend>${Object.keys(sty).sort(styleSort).map(c => checkbox('styles', c, c, sty[c], B.styles.has(c))).join('')}</fieldset>` : ''}
   ${platShown() ? `<fieldset><legend class="eyebrow">Platform</legend>${Object.keys(PLAT).map(p => checkbox('plats', p, PLAT[p], plats[p] || 0, B.plats.has(p))).join('')}</fieldset>` : ''}
   ${statesShown() ? `<fieldset><legend class="eyebrow">Component states</legend><p class="note" style="margin:0 0 6px">Ticking a state turns it on for every component. Unticking turns it off.</p>${stateUnion().map(r => `<label class="chk"><input type="checkbox" data-stf="${esc(r.id)}" ${stateOn(r.id) ? 'checked' : ''} ${r.id === 'default' ? 'disabled' : ''}><span>${esc(r.label)}</span><span class="n">${r.n}</span></label>`).join('')}</fieldset>` : ''}
+  ${B.types.size === 1 && B.types.has('animation') ? `<fieldset><legend class="eyebrow">Motion preview</legend><label class="chk"><input type="checkbox" id="mo-all-red" ${MO.reduce ? 'checked' : ''}><span>Reduced motion for all previews</span></label><p class="note" style="margin:6px 0 0">Shows what people with the reduce motion setting see. Movement becomes a fade or an instant change.</p></fieldset>` : ''}
   ${indShown() ? `<fieldset><legend class="eyebrow">Industry</legend>${INDUSTRIES.slice(1).map(([k, l]) => checkbox('inds', k, l, inds[k] || 0, B.inds.has(k))).join('')}</fieldset>` : ''}
   <div class="row"><button class="btn sm" id="clear" ${filtersActive() ? "" : "disabled"}>Clear filters</button></div>`;
   upgradeSelects($('#side'));
@@ -102,6 +103,7 @@ function renderFilters() {
   $$('input[data-type]', $('#side')).forEach(i => i.onchange = () => { B.types = i.value ? new Set([i.value]) : new Set(); B.cats.clear(); B.styles.clear(); afterFilter(true) });
   $$('input[data-grp]', $('#side')).forEach(i => i.onchange = () => { const s = B[i.dataset.grp]; i.checked ? s.add(i.value) : s.delete(i.value); afterFilter(true) });
   $$('input[data-stf]', $('#side')).forEach(i => i.onchange = () => { const id = i.dataset.stf; PREF.on = PREF.on.filter(x => x !== id); PREF.off = PREF.off.filter(x => x !== id); (i.checked ? PREF.on : PREF.off).push(id); savePref(); showDetail() });
+  const mar = $('#mo-all-red'); if (mar) mar.onchange = () => { MO.reduce = mar.checked; MO.cardReduce = null; showDetail() };
   $('#clear').onclick = () => { B.q = ''; B.types.clear(); B.cats.clear(); B.plats.clear(); B.inds.clear(); B.styles.clear(); renderFilters(); renderResults() };
 }
 function afterFilter(refresh) { if (refresh) renderFilters(); renderResults() }
@@ -327,6 +329,7 @@ function renderEntry(e) {
   if (e.type === 'icon') return iconDetails(e);
   if (e.type === 'document') return docDetails(e);
   if (e.type === 'extension') return extDetails(e);
+  if (e.type === 'animation') return animDetails(e);
   if (e.type === 'profile') return profileDetails(e);
   if (e.type === 'component') {
     curStates = applyPref(e, statesFor(e, cur())); curOS = PREF.os.filter(o => e.os && e.os[o]);
@@ -397,6 +400,7 @@ function wireEntry(e, root) {
   }
   if (e.type === 'document') { wireCopy(root); return }
   if (e.type === 'extension') { wireCopy(root); return }
+  if (e.type === 'animation') { MO.cardReduce = null; wireAnim(e, root); return }
   if (e.type === 'icon') {
     const sz = $('#ico-size'), upd = () => { curIconSize = +sz.value; iconClip(e); $('#ico-pv').innerHTML = iconSvg(e, curIconSize); $('#ico-pv2').innerHTML = iconSvg(e, curIconSize) };
     sz.addEventListener('change', upd); $('#ico-dl').onclick = () => download(e.setId + '-' + e.name.toLowerCase().replace(/ /g, '-') + '.svg', clipStore.svg, 'image/svg+xml');
@@ -427,3 +431,84 @@ function wireEntry(e, root) {
   wireCopy(root);
 }
 const SET_ROLE = { success: 'Success', warning: 'Warning', info: 'Info', bg: 'Background', surface: 'Surface', ink: 'Text', 'text-secondary': 'Text secondary', primary: 'Primary', 'primary-text': 'Inverse text', accent: 'Accent', danger: 'Danger', border: 'Border subtle', 'border-strong': 'Border', 'accent-text': 'On accent', 'text-primary': 'Text' };
+
+/* ===== Animations: live motion presets (data and generators live in motion.js) ===== */
+const MO = { reduce: false, speed: 1, tab: 'css', cardReduce: null };
+const moPreset = id => MOTION_LIB.PRESETS.find(p => p.id === id);
+const moTokens = () => MOTION_LIB.resolve(cur() && cur().motion);
+/* Demo markup for each preset. Every demo changes state when it is clicked or when the Replay button is pressed. */
+const MO_STAGE = {
+  'button-press': '<button type="button" class="mo-demo-btn mo-button-press" data-mo-click>Save changes</button>',
+  'card-hover-lift': '<div class="mo-demo-card mo-card-hover-lift" tabindex="0" data-mo-click><b>Quarterly report</b><span>Hover, focus or click me</span></div>',
+  'toggle-slide': '<button type="button" role="switch" aria-checked="false" aria-label="Notifications" class="mo-demo-track" data-mo-switch><span class="mo-demo-knob mo-toggle-slide"></span></button>',
+  'checkbox-check-draw': '<button type="button" role="checkbox" aria-checked="false" aria-label="Accept terms" class="mo-demo-check" data-mo-switch><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="mo-checkbox-check-draw" d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>',
+  'focus-ring-appear': '<input class="mo-demo-input mo-focus-ring-appear" aria-label="Focus me" placeholder="Click or Tab to focus" data-mo-click>',
+  'modal-enter-exit': '<div class="mo-demo-scrim"></div><div class="mo-demo-modal mo-modal-enter-exit" role="presentation"><b>Delete project?</b><span>This cannot be undone.</span></div>',
+  'drawer-slide': '<div class="mo-demo-drawer mo-drawer-slide" role="presentation"><b>Filters</b><span>Status</span><span>Owner</span></div>',
+  'popover-scale-fade': '<button type="button" class="mo-demo-btn" data-mo-click aria-label="Toggle menu">Menu</button><div class="mo-demo-menu mo-popover-scale-fade" role="presentation"><span>Rename</span><span>Duplicate</span><span>Delete</span></div>',
+  'toast-enter-dismiss': '<div class="mo-demo-toast mo-toast-enter-dismiss" role="presentation">Saved to your library</div>',
+  'accordion-expand': '<div class="mo-demo-acc"><button type="button" class="mo-demo-acc-h" aria-expanded="false" data-mo-switch>What is included?</button><div class="mo-demo-acc-p mo-accordion-expand"><div><span>Everything in the starter plan, plus exports.</span></div></div></div>',
+  'skeleton-shimmer': '<div class="mo-demo-skel"><span class="mo-skeleton-shimmer mo-line w60"></span><span class="mo-skeleton-shimmer mo-line"></span><span class="mo-skeleton-shimmer mo-line w80"></span></div>',
+  'error-shake': '<input class="mo-demo-input mo-error-shake" aria-label="Email" value="not-an-email" aria-invalid="true">',
+  'success-badge-pop': '<span class="mo-demo-badge mo-success-badge-pop">Payment received</span>'
+};
+function moCssFor(p, reduce) {
+  const t = moTokens(), sp = MO.speed, v = [];
+  MOTION_LIB.KEYS.forEach(k => v.push(`--motion-duration-${k}:${Math.round(t.durations[k] / sp)}ms`));
+  Object.keys(t.easings).forEach(k => v.push(`--motion-easing-${k}:${MOTION_LIB.cubic(t.easings[k])}`));
+  const slow = p.loop ? `.mo-stage .mo-${p.id}.is-on{animation-duration:${Math.round(p.loopMs / sp)}ms !important}` : '';
+  return `.mo-stage[data-mo="${p.id}"]{${v.join(';')}}\n${MOTION_LIB.css(p, t, { emulate: true })}\n${slow}`.replace(/\.mo-(?!stage)/g, m => m);
+}
+function moReduced(p) { return MO.cardReduce === null ? MO.reduce : MO.cardReduce }
+function moReplay(stage, p) {
+  const els = $$('.mo-' + p.id, stage), on = e => e.classList.add('is-on'), off = e => e.classList.remove('is-on');
+  const sw = $$('[data-mo-switch]', stage); sw.forEach(b => b.setAttribute(b.hasAttribute('aria-expanded') ? 'aria-expanded' : 'aria-checked', 'false'));
+  els.forEach(off); void stage.offsetWidth;
+  const t = moTokens(), ms = MOTION_LIB.timing(p, t).ms / MO.speed;
+  const setSw = v => sw.forEach(b => b.setAttribute(b.hasAttribute('aria-expanded') ? 'aria-expanded' : 'aria-checked', v));
+  requestAnimationFrame(() => { els.forEach(on); setSw('true') });
+  if (p.style === 'state' && p.trigger !== 'focus') { clearTimeout(stage._t); stage._t = setTimeout(() => { els.forEach(off); setSw('false') }, ms + 900) }
+  if (p.id === 'focus-ring-appear') { const i = $('input', stage); if (i) i.focus({ preventScroll: true }) }
+}
+function animDetails(e) {
+  const p = moPreset(e.presetId), t = moTokens(), m = MOTION_LIB.timing(p, t), red = moReduced(p);
+  const tabs = [['css', 'CSS'], ['dtcg', 'DTCG'], ['figma', 'Figma']];
+  return `<p class="eyebrow">Animation · ${esc(e.category)}</p><h1>${esc(e.name)}</h1><p>${esc(e.summary)}</p>
+  <div class="meta"><span class="tag">${esc(p.role)}</span><span class="tag">${esc(p.trigger)}</span><span class="tag">${m.ms}ms</span><span class="tag">${esc(p.props)}</span></div>
+  <div class="mo-card">
+   <div class="mo-stage ${red ? 'reduce' : ''}" data-mo="${esc(p.id)}" id="mo-stage" aria-label="Live preview of ${esc(e.name)}">${MO_STAGE[p.id]}</div>
+   <div class="mo-ctls">
+    <button type="button" class="mo-ctl solid" id="mo-replay">Replay</button>
+    <div class="mo-seg" role="group" aria-label="Playback speed">${[[1, '1x'], [0.5, '0.5x'], [0.25, '0.25x']].map(([v, l]) => `<button type="button" class="mo-ctl" data-mo-speed="${v}" aria-pressed="${MO.speed === v}">${l}</button>`).join('')}</div>
+    <label class="mo-chk"><input type="checkbox" id="mo-red" ${red ? 'checked' : ''}><span>Reduced motion</span></label>
+   </div>
+   <p class="note" id="mo-note" role="status">${red ? 'Reduced motion on: ' + esc(motionReducedNote(p)) : 'Hover, press or click the demo, or use Replay. Slow it down to see timing and overshoot.'}</p>
+  </div>
+  <div class="mo-tabs" role="tablist" aria-label="Copy as">${tabs.map(([k, l]) => `<button type="button" role="tab" class="mo-tab" id="mo-tab-${k}" aria-selected="${MO.tab === k}" aria-controls="mo-pane" tabindex="${MO.tab === k ? 0 : -1}" data-mo-tab="${k}">${l}</button>`).join('')}<button type="button" class="mo-ctl" id="mo-copy">Copy</button></div>
+  <pre class="mo-code" id="mo-pane" role="tabpanel" tabindex="0" aria-labelledby="mo-tab-${MO.tab}"><code id="mo-code"></code></pre>
+  <table class="detail"><tbody>${drow('Duration', `${m.ms}ms (token motion/duration/${m.durKey})`)}${drow('Easing', `${MOTION_LIB.cubic(m.bezier)} (token motion/easing/${m.easeKey})`)}${drow('Reduced motion', esc(motionReducedNote(p)))}${drow('Figma', p.spring ? `Smart Animate, ${m.ms}ms or spring: ${p.spring.preset}, mass ${p.spring.mass}, stiffness ${p.spring.stiffness}, damping ${p.spring.damping}` : `Smart Animate, ${m.ms}ms, custom cubic-bezier`)}${drow('Design system', cur() ? 'Timing follows the motion settings of ' + esc(cur().name) : 'Select a design system to preview its motion tokens. Standard timing is shown.')}</tbody></table>`;
+}
+const motionReducedNote = p => ({ opacity: 'Movement is replaced by an opacity change.', instant: 'The change happens instantly with no movement.', static: 'The animation stops and the element stays still.' })[(p.reduced || {}).strategy] || 'Movement is removed.';
+const moText = (p, k) => { const t = moTokens(); return k === 'css' ? MOTION_LIB.tokensCss(t).split('\n@media')[0] + '\n\n' + MOTION_LIB.css(p, t) : k === 'dtcg' ? JSON.stringify(MOTION_LIB.dtcgPreset(p, t), null, 2) : MOTION_LIB.figmaText(p, t) };
+function wireAnim(e, root) {
+  const p = moPreset(e.presetId), stage = $('#mo-stage', root); let st = document.getElementById('mo-style'); if (!st) { st = document.createElement('style'); st.id = 'mo-style'; document.head.appendChild(st) }
+  const paint = () => { st.textContent = moCssFor(p); stage.classList.toggle('reduce', moReduced(p)) };
+  const code = () => { $('#mo-code', root).textContent = moText(p, MO.tab) };
+  const note = () => { $('#mo-note', root).textContent = moReduced(p) ? 'Reduced motion on: ' + motionReducedNote(p) : 'Hover, press or click the demo, or use Replay. Slow it down to see timing and overshoot.' };
+  paint(); code(); clipStore.mo = () => moText(p, MO.tab);
+  $('#mo-replay', root).onclick = () => moReplay(stage, p);
+  $$('[data-mo-speed]', root).forEach(b => b.onclick = () => { MO.speed = +b.dataset.moSpeed; $$('[data-mo-speed]', root).forEach(x => x.setAttribute('aria-pressed', String(x === b))); paint(); moReplay(stage, p) });
+  $('#mo-red', root).onchange = ev => { MO.cardReduce = ev.target.checked; paint(); note(); moReplay(stage, p) };
+  const flip = el => { el.classList.toggle('is-on') };
+  stage.addEventListener('click', ev => {
+    const sw = ev.target.closest('[data-mo-switch]'); const targets = $$('.mo-' + p.id, stage);
+    if (sw) { const a = sw.hasAttribute('aria-expanded') ? 'aria-expanded' : 'aria-checked', v = sw.getAttribute(a) !== 'true'; sw.setAttribute(a, String(v)); targets.forEach(x => x.classList.toggle('is-on', v)); return }
+    if (ev.target.closest('[data-mo-click]')) { if (p.style === 'anim') { targets.forEach(x => x.classList.remove('is-on')); void stage.offsetWidth; targets.forEach(x => x.classList.add('is-on')) } else targets.forEach(flip) }
+  });
+  stage.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[data-mo-click]:not(button):not(input)')) { ev.preventDefault(); ev.target.click() } });
+  const tabs = $$('[data-mo-tab]', root);
+  const pick = b => { MO.tab = b.dataset.moTab; tabs.forEach(x => { const on = x === b; x.setAttribute('aria-selected', String(on)); x.tabIndex = on ? 0 : -1 }); $('#mo-pane', root).setAttribute('aria-labelledby', 'mo-tab-' + MO.tab); code() };
+  tabs.forEach((b, i) => { b.onclick = () => pick(b); b.onkeydown = ev => { const d = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0; if (!d) return; ev.preventDefault(); const n = tabs[(i + d + tabs.length) % tabs.length]; n.focus(); pick(n) } });
+  $('#mo-copy', root).onclick = () => copy(moText(p, MO.tab), { css: 'CSS', dtcg: 'DTCG JSON', figma: 'Figma values' }[MO.tab]);
+  setTimeout(() => moReplay(stage, p), 250);
+}
