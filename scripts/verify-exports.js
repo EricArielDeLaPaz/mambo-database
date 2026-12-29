@@ -158,6 +158,14 @@ for (const [k, s] of Object.entries(systems)) {
   ok(/figma\.code`/.test(out[k]['ai/Button.figma.ts']) && !/figma\.connect/.test(out[k]['ai/Button.figma.ts']), 'Button.figma.ts is a v2.1+ template (figma.code, no figma.connect)');
   ok(/get_metadata/.test(out[k]['ai/AGENTS.md']) && /get_design_context/.test(out[k]['ai/AGENTS.md']) && /get_screenshot/.test(out[k]['ai/AGENTS.md']), 'AGENTS.md states the Figma MCP slice workflow');
   for (const w of ['Primitives', 'Semantic', 'Component']) ok(out[k]['ai/FIGMA_SETUP_CHECKLIST.md'].includes(w), 'checklist names ' + w);
+  /* motion */
+  { const MO = require('../site-src/motion.js'), md = JSON.parse(out[k]['code/motion.tokens.json']);
+    const bad = MO.validateDtcg(md); ok(bad.length === 0, k + ': code/motion.tokens.json is valid DTCG 2025.10 ' + bad.slice(0, 2).join('; '));
+    ok(Object.keys(md.motion.transition).length === 3 + MO.PRESETS.length && md.motion.duration.fast.$value.unit === 'ms', k + ': motion file has role and preset transitions in ms');
+    ok(/--motion-duration-fast: \d+ms;/.test(css) && /--motion-interactive: var\(--motion-duration-/.test(css) && /prefers-reduced-motion: reduce\) \{\n  :root \{\n    --motion-duration-/.test(css), k + ': tokens.css has --motion-* and a reduced-motion override');
+    ok(man.motion && man.motion.reducedMotion.required === true && man.motion.cssVariables.durations.length === 4, k + ': manifest carries the motion tokens and mandatory reduced motion');
+    ok(/Reduced motion is mandatory/.test(out[k]['ai/AGENTS.md']) && /--motion-easing-standard|Easing:/.test(out[k]['ai/AGENTS.md']) && /Smart Animate prototype/.test(out[k]['ai/FIGMA_SETUP_CHECKLIST.md']), k + ': ai files state the motion rules');
+    ok(!/"unit":\s*"ms"/.test(Object.keys(out[k]).filter(n => n.startsWith('figma/')).map(n => out[k][n]).join('')), k + ': figma/ files stay in seconds'); }
 
   head(`6. ${k}: component HTML uses system variables`);
   const pages = names.filter(n => /^components\/.*\.html$/.test(n)); if (k !== 'default') ok(pages.length > 0, 'has component pages (' + pages.length + ')'); else note('default system has no library components, so no component pages');
@@ -181,6 +189,23 @@ for (const [k, s] of Object.entries(systems)) {
   for (const c of struct) if (k === 'legacy' && c.id === 'states') note('legacy system keeps its own states (' + c.summary + '); hydration never invents states, the gate warns in the UI'); else ok(c.status !== 'fail', `readiness ${c.id}: ${c.summary} ${JSON.stringify(c.lines.slice(0, 2))}`);
   if (k === 'default') ok(r.status === 'pass', 'default system passes every readiness check: ' + JSON.stringify(r.checks.filter(c => c.status !== 'pass').map(c => c.id)));
   else note(`contrast checks for ${k}: ${r.checks.filter(c => /^(text|ui)-/.test(c.id)).map(c => c.id + '=' + c.status).join(', ')} (failures here are real findings in the test colors, not export bugs)`);
+}
+
+/* 4b. Motion: readiness, migration of old saves, exported components */
+{
+  const { run } = loadSite();
+  const chk = code => { run('globalThis.__m = (function(){ const s = newSystem({ name: "M" }); ' + code + '; hydrateColors(s); return readiness(s).checks.find(c => c.id === "motion") })()'); return run('__m') };
+  ok(chk('').status === 'pass', 'readiness motion: the default feel passes');
+  ok(chk('s.motion = { feel: "standard", durations: { fast: 450 } }').status === 'warn', 'readiness motion: a micro-interaction over 300ms warns');
+  ok(chk('s.motion = { feel: "standard", durations: { base: 650 } }').status === 'warn', 'readiness motion: an overlay over 500ms warns');
+  ok(['crisp', 'standard', 'expressive', 'reduced'].every(f => chk('s.motion = { feel: "' + f + '" }').status === 'pass'), 'readiness motion: all four feels pass');
+  ok(chk('delete s.motion').status === 'pass', 'readiness motion: a system saved before motion existed still exports');
+  run(`localStorage.setItem(KEY, JSON.stringify({ folders: ['Unsorted'], active: 'o', systems: [{ id: 'o', name: 'Old', colors: [{ id: 'c', name: 'P', hex: '#1d4ed8', role: 'Primary' }], components: [{ id: 'button', states: ['default'] }] }] })); S.systems = []; loadStore(); globalThis.__old = systemFiles(S.systems[0], 'old');`);
+  const old = run('__old').reduce((a, f) => (a[f.name] = f.data, a), {});
+  ok(run('S.systems[0].motion.feel') === 'standard' && /--motion-duration-base: 200ms/.test(old['old/code/tokens.css']) && old['old/code/motion.tokens.json'], 'an old saved system hydrates a default motion and exports it');
+  const html = old['old/components/button.html'];
+  ok(/:where\(a, button, input/.test(html) && /transition: background-color var\(--motion-interactive\)/.test(html) && /--motion-interactive:/.test(html), 'exported component HTML wires transitions to the motion variables');
+  ok(!/transition:[^;]*\d+ms/.test(html.split('</style>')[0].split(':where(a, button')[1] || ''), 'the wired transitions use variables, not raw ms');
 }
 
 /* 5. WCAG luminance and truncation parity */
