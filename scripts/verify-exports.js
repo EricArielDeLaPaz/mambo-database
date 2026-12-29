@@ -187,7 +187,7 @@ for (const [k, s] of Object.entries(systems)) {
   const r = run('readiness(__s)');
   const struct = r.checks.filter(c => !/^(text|ui)-/.test(c.id));
   for (const c of struct) if (k === 'legacy' && c.id === 'states') note('legacy system keeps its own states (' + c.summary + '); hydration never invents states, the gate warns in the UI'); else ok(c.status !== 'fail', `readiness ${c.id}: ${c.summary} ${JSON.stringify(c.lines.slice(0, 2))}`);
-  if (k === 'default') ok(r.status === 'pass', 'default system passes every readiness check: ' + JSON.stringify(r.checks.filter(c => c.status !== 'pass').map(c => c.id)));
+  if (k === 'default') ok(r.checks.filter(c => c.status !== 'pass').every(c => c.id === 'icons') && r.checks.find(c => c.id === 'icons').status === 'warn', 'default system passes every readiness check except required icons, which warn until icons are added: ' + JSON.stringify(r.checks.filter(c => c.status !== 'pass').map(c => c.id)));
   else note(`contrast checks for ${k}: ${r.checks.filter(c => /^(text|ui)-/.test(c.id)).map(c => c.id + '=' + c.status).join(', ')} (failures here are real findings in the test colors, not export bugs)`);
 }
 
@@ -206,6 +206,44 @@ for (const [k, s] of Object.entries(systems)) {
   const html = old['old/components/button.html'];
   ok(/:where\(a, button, input/.test(html) && /transition: background-color var\(--motion-interactive\)/.test(html) && /--motion-interactive:/.test(html), 'exported component HTML wires transitions to the motion variables');
   ok(!/transition:[^;]*\d+ms/.test(html.split('</style>')[0].split(':where(a, button')[1] || ''), 'the wired transitions use variables, not raw ms');
+}
+
+/* 4c. Component icon requirements, missing-icon alerts and icon set bulk add */
+{
+  const { run } = loadSite();
+  const reg = run('JSON.parse(JSON.stringify({ req: SYSREG.ICON_REQUIREMENTS, sets: ICON_SETS.map(x => x.id) }))');
+  const core = ['Navbar', 'Select', 'Checkbox', 'Dialog', 'Alert'];
+  ok(core.every(c => reg.req.some(r => r.component === c && r.core)), 'registry covers every core component that uses an icon: ' + core);
+  const slot = (c, n) => reg.req.find(r => r.component === c).slots.find(x => x.slot === n);
+  ok(slot('Navbar', 'menu').size === 24 && slot('Navbar', 'menu').aliases.join() === 'menu,bars,hamburger,align-justify' && slot('Navbar', 'close').size === 24 && slot('Select', 'chevron-down').size === 16 && slot('Checkbox', 'check').size === 16 && slot('Dialog', 'close').size === 20 && slot('Alert', 'info').size === 20, 'slots, sizes and aliases match the spec');
+  ok(reg.req.every(r => r.slots.every(sl => sl.aliases.length >= 2 && [16, 20, 24].includes(sl.size))), 'every slot has fallback aliases and a standard size');
+  const t = code => { run('globalThis.__t = (function(){ const s = newSystem({ name: "I" }); ' + code + '})()'); return run('__t') };
+  ok(t('return SYSREG.missing(s).map(x => x.component).join()') === 'Navbar,Select,Checkbox,Dialog,Alert', 'a system with no icons is missing every core requirement');
+  const rd = t('hydrateColors(s); const c = readiness(s).checks.find(c => c.id === "icons"); return JSON.stringify({ st: c.status, sum: c.summary, lines: c.lines })');
+  const rj = JSON.parse(rd);
+  ok(rj.st === 'warn' && /Navbar needs: menu, close\./.test(rj.sum) && /Select needs: chevron-down\./.test(rj.sum) && rj.lines.length === 5 && rj.lines.every(l => l.jump === '#ic-set'), 'readiness lists each component with missing icons and a jump to the Icons picker: ' + rj.sum);
+  ok(t('s.icons = [{ id: "a", name: "Hamburger" }, { id: "b", name: "Times" }, { id: "g", name: "Close" }, { id: "c", name: "Caret Down" }, { id: "d", name: "Checkmark" }, { id: "e", name: "Alert Circle" }, { id: "f", name: "Alert Triangle" }]; return SYSREG.missing(s).length') === 0, 'aliases satisfy the slots, normalized for case and separators');
+  ok(t('s.icons = [{ id: "a", name: "icon-menu" }, { id: "b", name: "X" }]; return SYSREG.missing(s).map(x => x.component).join()') === 'Select,Checkbox,Alert', 'icon-menu and X count as menu and close');
+  ok(t('s.components = [{ id: "toast", states: ["default"] }]; return SYSREG.missing(s).map(x => x.component).includes("Toast")') === true && t('return SYSREG.missing(s).some(x => x.component === "Toast")') === false, 'library components such as Toast only count when the system has them');
+  /* bulk add */
+  const setId = reg.sets.find(x => x === 'lucide') || reg.sets[0], total = run(`DATA.filter(e => e.type === 'icon' && e.setId === '${setId}').length`);
+  const r1 = JSON.parse(t(`const r = SYSREG.addSet(s, "${setId}", DATA); return JSON.stringify({ r, n: s.icons.length, ids: new Set(s.icons.map(i => i.id)).size })`));
+  ok(r1.r.total === total && r1.r.added === total && r1.r.present === 0 && r1.n === total && r1.ids === total, `adding ${setId} adds all ${total} icons`);
+  const r2 = JSON.parse(t(`SYSREG.addSet(s, "${setId}", DATA); const r = SYSREG.addSet(s, "${setId}", DATA); return JSON.stringify({ r, n: s.icons.length, msg: SYSREG.addMessage(r, "Lucide") })`));
+  ok(r2.r.added === 0 && r2.r.present === total && r2.n === total && /^All \d+ icons from Lucide are already in your design system\.$/.test(r2.msg), 'adding the same set again is idempotent: ' + r2.msg);
+  const r3 = JSON.parse(t(`SYSREG.addSet(s, "${setId}", DATA); const gone = s.icons.slice(0, 14).map(i => i.id); s.iconsRemoved = gone.slice(); s.icons = s.icons.filter(i => !gone.includes(i.id)); const r = SYSREG.addSet(s, "${setId}", DATA); return JSON.stringify({ r, n: s.icons.length, left: s.iconsRemoved.length, msg: SYSREG.addMessage(r, "Lucide") })`));
+  ok(r3.r.added === 14 && r3.r.restored === 14 && r3.r.present === total - 14 && r3.n === total && r3.left === 0 && /^Added 14 missing icons from Lucide \(14 restored\) \(\d+ already in your system\)\.$/.test(r3.msg), 'removed icons are restored and counted: ' + r3.msg);
+  const r4 = JSON.parse(t(`s.icons = [{ id: "mine", name: "Mine", setId: "custom", svg: "<svg/>" }]; SYSREG.addSet(s, "${setId}", DATA); return JSON.stringify({ n: s.icons.length, mine: s.icons.some(i => i.id === "mine") })`));
+  ok(r4.mine && r4.n === total + 1, 'custom icons are left alone');
+  ok(t('return SYSREG.addSet(s, "no-such-set", DATA).total') === 0, 'an unknown set adds nothing');
+  const mf = JSON.parse(run('JSON.stringify(componentManifest(newSystem({ name: "M" }), tokenModel(newSystem({ name: "M" }))))'));
+  ok(Array.isArray(mf.iconRequirements) && mf.iconRequirements.length === 5 && mf.iconRequirements[0].slots[0].slot === 'menu' && mf.iconRequirements[0].variant === 'Mobile', 'component-manifest.json carries the resolved icon requirements');
+  ok(mf.motionMap && mf.motionMap.Select && mf.breakpoints && mf.breakpoints.modes.join() === 'Mobile,Tablet,Desktop', 'component-manifest.json carries the motion map and breakpoints');
+  const withIcons = t(`SYSREG.addSet(s, "${setId}", DATA); hydrateColors(s); return readiness(s).checks.find(c => c.id === "icons").status`);
+  note('after adding ' + setId + ', the icons check is ' + withIcons);
+  ok(withIcons === 'pass', 'adding a full icon set clears the required icons warning');
+  const web = fs.readFileSync(P('site-src/systems.js'), 'utf8');
+  ok(/id="ic-set"/.test(web) && /id="ic-add"/.test(web) && /aria-live="polite"/.test(web) && /data-rjump="#ic-set"/.test(web), 'Design Systems tab has the icon set select, the Add button, a live region and the jump action');
 }
 
 /* 5. WCAG luminance and truncation parity */

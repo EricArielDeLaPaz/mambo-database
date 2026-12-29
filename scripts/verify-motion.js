@@ -59,6 +59,15 @@ if (fs.existsSync(lib)) {
   const dir = path.join(__dirname, '..', 'dist', 'entries', 'animations'); const files = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
   ok(files.length === M.PRESETS.length && files.every(f => { const t = fs.readFileSync(path.join(dir, f), 'utf8'); return /## CSS/.test(t) && /## DTCG 2025\.10/.test(t) && /## Figma/.test(t) && /prefers-reduced-motion/.test(t) && !/[\u2013\u2014]/.test(t) }), 'each animation has Markdown with CSS, DTCG and Figma sections and no dashes');
 }
+{
+  const REG = require('../site-src/registry.js'), names = M.figmaStyles(M.resolve({ feel: 'standard' })).map(x => x.name.replace(/^Motion\//, ''));
+  ok(Object.values(REG.MOTION_MAP).every(m => M.PRESETS.some(p => p.id === m.preset)), 'every motion map entry points at a real preset');
+  ok(Object.values(REG.MOTION_MAP).every(m => [m.hover, m.open].filter(Boolean).every(n => names.includes(n))), 'every named animation style in the motion map exists');
+  ok(REG.BREAKPOINTS.modes.join() === 'Mobile,Tablet,Desktop' && Object.values(REG.BREAKPOINTS.booleans).every(v => v.length === 3 && v.filter(Boolean).length >= 1), 'breakpoint booleans have one value per mode');
+  ok(REG.BREAKPOINTS.floats['breakpoint/width'].values.join() === '390,768,1440' && REG.BREAKPOINTS.floats['breakpoint/nav-height'].values.join() === '56,64,72', 'breakpoint widths and nav heights');
+  ok(Object.values(REG.BREAKPOINTS.floats).every(f => f.values.length === 3 && ['GAP', 'WIDTH_HEIGHT'].includes(f.scope)), 'float breakpoint variables carry valid scopes');
+  ok(!/[\u2013\u2014]/.test(JSON.stringify(REG.manifestPart({ components: [] }))), 'registry payload has no dashes');
+}
 const site = path.join(__dirname, '..', 'dist', 'site', 'index.html');
 if (fs.existsSync(site)) { const h = fs.readFileSync(site, 'utf8'); ok(/function animDetails/.test(h) && /role="tablist"/.test(h) && /data-mo-speed/.test(h) && /mo-all-red/.test(h), 'site has the animation card, speed buttons, tabs and the category-wide reduced-motion toggle'); }
 console.log(`${pass} of ${pass + fail} motion checks passed`); process.exit(fail ? 1 : 0);
