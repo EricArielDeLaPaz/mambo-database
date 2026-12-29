@@ -173,7 +173,7 @@ async function buildStyles(pack, ctx) {
 /* ---------- Motion: local custom animation styles (Figma Beta Motion API) ---------- */
 const KIND_MATCH = { fade: /fade|opacity|dissolve/i, slide: /move|slide|translate|position/i, scale: /scale|zoom|grow|size/i };
 const motionApiReady = () => typeof figma.createCustomAnimationStyle === 'function' && typeof figma.getLocalCustomAnimationStylesAsync === 'function' && !!figma.motion && typeof figma.motion.figmaAnimationStyles === 'function';
-function pickDef(defs, kind) { const re = KIND_MATCH[kind]; return defs.find(d => re.test(String(d.styleId || '')) || re.test(String(d.name || ''))) || null }
+function pickDef(defs, kind) { const re = KIND_MATCH[kind]; return defs.find(d => (kind === 'fade' && String(d.styleId || '').toLowerCase() === 'opacity') || re.test(String(d.styleId || '')) || re.test(String(d.name || ''))) || null }
 function styleDescription(sp) {
   const b = sp.bezier;
   return `Mambo Database motion. Token ${sp.token}. Duration ${sp.durationMs}ms (${sp.durationMs / 1000}s). Easing ${sp.easing} cubic-bezier(${b.join(', ')})${sp.spring ? `. Spring ${sp.spring.preset}: mass ${sp.spring.mass}, stiffness ${sp.spring.stiffness}, damping ${sp.spring.damping}` : ''}. Reduced motion: ${sp.reduced.strategy}, ${sp.reduced.durationMs}ms, no movement.`;
@@ -182,12 +182,12 @@ function entryProps(def, sp) {
   const adv = def.props || {}, props = {}, types = adv.easing && Array.isArray(adv.easing.types) ? adv.easing.types : null;
   if ('duration' in adv) props.duration = Math.max(0, Math.round(sp.durationMs)) / 1000;
   if ('easing' in adv) {
-    const b = sp.bezier, bez = { type: 'CUSTOM_BEZIER', easingFunctionCubicBezier: { x1: b[0], y1: b[1], x2: b[2], y2: b[3] } };
+    const b = sp.bezier, bez = { type: 'CUSTOM_CUBIC_BEZIER', easingFunctionCubicBezier: { x1: b[0], y1: b[1], x2: b[2], y2: b[3] } };
     let ease = null;
     if (sp.spring && typeof figma.motion.physicalSpringToNormalized === 'function' && (!types || types.includes('CUSTOM_SPRING'))) {
-      try { const n = figma.motion.physicalSpringToNormalized({ mass: sp.spring.mass, stiffness: sp.spring.stiffness, damping: sp.spring.damping }); if (n && ['mass', 'stiffness', 'damping'].every(k => typeof n[k] === 'number' && isFinite(n[k]))) ease = { type: 'CUSTOM_SPRING', easingFunctionSpring: { mass: Math.min(1, Math.max(0, n.mass)), stiffness: Math.min(1, Math.max(0, n.stiffness)), damping: Math.min(1, Math.max(0, n.damping)) } } } catch (e) { ease = null }
+      try { const n = figma.motion.physicalSpringToNormalized({ mass: sp.spring.mass, stiffness: sp.spring.stiffness, damping: sp.spring.damping }); if (typeof n === 'number' && isFinite(n)) ease = { type: 'CUSTOM_SPRING', easingFunctionSpring: { bounce: Math.min(1, Math.max(0, n)) } } } catch (e) { ease = null }
     }
-    if (!ease && (!types || types.includes('CUSTOM_BEZIER'))) ease = bez;
+    if (!ease && (!types || types.includes('CUSTOM_CUBIC_BEZIER'))) ease = bez;
     if (ease) props.easing = ease;
   }
   return props;

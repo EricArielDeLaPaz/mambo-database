@@ -539,8 +539,8 @@ const ui = makeUi();
     ok(NAMES.every(n => /Token --motion-/.test(byName[n].description) && /Duration \d+ms/.test(byName[n].description) && /cubic-bezier\(/.test(byName[n].description) && /Reduced motion:/.test(byName[n].description)), 'descriptions name the token, duration, easing and reduced motion');
     ok(byName['Motion/Overlay/Modal Enter'].animationEntries.length === 2 && byName['Motion/Interactive/Drawer Slide'] === undefined && byName['Motion/Overlay/Drawer Slide'].animationEntries.length === 1, 'fade plus scale for Modal Enter, one slide for Drawer');
     const bp = byName['Motion/Interactive/Button Press'].animationEntries[0].props.easing;
-    ok(bp.type === 'CUSTOM_SPRING' && Object.values(bp.easingFunctionSpring).every(v => v >= 0 && v <= 1), 'spring presets use normalized CUSTOM_SPRING values in 0..1');
-    ok(byName['Motion/Overlay/Modal Exit'].animationEntries[0].props.easing.type === 'CUSTOM_BEZIER' && byName['Motion/Overlay/Modal Exit'].animationEntries[0].props.easing.easingFunctionCubicBezier.x1 === 0.3, 'non-spring presets use CUSTOM_BEZIER with the token curve');
+    ok(bp.type === 'CUSTOM_SPRING' && Object.keys(bp.easingFunctionSpring).join() === 'bounce' && bp.easingFunctionSpring.bounce >= 0 && bp.easingFunctionSpring.bounce <= 1, 'spring presets use CUSTOM_SPRING with easingFunctionSpring { bounce } in 0..1');
+    ok(byName['Motion/Overlay/Modal Exit'].animationEntries[0].props.easing.type === 'CUSTOM_CUBIC_BEZIER' && byName['Motion/Overlay/Modal Exit'].animationEntries[0].props.easing.easingFunctionCubicBezier.x1 === 0.3, 'non-spring presets use CUSTOM_CUBIC_BEZIER with the token curve');
     ok(byName['Motion/Feedback/Reduced Motion Crossfade'].animationEntries[0].props.duration === 0.1, 'reduced motion crossfade uses the reduced duration in seconds');
     ok(/Styles: \d+ text, \d+ shadow, 12 animation\./.test(m1.report.join(' ')), 'summary line includes animation styles: ' + m1.report.filter(x => /^Styles/.test(x)));
 
@@ -568,13 +568,15 @@ const ui = makeUi();
     ok(last(fb).notes.filter(x => /1 animation style was skipped \(Motion\/Interactive\/Button Press/.test(x)).length === 1 && logs.filter(x => /animation style\(s\) skipped/.test(x)).length === 1, 'the skipped style is reported once');
 
     /* props not advertised are never sent */
-    const only = await runPlugin({ animDefs: [{ styleId: 'figma:fade', name: 'Fade', props: { duration: { type: 'number' } } }, { styleId: 'figma:move', name: 'Move', props: { duration: { type: 'number' } } }, { styleId: 'figma:scale', name: 'Scale', props: { duration: { type: 'number' } } }] }, sent);
+    const only = await runPlugin({ animDefs: [{ styleId: 'Opacity', name: 'Fade', props: { duration: { type: 'number' } } }, { styleId: 'Move', name: 'Move', props: { duration: { type: 'number' } } }, { styleId: 'Scale', name: 'Scale', props: { duration: { type: 'number' } } }] }, sent);
     ok(last(only).type === 'done' && only.__animStyles.length === 12 && only.__animStyles.every(x => x.animationEntries.every(e => Object.keys(e.props).join() === 'duration')), 'only advertised prop keys are passed');
 
+    const opq = await runPlugin({ animDefs: [{ styleId: 'OPACITY', name: 'Something else', props: { duration: { type: 'number' } } }, { styleId: 'Move', name: 'Move', props: { duration: { type: 'number' } } }, { styleId: 'Scale', name: 'Scale', props: { duration: { type: 'number' } } }] }, sent);
+    ok(last(opq).type === 'done' && opq.__animStyles.some(x => x.name === 'Motion/Interactive/Focus Ring Appear' && x.animationEntries[0].styleId === 'OPACITY'), 'fade matches styleId Opacity case-insensitively');
     /* the mock rejects what Figma would reject */
-    const tmp = f1.createCustomAnimationStyle(), rj = async (props, why, id) => { let e = null; try { await tmp.addAnimationEntryAsync(id || 'figma:fade', props) } catch (x) { e = x } ok(!!e, 'mock rejects ' + why) };
+    const tmp = f1.createCustomAnimationStyle(), rj = async (props, why, id) => { let e = null; try { await tmp.addAnimationEntryAsync(id || 'Opacity', props) } catch (x) { e = x } ok(!!e, 'mock rejects ' + why) };
     await rj({ duration: 200 }, 'a duration in milliseconds'); await rj({ duration: 0.2, bounce: 1 }, 'a prop the definition does not advertise');
-    await rj({ duration: 0.2, easing: { type: 'CUSTOM_CUBIC_BEZIER' } }, 'a non-public easing type'); await rj({ duration: 0.2, easing: { type: 'CUSTOM_SPRING', easingFunctionSpring: { mass: 1, stiffness: 600, damping: 40 } } }, 'physical spring values that are not normalized');
+    await rj({ duration: 0.2, easing: { type: 'CUSTOM_BEZIER', easingFunctionCubicBezier: { x1: 0.2, y1: 0, x2: 0, y2: 1 } } }, 'the old CUSTOM_BEZIER type'); await rj({ duration: 0.2, easing: { type: 'CUSTOM_SPRING', easingFunctionSpring: { mass: 1, stiffness: 600, damping: 40 } } }, 'physical spring values instead of bounce'); await rj({ duration: 0.2, easing: { type: 'CUSTOM_SPRING', easingFunctionSpring: { bounce: 1.5 } } }, 'a bounce above 1');
     await rj({ duration: 0.2 }, 'an unknown definition', 'figma:nope'); tmp.remove(); ok(f1.__animStyles.length === 12, 'the throwaway style was removed');
   }
 

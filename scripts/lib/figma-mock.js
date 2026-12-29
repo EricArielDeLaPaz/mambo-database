@@ -218,8 +218,8 @@ function createFigma(opts = {}) {
   const place = n => { current.appendChild(n); return n };
 
   /* Beta Motion API: first-party animation definitions and local custom animation styles. Durations are seconds. */
-  const animStyles = [], DUR = { type: 'number', unit: 'seconds', min: 0, max: 10 }, EASE_TYPES = ['LINEAR', 'EASE_IN', 'EASE_OUT', 'EASE_IN_AND_OUT', 'CUSTOM_BEZIER', 'CUSTOM_SPRING'];
-  const ANIM_DEFS = o.animDefs || [{ styleId: 'figma:fade', name: 'Fade', props: { duration: DUR, easing: { types: EASE_TYPES } } }, { styleId: 'figma:move', name: 'Move', props: { duration: DUR, easing: { types: EASE_TYPES }, direction: { type: 'enum' } } }, { styleId: 'figma:scale', name: 'Scale', props: { duration: DUR, easing: { types: EASE_TYPES }, scale: { type: 'number' } } }];
+  const animStyles = [], DUR = { type: 'number', unit: 'seconds', min: 0, max: 10 }, EASE_TYPES = ['LINEAR', 'EASE_IN', 'EASE_OUT', 'EASE_IN_AND_OUT', 'CUSTOM_CUBIC_BEZIER', 'CUSTOM_SPRING'];
+  const ANIM_DEFS = o.animDefs || [{ styleId: 'Opacity', name: 'Opacity', props: { duration: DUR, easing: { types: EASE_TYPES } } }, { styleId: 'Move', name: 'Move', props: { duration: DUR, easing: { types: EASE_TYPES }, direction: { type: 'enum' } } }, { styleId: 'Scale', name: 'Scale', props: { duration: DUR, easing: { types: EASE_TYPES }, scale: { type: 'number' } } }];
   const clamp01 = x => Math.min(1, Math.max(0, x));
   function mkAnimStyle() {
     let name = 'Custom animation', description = '', entries = [], gone = false; const st = { id: nid('A'), type: 'CUSTOM_ANIMATION' };
@@ -237,8 +237,8 @@ function createFigma(opts = {}) {
       if (props.duration > 10) fail('addAnimationEntryAsync: duration ' + props.duration + ' looks like milliseconds. Use seconds');
       const e = props.easing; if (e !== undefined) {
         if (!e || !def.props.easing.types.includes(e.type)) fail('addAnimationEntryAsync: easing type ' + (e && e.type) + ' is not public or not accepted');
-        if (e.type === 'CUSTOM_BEZIER') { const b = e.easingFunctionCubicBezier; if (!b || !['x1', 'y1', 'x2', 'y2'].every(k => typeof b[k] === 'number' && isFinite(b[k])) || b.x1 < 0 || b.x1 > 1 || b.x2 < 0 || b.x2 > 1) fail('addAnimationEntryAsync: CUSTOM_BEZIER needs easingFunctionCubicBezier with x1 and x2 in 0..1') }
-        if (e.type === 'CUSTOM_SPRING') { const sp = e.easingFunctionSpring; if (!sp || !['mass', 'stiffness', 'damping'].every(k => typeof sp[k] === 'number' && sp[k] >= 0 && sp[k] <= 1)) fail('addAnimationEntryAsync: CUSTOM_SPRING needs normalized mass, stiffness and damping in 0..1') }
+        if (e.type === 'CUSTOM_CUBIC_BEZIER') { const b = e.easingFunctionCubicBezier; if (!b || !['x1', 'y1', 'x2', 'y2'].every(k => typeof b[k] === 'number' && isFinite(b[k])) || b.x1 < 0 || b.x1 > 1 || b.x2 < 0 || b.x2 > 1) fail('addAnimationEntryAsync: CUSTOM_CUBIC_BEZIER needs easingFunctionCubicBezier with x1 and x2 in 0..1') }
+        if (e.type === 'CUSTOM_SPRING') { const sp = e.easingFunctionSpring; if (!sp || Object.keys(sp).join() !== 'bounce' || typeof sp.bounce !== 'number' || !isFinite(sp.bounce) || sp.bounce < 0 || sp.bounce > 1) fail('addAnimationEntryAsync: CUSTOM_SPRING needs easingFunctionSpring { bounce } as a number in 0..1') }
       }
       const entry = { id: nid('AE'), styleId, props: JSON.parse(JSON.stringify(props)) }; entries.push(entry); return entry;
     };
@@ -247,7 +247,7 @@ function createFigma(opts = {}) {
     animStyles.push(st); return st;
   }
   const motionApi = o.noMotion ? {} : {
-    motion: { figmaAnimationStyles() { hit('figmaAnimationStyles'); return ANIM_DEFS.map(d => JSON.parse(JSON.stringify(d))) }, physicalSpringToNormalized(sp) { if (!sp || !['mass', 'stiffness', 'damping'].every(k => typeof sp[k] === 'number' && sp[k] > 0)) fail('physicalSpringToNormalized needs positive mass, stiffness and damping'); hit('physicalSpringToNormalized'); return { mass: clamp01(sp.mass / 10), stiffness: clamp01(sp.stiffness / 1000), damping: clamp01(sp.damping / 100) } } },
+    motion: { figmaAnimationStyles() { hit('figmaAnimationStyles'); return ANIM_DEFS.map(d => JSON.parse(JSON.stringify(d))) }, physicalSpringToNormalized(sp) { if (!sp || !['mass', 'stiffness', 'damping'].every(k => typeof sp[k] === 'number' && sp[k] > 0)) fail('physicalSpringToNormalized needs positive mass, stiffness and damping'); hit('physicalSpringToNormalized'); return clamp01(1 - sp.damping / (2 * Math.sqrt(sp.stiffness * sp.mass))) } },
     createCustomAnimationStyle() { hit('createCustomAnimationStyle'); return mkAnimStyle() },
     async getLocalCustomAnimationStylesAsync() { return animStyles.slice() }
   };
