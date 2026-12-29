@@ -47,7 +47,7 @@ function createFigma(opts = {}) {
       /* Figma's VariableScope values, by resolved type. An empty list hides the variable from every picker. */
       const SCOPES = { COLOR: ['ALL_SCOPES', 'ALL_FILLS', 'FRAME_FILL', 'SHAPE_FILL', 'TEXT_FILL', 'STROKE_COLOR', 'EFFECT_COLOR'], FLOAT: ['ALL_SCOPES', 'TEXT_CONTENT', 'CORNER_RADIUS', 'WIDTH_HEIGHT', 'GAP', 'OPACITY', 'STROKE_FLOAT', 'EFFECT_FLOAT', 'FONT_WEIGHT', 'FONT_SIZE', 'LINE_HEIGHT', 'LETTER_SPACING', 'PARAGRAPH_SPACING', 'PARAGRAPH_INDENT'], STRING: ['ALL_SCOPES', 'TEXT_CONTENT', 'FONT_FAMILY', 'FONT_STYLE'], BOOLEAN: ['ALL_SCOPES'] };
       let scopes = ['ALL_SCOPES'];
-      Object.defineProperty(v, 'scopes', { get: () => scopes, set: s => { if (!Array.isArray(s)) fail('Variable scopes must be an array'); s.forEach(x => { if (!SCOPES[type].includes(x)) fail('Scope ' + x + ' is not a valid VariableScope for ' + type + ' variables') }); if (new Set(s).size !== s.length) fail('Duplicate scope'); if (s.includes('ALL_SCOPES') && s.length > 1) fail('ALL_SCOPES cannot be combined with other scopes'); if (s.includes('ALL_FILLS') && (s.includes('FRAME_FILL') || s.includes('SHAPE_FILL') || s.includes('TEXT_FILL'))) fail('ALL_FILLS cannot be combined with FRAME_FILL, SHAPE_FILL or TEXT_FILL'); scopes = s.slice() } });
+      Object.defineProperty(v, 'scopes', { get: () => scopes, set: s => { v.__scopeWrites = (v.__scopeWrites || 0) + 1; if (!Array.isArray(s)) fail('Variable scopes must be an array'); s.forEach(x => { if (!SCOPES[type].includes(x)) fail('Scope ' + x + ' is not a valid VariableScope for ' + type + ' variables') }); if (new Set(s).size !== s.length) fail('Duplicate scope'); if (s.includes('ALL_SCOPES') && s.length > 1) fail('ALL_SCOPES cannot be combined with other scopes'); if (s.includes('ALL_FILLS') && (s.includes('FRAME_FILL') || s.includes('SHAPE_FILL') || s.includes('TEXT_FILL'))) fail('ALL_FILLS cannot be combined with FRAME_FILL, SHAPE_FILL or TEXT_FILL'); scopes = s.slice() } });
       const cs = {}; Object.defineProperty(v, 'codeSyntax', { get: () => cs, set: () => { throw new TypeError('no setter for property codeSyntax') }, enumerable: true });
       ['id', 'resolvedType', 'variableCollectionId', 'valuesByMode'].forEach(k => { const val = v[k]; Object.defineProperty(v, k, { get: () => val, set: () => { throw new TypeError('no setter for property ' + k) }, enumerable: true }) });
       Object.preventExtensions(v); variables.push(v); collection.variableIds.push(v.id); return v;
@@ -148,6 +148,39 @@ function createFigma(opts = {}) {
     Object.defineProperty(n, 'explicitModes', { get: () => explicitModes, enumerable: false });
     def('setEffectStyleIdAsync', async id => { if (!effectStyles.some(x => x.id === id)) fail('Unknown effect style'); own.effectStyleId = id });
     def('setFillStyleIdAsync', async id => { own.fillStyleId = id }); def('setStrokeStyleIdAsync', async id => { own.strokeStyleId = id });
+    /* prototype reactions: read-only property, written with setReactionsAsync, durations in seconds */
+    const TRIGGERS = ['ON_CLICK', 'ON_HOVER', 'ON_PRESS', 'ON_DRAG', 'AFTER_TIMEOUT', 'MOUSE_ENTER', 'MOUSE_LEAVE', 'MOUSE_UP', 'MOUSE_DOWN', 'ON_KEY_DOWN', 'ON_MEDIA_HIT', 'ON_MEDIA_END'], DELAYED = ['MOUSE_ENTER', 'MOUSE_LEAVE', 'MOUSE_UP', 'MOUSE_DOWN'], TRANSITIONS = ['DISSOLVE', 'SMART_ANIMATE', 'MOVE_IN', 'MOVE_OUT', 'PUSH', 'SLIDE_IN', 'SLIDE_OUT'], EASINGS = ['LINEAR', 'EASE_IN', 'EASE_OUT', 'EASE_IN_AND_OUT', 'EASE_IN_BACK', 'EASE_OUT_BACK', 'EASE_IN_AND_OUT_BACK', 'CUSTOM_CUBIC_BEZIER', 'GENTLE', 'QUICK', 'BOUNCY', 'SLOW', 'CUSTOM_SPRING'];
+    Object.defineProperty(n, 'reactions', { get: () => own.reactions || [], set: () => fail('Cannot set reactions: with documentAccess dynamic-page use await node.setReactionsAsync(reactions)'), enumerable: true });
+    def('setReactionsAsync', async list => {
+      if (['PAGE', 'DOCUMENT', 'SLICE'].includes(type)) fail('setReactionsAsync is not available on ' + type);
+      if (own.removed) fail('setReactionsAsync: node was removed');
+      if (!Array.isArray(list)) fail('setReactionsAsync: reactions must be an array');
+      list.forEach((r, i) => {
+        const w = 'reactions[' + i + ']';
+        if (!r || typeof r !== 'object') fail(w + ' must be an object');
+        if (!r.trigger || !TRIGGERS.includes(r.trigger.type)) fail(w + '.trigger.type is not a valid trigger: ' + (r.trigger && r.trigger.type));
+        if (DELAYED.includes(r.trigger.type) && !(typeof r.trigger.delay === 'number' && r.trigger.delay >= 0)) fail(w + '.trigger.delay is required for ' + r.trigger.type + ' and must be a number of at least 0');
+        if (!Array.isArray(r.actions) || !r.actions.length) fail(w + '.actions must be a non-empty array');
+        r.actions.forEach((a, j) => {
+          const x = w + '.actions[' + j + ']';
+          if (!a || a.type !== 'NODE') fail(x + '.type must be NODE in this plugin, got ' + (a && a.type));
+          if (!['NAVIGATE', 'SWAP', 'OVERLAY', 'SCROLL_TO', 'CHANGE_TO'].includes(a.navigation)) fail(x + '.navigation is not valid: ' + a.navigation);
+          const dest = byId.get(a.destinationId);
+          if (!dest || dest.removed) fail(x + '.destinationId does not point at a live node: ' + a.destinationId);
+          if (a.navigation === 'CHANGE_TO' && type === 'COMPONENT') { if (!own.parent || own.parent.type !== 'COMPONENT_SET' || dest.type !== 'COMPONENT' || dest.parent !== own.parent) fail(x + ': CHANGE_TO from a variant must point at another variant of the same component set') }
+          if (a.transition !== null && a.transition !== undefined) {
+            const t = a.transition;
+            if (!TRANSITIONS.includes(t.type)) fail(x + '.transition.type is not valid: ' + t.type);
+            if (typeof t.duration !== 'number' || !isFinite(t.duration) || t.duration < 0) fail(x + '.transition.duration must be a finite number of seconds, got ' + t.duration);
+            if (t.duration > 10) fail(x + '.transition.duration is ' + t.duration + ' seconds. The Plugin API takes seconds, so this looks like milliseconds');
+            if (!t.easing || !EASINGS.includes(t.easing.type)) fail(x + '.transition.easing.type is not valid');
+            if (t.easing.type === 'CUSTOM_CUBIC_BEZIER') { const b = t.easing.easingFunctionCubicBezier; if (!b || !['x1', 'y1', 'x2', 'y2'].every(k => typeof b[k] === 'number' && isFinite(b[k])) || b.x1 < 0 || b.x1 > 1 || b.x2 < 0 || b.x2 > 1) fail(x + '.transition.easing needs easingFunctionCubicBezier with x1 and x2 between 0 and 1') }
+            if (t.easing.type === 'CUSTOM_SPRING') { const sp = t.easing.easingFunctionSpring; if (!sp || !['mass', 'stiffness', 'damping'].every(k => typeof sp[k] === 'number' && sp[k] > 0)) fail(x + '.transition.easing needs easingFunctionSpring with positive mass, stiffness and damping') }
+          }
+        });
+      });
+      own.reactions = JSON.parse(JSON.stringify(list)); hit('setReactionsAsync');
+    });
     def('setVectorNetworkAsync', async vn => { if (type !== 'VECTOR') fail('setVectorNetworkAsync on ' + type); own.vectorNetwork = vn });
     Object.defineProperty(n, '__own', { value: own, enumerable: false });
     if (type === 'COMPONENT' || type === 'COMPONENT_SET') { /* description is writable */ }

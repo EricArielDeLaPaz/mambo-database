@@ -384,6 +384,60 @@ const cssName = n => '--' + String(n).replace(/\//g, '-');
 const hexOf = t => String((t && t.value && t.value.hex) || '').toUpperCase();
 const pct = v => Math.round(v * 100) + '%';
 
+/* ---------- motion: one reader for the spec section and the prototype wiring ---------- */
+const SMART_CHECKLIST = [
+  'Name variants Property=Value, for example State=Default, State=Hover, State=Active.',
+  'Keep layer names identical in every variant. Smart Animate matches layers by name.',
+  'Keep the same layer order and nesting in every variant.',
+  'Keep the layer type the same. A frame in one variant must not be a group in another.',
+  'Change only position, size, opacity, fills, strokes and effects between variants.',
+  'Use the Overview durations and curves. Do not type new numbers into the prototype panel.',
+  'Add a reduced motion flow that dissolves or cuts, as the policy above describes.'
+];
+const DEFAULT_BEZIER = [0.2, 0, 0, 1];
+function motionSpec(pack) {
+  const d = (pack && pack.data) || {}, m = (d.manifest && d.manifest.motion) || {}, prim = d.prim || {}, styles = d.styles || {};
+  let durations = m.durationsMs ? Object.keys(m.durationsMs).map(n => ({ name: n, ms: Number(m.durationsMs[n]) || 0 })) : Object.keys(prim.duration || {}).map(n => ({ name: n, ms: Math.round(Number(prim.duration[n].$value.value) * 1000) || 0 }));
+  const curves = Object.assign({}, m.easings || {});
+  Object.entries(styles.easing || {}).forEach(([n, t]) => { if (!curves[n] && t && Array.isArray(t.$value)) curves[n] = t.$value });
+  const msOf = n => (durations.find(x => x.name === n) || { ms: 0 }).ms;
+  const roles = Object.entries(m.roles || {}).map(([role, r]) => ({ role, duration: r.duration, ms: msOf(r.duration), easing: r.easing, curve: curves[r.easing] || DEFAULT_BEZIER, limit: (m.limitsMs && m.limitsMs[role]) || 0 }));
+  const rm = m.reducedMotion || null;
+  const reducedText = rm ? `Always honor prefers-reduced-motion. Strategy: ${rm.strategy}, ${rm.durationMs}ms. In Figma there is no reduced motion switch, so keep a second prototype flow that dissolves or cuts and give it to anyone who needs it.` : 'Always honor prefers-reduced-motion. In Figma there is no reduced motion switch, so keep a second prototype flow that dissolves or cuts.';
+  return { durations, curves, roles, springs: Array.isArray(m.springs) ? m.springs : [], reducedText, feel: m.feel || '' };
+}
+/* Smart Animate reactions between the State variants. Figma wants seconds. */
+function parseVariant(name) { const o = {}; String(name).split(', ').forEach(x => { const i = x.indexOf('='); if (i > 0) o[x.slice(0, i)] = x.slice(i + 1) }); return o }
+async function wirePrototype(pack, ctx) {
+  step = 'Prototype: Smart Animate wiring';
+  const ms = motionSpec(pack), role = ms.roles.find(r => r.role === 'interactive') || { ms: 150, curve: DEFAULT_BEZIER };
+  const seconds = Math.max(0, Math.round(role.ms)) / 1000, c = role.curve;
+  const to = dest => ({ type: 'NODE', destinationId: dest.id, navigation: 'CHANGE_TO', transition: { type: 'SMART_ANIMATE', easing: { type: 'CUSTOM_CUBIC_BEZIER', easingFunctionCubicBezier: { x1: c[0], y1: c[1], x2: c[2], y2: c[3] } }, duration: seconds }, preserveScrollPosition: false });
+  const on = (type, dest) => ({ trigger: { type, delay: 0 }, actions: [to(dest)] });
+  const skipped = []; ctx.wired = []; let reactions = 0, sets = 0;
+  for (const [setName, set] of Object.entries(ctx.sets || {})) {
+    const groups = new Map();
+    set.children.forEach(ch => { const p = parseVariant(ch.name); if (!p.State) return; const key = Object.keys(p).filter(k => k !== 'State').map(k => k + '=' + p[k]).join(', '); if (!groups.has(key)) groups.set(key, {}); groups.get(key)[p.State] = ch });
+    let used = false;
+    for (const [key, g] of groups) {
+      if (!g.Default || !g.Hover) continue;
+      const plan = [[g.Default, [on('MOUSE_ENTER', g.Hover)]], [g.Hover, [on('MOUSE_LEAVE', g.Default)].concat(g.Active ? [on('MOUSE_DOWN', g.Active)] : [])]];
+      if (g.Active) plan.push([g.Active, [on('MOUSE_UP', g.Hover), on('MOUSE_LEAVE', g.Default)]]);
+      for (const [node, list] of plan) {
+        if (typeof node.setReactionsAsync !== 'function') { skipped.push({ set: setName, variant: node.name, reason: 'setReactionsAsync is not available on this node' }); continue }
+        try { await node.setReactionsAsync(list); reactions += list.length; used = true } catch (e) { skipped.push({ set: setName, variant: node.name, reason: String(e && e.message || e).slice(0, 160) }) }
+      }
+      ctx.wired.push([setName, (key ? key + ', ' : '') + 'State=Default']);
+    }
+    if (used) sets++;
+  }
+  ctx.stats.reactions = reactions; ctx.stats.wiredSets = sets; ctx.stats.wireMs = Math.round(role.ms);
+  if (skipped.length) {
+    console.log('[plugin] ' + skipped.length + ' prototype binding(s) skipped:'); console.table(skipped);
+    ctx.notes.add(`${skipped.length} prototype binding${skipped.length === 1 ? ' was' : 's were'} skipped (${skipped[0].set}: ${skipped[0].reason}). Details are in the Figma console under [plugin].`);
+  }
+}
+
 /* ---------- Design System page: the cover and the documentation ---------- */
 async function buildDoc(pack, ctx) {
   step = 'Design System page';
@@ -516,15 +570,42 @@ async function buildOverview(pack, ctx) {
     await put(ctx, c, `border-width/${n}\n${t.$value.value}px`, 'caption', 'color/text/secondary', 'spec');
   }
   step = 'Overview: motion';
-  const mo = await section(ctx, root, 'overview-motion', 'Motion and easing', 'Duration and easing tokens are code only. They are listed here so design and code share the names.');
+  const ms = motionSpec(pack), mo = await section(ctx, root, 'overview-motion', 'Motion and prototype spec', 'Duration, easing and spring tokens are code only. They are listed here so design and code share the names and the numbers.');
   const dr = wrapRow(ctx, mo, 'durations', 16);
   for (const n of Object.keys(prim.duration || {})) { const t = prim.duration[n], c = card(ctx, dr, 'duration-' + n, 'VERTICAL', 4, 16); await put(ctx, c, `duration/${n}`, 'label', 'color/text/primary', 'name'); await put(ctx, c, `${t.$value.value}s\n${cssName('duration/' + n)}`, 'caption', 'color/text/secondary', 'spec') }
+  const scale = card(ctx, mo, 'duration-scale', 'VERTICAL', 12, 16); fillW(scale);
+  await put(ctx, scale, 'Duration scale. Bar length is proportional to the token value.', 'label', 'color/text/primary', 'scale-title', true);
+  const top = Math.max(1, ...ms.durations.map(d => d.ms));
+  for (const d of ms.durations) {
+    const row = box(ctx, scale, 'scale-row-' + d.name, 'HORIZONTAL', 12); row.counterAxisAlignItems = 'CENTER';
+    const lab = await put(ctx, row, `${d.name}\n${d.ms}ms`, 'caption', 'color/text/secondary', 'scale-label'); lab.textAutoResize = 'HEIGHT'; rz(lab, 80, lab.height);
+    const bar = figma.createRectangle(); bar.name = 'bar-' + d.name; rz(bar, Math.max(2, Math.round(d.ms / top * 480)), 12); radius(ctx, bar, 'radius/sm', 4); fill(ctx, bar, 'color/action/primary/default', { r: 0.1, g: 0.3, b: 0.8 }); row.appendChild(bar);
+  }
+  if (ms.roles.length) await put(ctx, scale, ms.roles.map(r => `${r.role}: ${r.duration} (${r.ms}ms, limit ${r.limit}ms), easing ${r.easing}`).join('\n'), 'caption', 'color/text/secondary', 'role-map', true);
   const er = wrapRow(ctx, mo, 'easings', 16);
   for (const [n, t] of Object.entries(styles.easing || {})) {
     const b = t.$value, c = card(ctx, er, 'easing-' + n, 'VERTICAL', 12, 16);
     const g = figma.createNodeFromSvg(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80" fill="none"><path d="M4 76 C ${4 + b[0] * 72} ${76 - b[1] * 72} ${4 + b[2] * 72} ${76 - b[3] * 72} 76 4" stroke="#000" stroke-width="3" stroke-linecap="round"/></svg>`);
     g.name = 'curve'; g.findAll(x => x.type === 'VECTOR').forEach(x => stroke(ctx, x, 'color/action/primary/default', null, 3)); c.appendChild(g);
     await put(ctx, c, `easing/${n}\ncubic-bezier(${b.join(', ')})\n${cssName('easing/' + n)}`, 'caption', 'color/text/secondary', 'spec');
+  }
+  if (ms.springs.length) {
+    const sr = wrapRow(ctx, mo, 'springs', 16);
+    for (const sp of ms.springs) { const c = card(ctx, sr, 'spring-' + sp.id, 'VERTICAL', 4, 16); await put(ctx, c, sp.name, 'label', 'color/text/primary', 'name'); await put(ctx, c, `${sp.preset}\nmass ${sp.mass}, stiffness ${sp.stiffness}, damping ${sp.damping}`, 'caption', 'color/text/secondary', 'spec') }
+  }
+  const pol = card(ctx, mo, 'reduced-motion-policy', 'VERTICAL', 8, 16); fillW(pol); stroke(ctx, pol, 'color/border/strong', 'border-width/2', 2);
+  await put(ctx, pol, 'Reduced motion policy', 'label', 'color/text/primary', 'policy-title', true);
+  await put(ctx, pol, ms.reducedText, 'body-small', 'color/text/secondary', 'policy-body', true);
+  const chk = card(ctx, mo, 'smart-animate-checklist', 'VERTICAL', 8, 16); fillW(chk);
+  await put(ctx, chk, 'Smart Animate layer naming checklist', 'label', 'color/text/primary', 'checklist-title', true);
+  await put(ctx, chk, SMART_CHECKLIST.map((x, i) => `${i + 1}. ${x}`).join('\n'), 'body-small', 'color/text/secondary', 'checklist-body', true);
+  if (ctx.wire && ctx.wired && ctx.wired.length) {
+    step = 'Overview: motion preview';
+    const pv = card(ctx, mo, 'motion-preview', 'VERTICAL', 16, 16); fillW(pv);
+    await put(ctx, pv, 'Motion preview', 'label', 'color/text/primary', 'preview-title', true);
+    await put(ctx, pv, 'Open Prototype mode and present this page. Hover and press these live component instances to play the wired transitions.', 'body-small', 'color/text/secondary', 'preview-hint', true);
+    const prow = wrapRow(ctx, pv, 'preview-row', 16);
+    for (const [setName, vname] of ctx.wired) { const i = ctx.instance(setName, vname); if (i) prow.appendChild(i) }
   }
   ctx.stats.overview = 1;
 }
@@ -645,8 +726,8 @@ async function runLegacy(pack, ctx) {
 /* ---------- run ---------- */
 async function run(msg) {
   step = 'Reading the zip';
-  const pack = msg.pack, o = Object.assign({ variables: true, styles: true, components: true, icons: true, overview: true }, msg.options);
-  const ctx = { issues: [], iconSize: Number(o.iconSize) === 16 ? 16 : 24, stats: { orphans: 0, iconsSkipped: 0, renamedPage: 0, doc: 0, varsAdded: 0, varsUpdated: 0, aliases: 0, unlinked: 0, textStyles: 0, effectStyles: 0, shadowUses: 0, sets: 0, variants: 0, previews: 0, icons: 0, binds: 0, replaced: 0, overview: 0 }, notes: new Set(), fonts: new Set(), missing: new Set(), reused: [], created: [], cols: {}, maps: {}, modes: {}, pages: {}, type: {}, textStyles: [], effectStyles: [], darkBlocked: false };
+  const pack = msg.pack, o = Object.assign({ variables: true, styles: true, components: true, icons: true, overview: true, wire: true }, msg.options);
+  const ctx = { issues: [], iconSize: Number(o.iconSize) === 16 ? 16 : 24, wire: !!o.wire, stats: { orphans: 0, iconsSkipped: 0, renamedPage: 0, doc: 0, varsAdded: 0, varsUpdated: 0, aliases: 0, unlinked: 0, textStyles: 0, effectStyles: 0, shadowUses: 0, sets: 0, variants: 0, previews: 0, icons: 0, binds: 0, replaced: 0, overview: 0 }, notes: new Set(), fonts: new Set(), missing: new Set(), reused: [], created: [], cols: {}, maps: {}, modes: {}, pages: {}, type: {}, textStyles: [], effectStyles: [], darkBlocked: false };
   const report = [];
   if (pack.legacy) {
     ctx.legacy = true; ctx.type = typeTable({});
@@ -664,6 +745,7 @@ async function run(msg) {
       step = 'Components';
       if (!ctx.maps.Component || !ctx.maps.Semantic) throw new Error('The components need the Semantic and Component variables. Tick Variables, or import the figma folder first.');
       await buildComponents(pack, ctx);
+      if (ctx.wire) await wirePrototype(pack, ctx);
     }
     if (o.icons && (pack.icons || []).length) await buildIcons(pack, ctx);
     if (o.overview && d.semL) await buildOverview(pack, ctx);
@@ -678,7 +760,8 @@ async function run(msg) {
   if (s.icons) report.push(`Icons: ${s.icons} components at ${ctx.iconSize}px on the Icons page${s.iconsSkipped ? ', ' + s.iconsSkipped + ' skipped' : ''}.`);
   if (s.orphans) report.push(`Cleaned up ${s.orphans} loose variant component${s.orphans === 1 ? '' : 's'} from an earlier run.`);
   if (s.doc) report.push('Documentation on the Design System page.');
-  if (s.overview) report.push('Colors, type, shadows, spacing, radii and motion on the Overview page.');
+  if (s.reactions) report.push(`Prototype: ${s.reactions} Smart Animate reactions wired across ${s.wiredSets} component set${s.wiredSets === 1 ? '' : 's'} (${s.wireMs}ms, Default, Hover and Active variants).`);
+  if (s.overview) report.push('Colors, type, shadows, spacing, radii and the motion and prototype spec on the Overview page.');
   if (ctx.issues.length) {
     console.log('[plugin] ' + ctx.issues.length + ' variable scope issue(s):'); console.table(ctx.issues);
     const names = ctx.issues.slice(0, 3).map(x => x.name).join(', ');

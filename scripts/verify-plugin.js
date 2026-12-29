@@ -445,6 +445,88 @@ const ui = makeUi();
     ok(fbad.__variables.every(v => v.resolvedType === 'BOOLEAN' || v.scopes.length === 0 || v.scopes.every(x => x !== 'GAP' || v.resolvedType === 'FLOAT')), 'invalid scopes never reach the variable');
   }
 
+  head('9. Motion and prototype spec, Smart Animate wiring');
+  {
+    const man = sent.pack.data.manifest.motion, fast = man.durationsMs[man.roles.interactive.duration], sec = fast / 1000;
+    const ovr9 = f1.root.children.find(p => p.name === 'Overview').findOne(n => n.name === 'Mambo Overview'), mo9 = ovr9.findOne(n => n.name === 'overview-motion');
+    ok(ui.byId['o-wire'] && ui.byId['o-wire'].checked, 'UI has the Wire Smart Animate prototype interactions checkbox, checked by default');
+    ok(uiSent.options.wire === true, 'Add button posts wire: true when the box is ticked');
+    ui.byId['o-wire'].checked = false; ui.posted.length = 0; ui.els['#go'].onclick(); ok(ui.posted[0].pluginMessage.options.wire === false, 'Add button posts wire: false when the box is cleared'); ui.byId['o-wire'].checked = true;
+    ok(/Wire Smart Animate prototype interactions/.test(ui.els['#opts'].children.map(l => l.children[1].textContent).join('|')), 'the checkbox label is clear');
+    const bars = mo9.findAll(n => /^bar-/.test(n.name)), byName = Object.fromEntries(bars.map(b => [b.name.slice(4), b]));
+    ok(bars.length === Object.keys(man.durationsMs).length && Object.keys(man.durationsMs).every(k => byName[k]), 'one scale bar per duration token: ' + bars.map(b => b.name));
+    const maxK = Object.keys(man.durationsMs).reduce((a, b) => man.durationsMs[a] >= man.durationsMs[b] ? a : b);
+    ok(Object.keys(man.durationsMs).every(k => Math.abs(byName[k].width / byName[maxK].width - man.durationsMs[k] / man.durationsMs[maxK]) < 0.02), 'scale bars are proportional to the token milliseconds');
+    ok(mo9.findAll(n => /^spring-/.test(n.name)).length === man.springs.length && man.springs.length >= 8, 'a spring card for every spring preset: ' + man.springs.length);
+    const spTxt = mo9.findAll(n => /^spring-/.test(n.name)).map(c => c.findAll(n => n.type === 'TEXT').map(t => t.characters).join(' ')).join(' | ');
+    ok(/mass 1, stiffness 600, damping 40/.test(spTxt), 'spring cards list mass, stiffness and damping');
+    ok(mo9.findAll(n => /^easing-/.test(n.name)).every(c => /cubic-bezier\(/.test(c.findAll(n => n.type === 'TEXT').map(t => t.characters).join(' '))), 'easing cards list cubic-bezier coordinates');
+    const tx = n => n.findAll(x => x.type === 'TEXT').map(t => t.characters).join('\n');
+    ok(mo9.findOne(n => n.name === 'reduced-motion-policy') && /prefers-reduced-motion/.test(tx(mo9.findOne(n => n.name === 'reduced-motion-policy'))), 'reduced motion policy callout');
+    ok(mo9.findOne(n => n.name === 'smart-animate-checklist') && /layer names/i.test(tx(mo9.findOne(n => n.name === 'smart-animate-checklist'))), 'Smart Animate layer naming checklist');
+    const pv = mo9.findOne(n => n.name === 'motion-preview'); ok(pv && pv.findAll(n => n.type === 'INSTANCE').length >= 5, 'Motion preview frame holds live instances: ' + (pv && pv.findAll(n => n.type === 'INSTANCE').length));
+    ok(!/[\u2013\u2014]/.test(tx(mo9)), 'the motion spec text has no dashes');
+    ok(!mo9.findAll(n => n.type === 'TEXT').some(t => t.characters.length === 0), 'no empty text in the spec');
+
+    const wired = []; walk(f1.root, n => { if (n.reactions && n.reactions.length) wired.push(n) });
+    const all = wired.flatMap(n => n.reactions.map(r => ({ n, r })));
+    ok(all.length === 22 && f1.__calls.setReactionsAsync >= wired.length && wired.length === 14, 'reactions: 22 across 14 variants (Button 4x5, Tabs 2): ' + all.length + ' in ' + wired.length);
+    ok(all.every(({ r }) => r.actions.length === 1 && r.actions[0].navigation === 'CHANGE_TO' && r.actions[0].transition.type === 'SMART_ANIMATE'), 'every reaction is CHANGE_TO with SMART_ANIMATE');
+    ok(all.every(({ r }) => r.actions[0].transition.duration === sec && r.actions[0].transition.duration < 10), 'durations are seconds: ' + sec + ' from ' + fast + 'ms');
+    ok(all.every(({ r }) => r.actions[0].transition.easing.type === 'CUSTOM_CUBIC_BEZIER' && r.actions[0].transition.easing.easingFunctionCubicBezier.x2 <= 1), 'easing is a valid cubic bezier');
+    const trig = new Set(all.map(({ r }) => r.trigger.type)); ok(['MOUSE_ENTER', 'MOUSE_LEAVE', 'MOUSE_DOWN', 'MOUSE_UP'].every(t => trig.has(t)) && trig.size === 4, 'triggers are the four mouse events: ' + [...trig]);
+    const nm = (n, id) => n.parent.children.find(c => c.id === id).name;
+    const bd = wired.find(n => n.name === 'Variant=Primary, State=Default'), bh = wired.find(n => n.name === 'Variant=Primary, State=Hover'), ba = wired.find(n => n.name === 'Variant=Primary, State=Active');
+    ok(bd && bd.reactions.length === 1 && bd.reactions[0].trigger.type === 'MOUSE_ENTER' && nm(bd, bd.reactions[0].actions[0].destinationId) === 'Variant=Primary, State=Hover', 'Default to Hover on MOUSE_ENTER');
+    ok(bh && bh.reactions.some(r => r.trigger.type === 'MOUSE_LEAVE' && nm(bh, r.actions[0].destinationId) === 'Variant=Primary, State=Default') && bh.reactions.some(r => r.trigger.type === 'MOUSE_DOWN' && nm(bh, r.actions[0].destinationId) === 'Variant=Primary, State=Active'), 'Hover back on MOUSE_LEAVE and on to Active on MOUSE_DOWN');
+    ok(ba && ba.reactions.some(r => r.trigger.type === 'MOUSE_UP' && nm(ba, r.actions[0].destinationId) === 'Variant=Primary, State=Hover'), 'Active back to Hover on MOUSE_UP');
+    ok(!wired.some(n => /^(Input|Select|Checkbox|Card|Badge|Alert|Dialog|Navbar)$/.test(n.parent.name)), 'only sets with a Hover state are wired');
+    ok(!f1.__messages.some(m => m.type === 'done' && m.notes.some(x => /prototype binding/.test(x))), 'no prototype bindings were skipped on a clean run');
+    ok(/Prototype: 22 Smart Animate reactions wired across 2 component sets/.test(m1.report.join(' ')), 'report line for the wiring: ' + m1.report.filter(x => /Prototype/.test(x)));
+
+    /* toggled off */
+    const off = JSON.parse(JSON.stringify(sent)); off.options.wire = false;
+    const fo = await runPlugin({}, off), mo = last(fo), offWired = []; walk(fo.root, n => { if (n.reactions && n.reactions.length) offWired.push(n) });
+    ok(mo.type === 'done' && offWired.length === 0 && !fo.__calls.setReactionsAsync, 'wire off: no reactions and no setReactionsAsync calls');
+    const ovo = fo.root.children.find(p => p.name === 'Overview').findOne(n => n.name === 'Mambo Overview');
+    ok(ovo.findOne(n => n.name === 'duration-scale') && ovo.findOne(n => n.name === 'smart-animate-checklist') && !ovo.findOne(n => n.name === 'motion-preview'), 'wire off: spec is still there, the Motion preview is omitted');
+    ok(!mo.report.some(x => /Prototype:/.test(x)), 'wire off: no Prototype report line');
+
+    /* older manifest with no motion block still builds */
+    const oldM = JSON.parse(JSON.stringify(sent)); delete oldM.pack.data.manifest.motion;
+    const fm = await runPlugin({}, oldM), mm = last(fm), ovm = fm.root.children.find(p => p.name === 'Overview').findOne(n => n.name === 'Mambo Overview');
+    ok(mm.type === 'done' && ovm.findAll(n => /^bar-/.test(n.name)).length >= 3 && ovm.findOne(n => n.name === 'reduced-motion-policy'), 'a manifest without motion falls back to the primitive durations');
+    let fmw = 0; walk(fm.root, n => { if (n.reactions && n.reactions.length) fmw++ }); ok(fmw === 14, 'fallback wiring still uses the default timing: ' + fmw);
+
+    /* a failing binding is reported once and the run still finishes: a curve the API rejects (x1 above 1) fails every binding */
+    const badCurve = JSON.parse(JSON.stringify(sent)); badCurve.pack.data.manifest.motion.easings.standard = [1.5, 0, 0, 1];
+    const origLog = console.log, logs = []; console.log = (...a) => { logs.push(a.join(' ')) };
+    let ff; try { ff = await runPlugin({}, badCurve) } finally { console.log = origLog }
+    const mf = last(ff);
+    ok(mf.type === 'done' && mf.notes.some(x => /14 prototype bindings were skipped/.test(x)), 'failed bindings are summarized in one notice: ' + mf.notes.filter(x => /prototype/.test(x)));
+    ok(logs.filter(x => /prototype binding/.test(x)).length === 1, 'the [plugin] skipped report is logged exactly once: ' + logs.filter(x => /prototype binding/.test(x)).length);
+    ok(!mf.report.some(x => /Prototype:/.test(x)), 'nothing is claimed as wired when every binding failed');
+
+    /* mock self-checks: it must reject what Figma rejects */
+    const sib = wired.find(n => n.name === 'Variant=Primary, State=Default'), dst = sib.parent.children.find(c => c.name === 'Variant=Primary, State=Hover');
+    const good = () => ({ trigger: { type: 'MOUSE_ENTER', delay: 0 }, actions: [{ type: 'NODE', destinationId: dst.id, navigation: 'CHANGE_TO', transition: { type: 'SMART_ANIMATE', easing: { type: 'CUSTOM_CUBIC_BEZIER', easingFunctionCubicBezier: { x1: 0.2, y1: 0, x2: 0, y2: 1 } }, duration: 0.15 }, preserveScrollPosition: false }] });
+    const rej = async (mut, why) => { const r = good(); mut(r); let e = null; try { await sib.setReactionsAsync([r]) } catch (x) { e = x } ok(!!e, 'mock rejects ' + why) };
+    await rej(r => { r.actions[0].transition.duration = 150 }, 'a duration in milliseconds');
+    await rej(r => { delete r.trigger.delay }, 'a mouse trigger without delay');
+    await rej(r => { r.actions[0].destinationId = 'nope' }, 'an unknown destination');
+    await rej(r => { r.actions[0].destinationId = f1.root.findOne(n => n.type === 'COMPONENT_SET' && n.name === 'Tabs').children[0].id }, 'CHANGE_TO into another component set');
+    await rej(r => { r.actions[0].transition.easing.easingFunctionCubicBezier.x1 = 1.5 }, 'a bezier x outside 0 to 1');
+    await rej(r => { r.actions[0].transition.easing = { type: 'CUSTOM_SPRING' } }, 'a spring without parameters');
+    let setErr = null; try { sib.reactions = [] } catch (x) { setErr = x } ok(!!setErr, 'mock rejects direct assignment to reactions under dynamic-page');
+    await sib.setReactionsAsync([good()]); ok(sib.reactions.length === 1 && sib.reactions[0].actions[0].transition.duration === 0.15, 'mock stores a valid reaction');
+  }
+  {
+    const mr = f1.__variables.find(v => v.name === 'motion/reduced');
+    ok(mr && mr.resolvedType === 'BOOLEAN' && !mr.__scopeWrites && mr.scopes.length === 1 && mr.scopes[0] === 'ALL_SCOPES', 'motion/reduced stays an unscoped BOOLEAN variable (scopes never written, Figma default kept): ' + (mr && JSON.stringify(mr.scopes)));
+    ok(f1.__variables.filter(v => v.resolvedType === 'BOOLEAN').every(v => !v.__scopeWrites), 'no BOOLEAN variable was given scopes');
+    ok(!/constrainProportions/.test(codeSrc.replace(/safeLockAspectRatio/g, '')), 'plugin source has zero constrainProportions references');
+  }
+
   ok(!f1.__messages.some(m => m.type === 'error'), 'zero runtime errors reported');
   finish();
 })().catch(e => { console.log('  FAIL crashed: ' + (e && e.stack || e)); failed++; total++; finish() });
