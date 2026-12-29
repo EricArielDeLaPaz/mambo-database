@@ -217,8 +217,42 @@ function createFigma(opts = {}) {
   let current = pages[0]; current.loaded = true;
   const place = n => { current.appendChild(n); return n };
 
+  /* Beta Motion API: first-party animation definitions and local custom animation styles. Durations are seconds. */
+  const animStyles = [], DUR = { type: 'number', unit: 'seconds', min: 0, max: 10 }, EASE_TYPES = ['LINEAR', 'EASE_IN', 'EASE_OUT', 'EASE_IN_AND_OUT', 'CUSTOM_BEZIER', 'CUSTOM_SPRING'];
+  const ANIM_DEFS = o.animDefs || [{ styleId: 'figma:fade', name: 'Fade', props: { duration: DUR, easing: { types: EASE_TYPES } } }, { styleId: 'figma:move', name: 'Move', props: { duration: DUR, easing: { types: EASE_TYPES }, direction: { type: 'enum' } } }, { styleId: 'figma:scale', name: 'Scale', props: { duration: DUR, easing: { types: EASE_TYPES }, scale: { type: 'number' } } }];
+  const clamp01 = x => Math.min(1, Math.max(0, x));
+  function mkAnimStyle() {
+    let name = 'Custom animation', description = '', entries = [], gone = false; const st = { id: nid('A'), type: 'CUSTOM_ANIMATION' };
+    const live = () => { if (gone) fail('This animation style was removed') };
+    Object.defineProperty(st, 'name', { get: () => name, set: v => { live(); if (typeof v !== 'string' || !v) fail('Animation style name must be a non-empty string'); name = v }, enumerable: true });
+    Object.defineProperty(st, 'description', { get: () => description, set: v => { live(); if (typeof v !== 'string') fail('description must be a string'); description = v }, enumerable: true });
+    Object.defineProperty(st, 'animationEntries', { get: () => entries.slice(), enumerable: true });
+    st.addAnimationEntryAsync = async (styleId, props) => {
+      live(); hit('addAnimationEntryAsync');
+      const def = ANIM_DEFS.find(d => d.styleId === styleId); if (!def) fail('addAnimationEntryAsync: unknown animation definition ' + styleId);
+      if (!props || typeof props !== 'object') fail('addAnimationEntryAsync: props must be an object');
+      Object.keys(props).forEach(k => { if (!(k in def.props)) fail('addAnimationEntryAsync: ' + k + ' is not advertised by ' + styleId + ' (' + Object.keys(def.props).join(', ') + ')') });
+      if (!('duration' in props)) fail('addAnimationEntryAsync: duration is required');
+      if (typeof props.duration !== 'number' || !isFinite(props.duration) || props.duration < 0) fail('addAnimationEntryAsync: duration must be a number of seconds, got ' + props.duration);
+      if (props.duration > 10) fail('addAnimationEntryAsync: duration ' + props.duration + ' looks like milliseconds. Use seconds');
+      const e = props.easing; if (e !== undefined) {
+        if (!e || !def.props.easing.types.includes(e.type)) fail('addAnimationEntryAsync: easing type ' + (e && e.type) + ' is not public or not accepted');
+        if (e.type === 'CUSTOM_BEZIER') { const b = e.easingFunctionCubicBezier; if (!b || !['x1', 'y1', 'x2', 'y2'].every(k => typeof b[k] === 'number' && isFinite(b[k])) || b.x1 < 0 || b.x1 > 1 || b.x2 < 0 || b.x2 > 1) fail('addAnimationEntryAsync: CUSTOM_BEZIER needs easingFunctionCubicBezier with x1 and x2 in 0..1') }
+        if (e.type === 'CUSTOM_SPRING') { const sp = e.easingFunctionSpring; if (!sp || !['mass', 'stiffness', 'damping'].every(k => typeof sp[k] === 'number' && sp[k] >= 0 && sp[k] <= 1)) fail('addAnimationEntryAsync: CUSTOM_SPRING needs normalized mass, stiffness and damping in 0..1') }
+      }
+      const entry = { id: nid('AE'), styleId, props: JSON.parse(JSON.stringify(props)) }; entries.push(entry); return entry;
+    };
+    st.removeAnimationEntry = id => { live(); hit('removeAnimationEntry'); const i = entries.findIndex(e => e.id === id); if (i < 0) fail('removeAnimationEntry: no entry ' + id); entries.splice(i, 1) };
+    st.remove = () => { live(); gone = true; animStyles.splice(animStyles.indexOf(st), 1); hit('removeAnimationStyle') };
+    animStyles.push(st); return st;
+  }
+  const motionApi = o.noMotion ? {} : {
+    motion: { figmaAnimationStyles() { hit('figmaAnimationStyles'); return ANIM_DEFS.map(d => JSON.parse(JSON.stringify(d))) }, physicalSpringToNormalized(sp) { if (!sp || !['mass', 'stiffness', 'damping'].every(k => typeof sp[k] === 'number' && sp[k] > 0)) fail('physicalSpringToNormalized needs positive mass, stiffness and damping'); hit('physicalSpringToNormalized'); return { mass: clamp01(sp.mass / 10), stiffness: clamp01(sp.stiffness / 1000), damping: clamp01(sp.damping / 100) } } },
+    createCustomAnimationStyle() { hit('createCustomAnimationStyle'); return mkAnimStyle() },
+    async getLocalCustomAnimationStylesAsync() { return animStyles.slice() }
+  };
   const figma = {
-    __calls: calls, __loaded: loaded, __textStyles: textStyles, __effectStyles: effectStyles, __collections: collections, __variables: variables, __messages: [], __notifications: [], __closed: false,
+    ...motionApi, __animStyles: animStyles, __calls: calls, __loaded: loaded, __textStyles: textStyles, __effectStyles: effectStyles, __collections: collections, __variables: variables, __messages: [], __notifications: [], __closed: false,
     root, variables: variablesApi, __unloadPages() { pages.forEach(p => { if (p !== current) p.__own.unload() }) },
     get currentPage() { return current }, set currentPage(v) { throw new TypeError('no setter for property currentPage') },
     async setCurrentPageAsync(p) { if (!pages.includes(p)) fail('setCurrentPageAsync: unknown page'); current = p; p.loaded = true },

@@ -58,6 +58,25 @@ const MOTION_LIB = (() => {
     const dk = p.dur || t.roles[p.role].duration, ek = p.ease || t.roles[p.role].easing;
     return { durKey: dk, easeKey: ek, ms: p.loop ? p.loopMs : t.durations[dk], bezier: t.easings[ek], delay: p.delay };
   }
+  /* Local Figma animation styles. Names are folder paths under Motion/. kinds say which first-party animation to use. */
+  const STYLE_TABLE = [
+    ['Interactive/Button Press', 'button-press', ['scale']], ['Interactive/Card Lift', 'card-hover-lift', ['slide']],
+    ['Interactive/Toggle Slide', 'toggle-slide', ['slide']], ['Interactive/Focus Ring Appear', 'focus-ring-appear', ['fade']],
+    ['Overlay/Modal Enter', 'modal-enter-exit', ['fade', 'scale']], ['Overlay/Modal Exit', 'modal-enter-exit', ['fade', 'scale'], 'exit'],
+    ['Overlay/Drawer Slide', 'drawer-slide', ['slide']], ['Overlay/Popover Enter', 'popover-scale-fade', ['fade', 'scale']],
+    ['Overlay/Toast Enter', 'toast-enter-dismiss', ['fade', 'slide']],
+    ['Feedback/Fade In', null, ['fade']], ['Feedback/Success Pop', 'success-badge-pop', ['scale']], ['Feedback/Reduced Motion Crossfade', null, ['fade'], 'reduced']
+  ];
+  function figmaStyles(t) {
+    return STYLE_TABLE.map(([name, id, kinds, phase]) => {
+      const p = id ? PRESETS.find(x => x.id === id) : null, role = p ? p.role : 'feedback';
+      let ms, ek;
+      if (phase === 'reduced') { ms = t.reduced.durationMs; ek = t.reduced.curve; }
+      else { const m = p ? timing(p, t) : { ms: t.durations[t.roles.feedback.duration], easeKey: t.roles.feedback.easing }; ms = m.ms; ek = phase === 'exit' ? 'exit' : m.easeKey }
+      const useSpring = !!(p && p.spring) && phase !== 'exit' && phase !== 'reduced';
+      return { name: 'Motion/' + name, token: '--motion-' + (phase === 'reduced' ? 'feedback' : role), role: phase === 'reduced' ? 'reduced' : role, kinds, durationMs: ms, easing: ek, bezier: (t.easings[ek] || t.easings.standard).slice(), spring: useSpring ? { preset: p.spring.preset, mass: p.spring.mass, stiffness: p.spring.stiffness, damping: p.spring.damping } : null, reduced: { strategy: t.reduced.strategy, durationMs: t.reduced.durationMs } };
+    });
+  }
   const cubic = b => `cubic-bezier(${b.join(', ')})`;
   const kebab = s => String(s).replace(/[^a-z0-9]+/gi, '-').toLowerCase();
 
@@ -152,6 +171,6 @@ const MOTION_LIB = (() => {
   }
   /* Plain data for the Browse entries and the plugin: no functions. */
   const entries = () => PRESETS.map(p => ({ id: 'motion-' + p.id, type: 'animation', name: p.name, category: p.group, summary: p.summary, keywords: [p.trigger, p.role, p.props].join(' '), presetId: p.id }));
-  return { KEYS, ROLES, EASINGS, FEELS, LIMITS, REDUCED, GROUPS, PRESETS, resolve, timing, tokensCss, css, dtcgTokens, dtcgPreset, figmaSpec, figmaText, validateDtcg, audit, entries, cubic, kebab };
+  return { KEYS, ROLES, EASINGS, FEELS, LIMITS, REDUCED, GROUPS, PRESETS, resolve, timing, tokensCss, css, dtcgTokens, dtcgPreset, figmaSpec, figmaText, figmaStyles, validateDtcg, audit, entries, cubic, kebab };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = MOTION_LIB;

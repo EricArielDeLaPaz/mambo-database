@@ -170,6 +170,61 @@ async function buildStyles(pack, ctx) {
   }
 }
 
+/* ---------- Motion: local custom animation styles (Figma Beta Motion API) ---------- */
+const KIND_MATCH = { fade: /fade|opacity|dissolve/i, slide: /move|slide|translate|position/i, scale: /scale|zoom|grow|size/i };
+const motionApiReady = () => typeof figma.createCustomAnimationStyle === 'function' && typeof figma.getLocalCustomAnimationStylesAsync === 'function' && !!figma.motion && typeof figma.motion.figmaAnimationStyles === 'function';
+function pickDef(defs, kind) { const re = KIND_MATCH[kind]; return defs.find(d => re.test(String(d.styleId || '')) || re.test(String(d.name || ''))) || null }
+function styleDescription(sp) {
+  const b = sp.bezier;
+  return `Mambo Database motion. Token ${sp.token}. Duration ${sp.durationMs}ms (${sp.durationMs / 1000}s). Easing ${sp.easing} cubic-bezier(${b.join(', ')})${sp.spring ? `. Spring ${sp.spring.preset}: mass ${sp.spring.mass}, stiffness ${sp.spring.stiffness}, damping ${sp.spring.damping}` : ''}. Reduced motion: ${sp.reduced.strategy}, ${sp.reduced.durationMs}ms, no movement.`;
+}
+function entryProps(def, sp) {
+  const adv = def.props || {}, props = {}, types = adv.easing && Array.isArray(adv.easing.types) ? adv.easing.types : null;
+  if ('duration' in adv) props.duration = Math.max(0, Math.round(sp.durationMs)) / 1000;
+  if ('easing' in adv) {
+    const b = sp.bezier, bez = { type: 'CUSTOM_BEZIER', easingFunctionCubicBezier: { x1: b[0], y1: b[1], x2: b[2], y2: b[3] } };
+    let ease = null;
+    if (sp.spring && typeof figma.motion.physicalSpringToNormalized === 'function' && (!types || types.includes('CUSTOM_SPRING'))) {
+      try { const n = figma.motion.physicalSpringToNormalized({ mass: sp.spring.mass, stiffness: sp.spring.stiffness, damping: sp.spring.damping }); if (n && ['mass', 'stiffness', 'damping'].every(k => typeof n[k] === 'number' && isFinite(n[k]))) ease = { type: 'CUSTOM_SPRING', easingFunctionSpring: { mass: Math.min(1, Math.max(0, n.mass)), stiffness: Math.min(1, Math.max(0, n.stiffness)), damping: Math.min(1, Math.max(0, n.damping)) } } } catch (e) { ease = null }
+    }
+    if (!ease && (!types || types.includes('CUSTOM_BEZIER'))) ease = bez;
+    if (ease) props.easing = ease;
+  }
+  return props;
+}
+async function buildAnimationStyles(pack, ctx) {
+  step = 'Styles: Animation';
+  const list = (((pack.data || {}).manifest || {}).motion || {}).animationStyles;
+  if (!Array.isArray(list) || !list.length) return;
+  if (!motionApiReady()) { ctx.notes.add('Animation styles were skipped because this Figma version does not offer the Motion API yet. Everything else was imported.'); return }
+  const skipped = []; let defs = [];
+  try { defs = await figma.motion.figmaAnimationStyles(); if (!Array.isArray(defs)) defs = [] } catch (e) { defs = [] }
+  if (!defs.length || !Object.keys(KIND_MATCH).some(k => pickDef(defs, k))) {
+    console.log('[plugin] No usable first-party animation definitions. Found: ' + (defs.map(d => (d && (d.styleId || d.name))).join(', ') || 'none'));
+    ctx.notes.add('Animation styles were skipped because Figma listed no fade, move or scale animation definitions. The names Figma reported are in the console under [plugin].');
+    return;
+  }
+  const existing = new Map((await figma.getLocalCustomAnimationStylesAsync()).map(x => [x.name, x]));
+  for (const sp of list) {
+    const jobs = sp.kinds.map(k => { const def = pickDef(defs, k); if (!def) return null; const props = entryProps(def, sp); return 'duration' in props ? { def, props } : null }).filter(Boolean);
+    if (!jobs.length) { skipped.push({ style: sp.name, reason: 'no matching definition or no duration prop' }); continue }
+    let st = existing.get(sp.name), created = false;
+    try {
+      if (st) { for (const e of st.animationEntries.slice()) st.removeAnimationEntry(e.id) } else { st = figma.createCustomAnimationStyle(); created = true; st.name = sp.name; existing.set(sp.name, st) }
+      for (const j of jobs) await st.addAnimationEntryAsync(j.def.styleId, j.props);
+      st.description = styleDescription(sp);
+      ctx.stats.animStyles = (ctx.stats.animStyles || 0) + 1;
+    } catch (e) {
+      skipped.push({ style: sp.name, reason: String(e && e.message || e).slice(0, 160) });
+      if (created && st) { try { if (!st.animationEntries.length) { st.remove(); existing.delete(sp.name) } } catch (e2) { /* nothing more to clean */ } }
+    }
+  }
+  if (skipped.length) {
+    console.log('[plugin] ' + skipped.length + ' animation style(s) skipped:'); console.table(skipped);
+    ctx.notes.add(`${skipped.length} animation style${skipped.length === 1 ? ' was' : 's were'} skipped (${skipped[0].style}: ${skipped[0].reason}). Details are in the Figma console under [plugin].`);
+  }
+}
+
 /* ---------- node binding helpers ---------- */
 const need = (ctx, name) => { if (ctx.legacy) return null; const v = getVar(ctx, name); if (!v) ctx.missing.add(name); return v };
 function fill(ctx, n, name, fallback) {
@@ -739,7 +794,7 @@ async function run(msg) {
     if (o.components || o.icons || o.overview) await setupPages(ctx);
     if (o.variables) await buildVariables(pack, ctx);
     await loadExisting(ctx);
-    if (o.styles) await buildStyles(pack, ctx);
+    if (o.styles) { await buildStyles(pack, ctx); await buildAnimationStyles(pack, ctx) }
     ctx.textStyles = await figma.getLocalTextStylesAsync(); ctx.effectStyles = await figma.getLocalEffectStylesAsync();
     if (o.components) {
       step = 'Components';
@@ -755,7 +810,7 @@ async function run(msg) {
   }
   const s = ctx.stats;
   if (s.varsAdded + s.varsUpdated) report.push(`Variables: ${s.varsAdded} added, ${s.varsUpdated} updated${ctx.created.length ? '. Created ' + ctx.created.join(', ') : ''}${ctx.reused.length ? '. Reused ' + ctx.reused.join(', ') : ''}. ${s.aliases} alias links${s.unlinked ? ', ' + s.unlinked + ' without a target' : ''}.`);
-  if (s.textStyles || s.effectStyles) report.push(`Styles: ${s.textStyles} text, ${s.effectStyles} shadow.`);
+  if (s.textStyles || s.effectStyles || s.animStyles) report.push(`Styles: ${s.textStyles} text, ${s.effectStyles} shadow${s.animStyles ? ', ' + s.animStyles + ' animation' : ''}.`);
   if (s.sets) report.push(`Components: ${s.sets} component sets (${s.variants} variants) with ${s.binds} variable bindings, plus ${s.previews} theme preview frame${s.previews === 1 ? '' : 's'}${s.replaced ? '. Replaced the earlier generated section' : ''}.`);
   if (s.icons) report.push(`Icons: ${s.icons} components at ${ctx.iconSize}px on the Icons page${s.iconsSkipped ? ', ' + s.iconsSkipped + ' skipped' : ''}.`);
   if (s.orphans) report.push(`Cleaned up ${s.orphans} loose variant component${s.orphans === 1 ? '' : 's'} from an earlier run.`);

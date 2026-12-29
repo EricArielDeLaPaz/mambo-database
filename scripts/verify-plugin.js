@@ -527,6 +527,57 @@ const ui = makeUi();
     ok(!/constrainProportions/.test(codeSrc.replace(/safeLockAspectRatio/g, '')), 'plugin source has zero constrainProportions references');
   }
 
+  head('10. Local animation styles (Beta Motion API)');
+  {
+    const specs = sent.pack.data.manifest.motion.animationStyles, NAMES = ['Motion/Interactive/Button Press', 'Motion/Interactive/Card Lift', 'Motion/Interactive/Toggle Slide', 'Motion/Interactive/Focus Ring Appear', 'Motion/Overlay/Modal Enter', 'Motion/Overlay/Modal Exit', 'Motion/Overlay/Drawer Slide', 'Motion/Overlay/Popover Enter', 'Motion/Overlay/Toast Enter', 'Motion/Feedback/Fade In', 'Motion/Feedback/Success Pop', 'Motion/Feedback/Reduced Motion Crossfade'];
+    ok(specs.length === 12 && specs.every((x, i) => x.name === NAMES[i] && x.durationMs >= 0 && x.bezier.length === 4 && x.reduced.strategy), 'manifest carries 12 animation style specs from the motion library');
+    const st = f1.__animStyles, byName = Object.fromEntries(st.map(x => [x.name, x]));
+    ok(st.length === 12 && NAMES.every(n => byName[n]), 'twelve styles with slash-delimited Motion/ names: ' + st.map(x => x.name).join(' | '));
+    ok(st.every(x => /^Motion\/(Interactive|Overlay|Feedback)\/[^/]+$/.test(x.name) && x.animationEntries.length > 0), 'every style sits in a folder and has entries');
+    const spec = n => specs.find(x => x.name === n);
+    ok(NAMES.every(n => byName[n].animationEntries.every(e => e.props.duration === spec(n).durationMs / 1000 && e.props.duration < 10)), 'entry durations are seconds, matching the token milliseconds');
+    ok(NAMES.every(n => /Token --motion-/.test(byName[n].description) && /Duration \d+ms/.test(byName[n].description) && /cubic-bezier\(/.test(byName[n].description) && /Reduced motion:/.test(byName[n].description)), 'descriptions name the token, duration, easing and reduced motion');
+    ok(byName['Motion/Overlay/Modal Enter'].animationEntries.length === 2 && byName['Motion/Interactive/Drawer Slide'] === undefined && byName['Motion/Overlay/Drawer Slide'].animationEntries.length === 1, 'fade plus scale for Modal Enter, one slide for Drawer');
+    const bp = byName['Motion/Interactive/Button Press'].animationEntries[0].props.easing;
+    ok(bp.type === 'CUSTOM_SPRING' && Object.values(bp.easingFunctionSpring).every(v => v >= 0 && v <= 1), 'spring presets use normalized CUSTOM_SPRING values in 0..1');
+    ok(byName['Motion/Overlay/Modal Exit'].animationEntries[0].props.easing.type === 'CUSTOM_BEZIER' && byName['Motion/Overlay/Modal Exit'].animationEntries[0].props.easing.easingFunctionCubicBezier.x1 === 0.3, 'non-spring presets use CUSTOM_BEZIER with the token curve');
+    ok(byName['Motion/Feedback/Reduced Motion Crossfade'].animationEntries[0].props.duration === 0.1, 'reduced motion crossfade uses the reduced duration in seconds');
+    ok(/Styles: \d+ text, \d+ shadow, 12 animation\./.test(m1.report.join(' ')), 'summary line includes animation styles: ' + m1.report.filter(x => /^Styles/.test(x)));
+
+    /* re-run: updated in place, no duplicates */
+    const ids0 = st.map(x => x.id).join(), created0 = f1.__calls.createCustomAnimationStyle;
+    await f1.ui.onmessage(sent);
+    ok(f1.__animStyles.length === 12 && f1.__animStyles.map(x => x.id).join() === ids0 && f1.__calls.createCustomAnimationStyle === created0, 'second run reuses the same 12 styles, zero duplicates');
+    ok(f1.__animStyles.every(x => x.animationEntries.length === byName[x.name].animationEntries.length) && f1.__calls.removeAnimationEntry > 0, 'old entries are removed before new ones are added');
+    ok(f1.__calls.createCustomAnimationStyle === 12, 'exactly 12 styles were ever created: ' + f1.__calls.createCustomAnimationStyle);
+
+    /* API missing */
+    const fn = await runPlugin({ noMotion: true }, sent), mn = last(fn);
+    ok(mn.type === 'done' && fn.__textStyles.length === 7 && fn.__effectStyles.length > 0 && mn.notes.filter(x => /Motion API/.test(x)).length === 1 && !mn.report.some(x => /animation/.test(x)), 'no Motion API: import still succeeds, one summary note, nothing thrown');
+
+    /* definitions that match nothing */
+    let logs = []; const ol = console.log; console.log = (...a) => { logs.push(a.join(' ')) };
+    let fd; try { fd = await runPlugin({ animDefs: [{ styleId: 'x:wobble', name: 'Wobble', props: { duration: { type: 'number' } } }] }, sent) } finally { console.log = ol }
+    ok(last(fd).type === 'done' && fd.__animStyles.length === 0 && last(fd).notes.some(x => /no fade, move or scale/.test(x)) && logs.filter(x => /x:wobble/.test(x)).length === 1, 'unmatched definitions: skipped with the discovered names logged once');
+
+    /* a rejected entry removes the empty style and is reported once */
+    const bad = JSON.parse(JSON.stringify(sent)), b0 = bad.pack.data.manifest.motion.animationStyles[0]; b0.spring = null; b0.bezier = [1.5, 0, 0, 1];
+    logs = []; console.log = (...a) => { logs.push(a.join(' ')) };
+    let fb; try { fb = await runPlugin({}, bad) } finally { console.log = ol }
+    ok(last(fb).type === 'done' && fb.__animStyles.length === 11 && fb.__animStyles.every(x => x.animationEntries.length > 0) && fb.__calls.removeAnimationStyle === 1, 'a failed style is removed, no empty orphans remain');
+    ok(last(fb).notes.filter(x => /1 animation style was skipped \(Motion\/Interactive\/Button Press/.test(x)).length === 1 && logs.filter(x => /animation style\(s\) skipped/.test(x)).length === 1, 'the skipped style is reported once');
+
+    /* props not advertised are never sent */
+    const only = await runPlugin({ animDefs: [{ styleId: 'figma:fade', name: 'Fade', props: { duration: { type: 'number' } } }, { styleId: 'figma:move', name: 'Move', props: { duration: { type: 'number' } } }, { styleId: 'figma:scale', name: 'Scale', props: { duration: { type: 'number' } } }] }, sent);
+    ok(last(only).type === 'done' && only.__animStyles.length === 12 && only.__animStyles.every(x => x.animationEntries.every(e => Object.keys(e.props).join() === 'duration')), 'only advertised prop keys are passed');
+
+    /* the mock rejects what Figma would reject */
+    const tmp = f1.createCustomAnimationStyle(), rj = async (props, why, id) => { let e = null; try { await tmp.addAnimationEntryAsync(id || 'figma:fade', props) } catch (x) { e = x } ok(!!e, 'mock rejects ' + why) };
+    await rj({ duration: 200 }, 'a duration in milliseconds'); await rj({ duration: 0.2, bounce: 1 }, 'a prop the definition does not advertise');
+    await rj({ duration: 0.2, easing: { type: 'CUSTOM_CUBIC_BEZIER' } }, 'a non-public easing type'); await rj({ duration: 0.2, easing: { type: 'CUSTOM_SPRING', easingFunctionSpring: { mass: 1, stiffness: 600, damping: 40 } } }, 'physical spring values that are not normalized');
+    await rj({ duration: 0.2 }, 'an unknown definition', 'figma:nope'); tmp.remove(); ok(f1.__animStyles.length === 12, 'the throwaway style was removed');
+  }
+
   ok(!f1.__messages.some(m => m.type === 'error'), 'zero runtime errors reported');
   finish();
 })().catch(e => { console.log('  FAIL crashed: ' + (e && e.stack || e)); failed++; total++; finish() });
