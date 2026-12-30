@@ -161,7 +161,7 @@ const ui = makeUi();
   ok(has(st.sets.find(s => s.name === 'Navbar'), ['brand', 'nav-links', 'actions']), 'Navbar layers: brand, nav-links, actions');
   ok(compPage.findOne(n => n.name === 'Tab Bar'), 'Tabs has a companion Tab Bar frame');
   const used = new Set(); walk(f1.root, n => { Object.values(n.boundVariables || {}).forEach(x => used.add(idMap.get(x.id).name)); [].concat(n.fills || [], n.strokes || []).forEach(p => p && p.boundVariables && used.add(idMap.get(p.boundVariables.color.id).name)) });
-  for (const need of ['button/radius', 'button/padding-x', 'button/gap', 'button/min-height', 'input/min-height', 'input/error-text', 'select/menu-bg', 'checkbox/size', 'checkbox/target', 'checkbox/bg-checked', 'card/padding', 'badge/bg', 'alert/danger/icon', 'alert/padding', 'dialog/padding', 'tabs/indicator', 'tabs/min-height', 'navbar/height', 'navbar/padding-x', 'focus-ring/width']) ok(used.has(need), 'binds ' + need);
+  for (const need of ['button/radius', 'button/padding-x', 'button/gap', 'button/min-height', 'input/min-height', 'input/error-text', 'select/menu-bg', 'checkbox/size', 'checkbox/target', 'checkbox/bg-checked', 'card/padding', 'badge/bg', 'alert/padding', 'dialog/padding', 'tabs/indicator', 'tabs/min-height', 'navbar/height', 'navbar/padding-x', 'focus-ring/width']) ok(used.has(need), 'binds ' + need);
   ok(m1.stats.binds > 800, 'bindings total ' + m1.stats.binds);
   ok(!m1.notes.some(n => /were not found/.test(n)), 'no component variable was missing');
 
@@ -359,7 +359,7 @@ const ui = makeUi();
 
   head('14. Icons: 0, 1, 150+ at 24px and 16px, hostile shapes, one malformed SVG');
   const sizeCheck = (f, size, expectN) => { const comps = f.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)); return ok(comps.length === expectN && comps.every(c => c.width === size && c.height === size && c.targetAspectRatio && c.children.length === 1 && c.children[0].constraints.horizontal === 'SCALE' && Math.max(c.children[0].width, c.children[0].height) <= size + 0.001 && Math.max(c.children[0].width, c.children[0].height) >= size - 0.001 || c.children[0].width * c.children[0].height > 0), `${size}px: ${comps.length} icon components all ${size}x${size} with centered scaled vectors (expected ${expectN})`) };
-  const none = await packFrom(stressCode({ icons: [] })); const f0 = await runPlugin({}, msgOf(none.pack, {})); ok(last(f0).type === 'done' && f0.root.children.find(p => p.name === 'Icons').children.length === 0, '0 icons: run completes and the Icons page stays empty');
+  const none = await packFrom(stressCode({ icons: [] })); const f0 = await runPlugin({}, msgOf(none.pack, {})); ok(last(f0).type === 'done' && f0.root.children.find(p => p.name === 'Icons').findAll(n => n.name === 'icon-tile').length === 0, '0 icons: run completes, no icon tiles, only placeholders');
   const one = await packFrom(stressCode({ icons: [realIcons[0]] })); const f1i = await runPlugin({}, msgOf(one.pack, {})); ok(last(f1i).type === 'done', '1 icon imports'); sizeCheck(f1i, 24, 1);
   const big = await packFrom(stressCode({ icons: realIcons.concat([malformed], hostile) }));
   ok(big.pack.icons.length === realIcons.length + 1 + hostile.length, 'ui reads every svg in the zip (' + big.pack.icons.length + ')');
@@ -373,7 +373,7 @@ const ui = makeUi();
     ok(mb.notes.some(n => /broken was skipped/.test(n)) && mb.notes.some(n => /zero was skipped/.test(n)), 'skipped icons are named in the notices');
     ok(comps.every(c => c.width === size && c.height === size), `${size}px: every icon component is ${size}x${size}`);
     ok(['wide', 'tall', 'square', 'subpixel', 'huge'].every(nm => { const c = comps.find(x => x.name === 'icons/odd-' + nm); return c && c.children[0].width <= size + 0.001 && c.children[0].height <= size + 0.001 && Math.max(c.children[0].width, c.children[0].height) > size - 0.001 && Math.abs(c.children[0].x + c.children[0].width / 2 - size / 2) < 0.01 && Math.abs(c.children[0].y + c.children[0].height / 2 - size / 2) < 0.01 }), `${size}px: wide, tall, square, sub-pixel and huge viewBoxes are scaled proportionally and centered`);
-    const secs = fb.root.children.find(p => p.name === 'Icons').findAll(n => /^icons-/.test(n.name) && n.type === 'FRAME' && n.parent.name === 'Mambo Icons' && n.name !== 'icons-title');
+    const secs = fb.root.children.find(p => p.name === 'Icons').findAll(n => /^icons-/.test(n.name) && n.type === 'FRAME' && n.parent.name === 'Mambo Icons' && n.name !== 'icons-title' && n.name !== 'icons-placeholders');
     ok(secs.length >= 10 && secs.every(sc => /\(\d+\)$/.test(sc.findOne(n => n.name === 'title').characters)), `${size}px: icons are grouped into labeled sections with counts (${secs.length})`);
     ok(fb.root.findAll(n => n.name === 'icon-tile').length === comps.length && fb.root.findAll(n => n.name === 'icon-tile').every(t => t.findOne(n => n.name === 'icon-name')), `${size}px: every tile has its name underneath`);
     audit(fb, `${size}px icon stress`);
@@ -578,6 +578,69 @@ const ui = makeUi();
     await rj({ duration: 200 }, 'a duration in milliseconds'); await rj({ duration: 0.2, bounce: 1 }, 'a prop the definition does not advertise');
     await rj({ duration: 0.2, easing: { type: 'CUSTOM_BEZIER', easingFunctionCubicBezier: { x1: 0.2, y1: 0, x2: 0, y2: 1 } } }, 'the old CUSTOM_BEZIER type'); await rj({ duration: 0.2, easing: { type: 'CUSTOM_SPRING', easingFunctionSpring: { mass: 1, stiffness: 600, damping: 40 } } }, 'physical spring values instead of bounce'); await rj({ duration: 0.2, easing: { type: 'CUSTOM_SPRING', easingFunctionSpring: { bounce: 1.5 } } }, 'a bounce above 1');
     await rj({ duration: 0.2 }, 'an unknown definition', 'figma:nope'); tmp.remove(); ok(f1.__animStyles.length === 12, 'the throwaway style was removed');
+  }
+
+  head('11. Smart component icons and Icon Needed placeholders');
+  {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>';
+    const mk = (names, edit) => { const m = JSON.parse(JSON.stringify(sent)); m.pack.icons = names.map(n => ({ name: n, svg })); m.pack.data.manifest.iconSets = ['lucide']; if (edit) edit(m); return m };
+    const FULL = ['lucide-menu', 'lucide-x', 'lucide-chevron-down', 'lucide-check', 'lucide-info', 'lucide-alert-triangle', 'lucide-star'];
+    const setOf = (f, n) => f.root.findAll(x => x.type === 'COMPONENT_SET' && x.name === n)[0], inst = (f, setName, nm) => setOf(f, setName).findAll(x => x.type === 'INSTANCE' && x.name === nm);
+    const quiet = async fn => { const ol = console.log, lg = []; console.log = (...a) => { lg.push(a.join(' ')) }; try { return [await fn(), lg] } finally { console.log = ol } };
+
+    /* every icon present */
+    const [fr, logsR] = await quiet(() => runPlugin({}, mk(FULL))), mr = last(fr);
+    ok(mr.type === 'done' && !fr.root.findOne(n => /^Icon Needed/.test(n.name)) && !logsR.some(x => /icon placeholder/.test(x)), 'real icons present: no placeholder components and no placeholder log');
+    const ch = inst(fr, 'Select', 'chevron'), ck = inst(fr, 'Checkbox', 'check'), mn = inst(fr, 'Navbar', 'menu icon'), cl = inst(fr, 'Dialog', 'close'), al = inst(fr, 'Alert', 'icon');
+    ok(ch.length === 4 && ch.every(i => i.mainComponent.name === 'icons/lucide-chevron-down' && i.width === 16 && i.height === 16), 'Select chevron is the real chevron-down at 16x16');
+    ok(ck.length > 0 && ck.every(i => i.mainComponent.name === 'icons/lucide-check' && i.width === 16 && i.height === 16), 'Checkbox check is the real check at 16x16');
+    ok(mn.length === 1 && mn[0].mainComponent.name === 'icons/lucide-menu' && mn[0].width === 24 && mn[0].height === 24, 'Mobile Navbar hamburger is the real menu icon at 24x24');
+    ok(cl.length === 2 && cl.every(i => i.mainComponent.name === 'icons/lucide-x' && i.width === 20), 'Dialog close resolves the x alias at 20x20');
+    ok(al.length === 4 && al.filter(i => i.mainComponent.name === 'icons/lucide-info').length === 2 && al.filter(i => i.mainComponent.name === 'icons/lucide-alert-triangle').length === 2 && al.every(i => i.width === 20), 'Alert uses info for Success and Info, and the alert-triangle alias for Warning and Danger');
+    ok([...ch, ...ck, ...mn, ...cl, ...al].every(i => i.targetAspectRatio && i.targetAspectRatio.x === i.targetAspectRatio.y), 'icon instances keep a locked square aspect ratio');
+    const danger = al.find(i => i.parent.name.includes('Danger')), vecs = danger.findAll(x => x.type === 'VECTOR');
+    ok(vecs.length > 0 && vecs.every(v => v.strokes.length === 0 || (v.strokes[0].boundVariables && v.strokes[0].boundVariables.color)), 'icon strokes are bound to the alert icon color variable');
+    const defs = setOf(fr, 'Select').componentPropertyDefinitions, key = Object.keys(defs).find(k => /^Chevron down icon#/.test(k));
+    ok(key && defs[key].type === 'INSTANCE_SWAP' && ch.every(i => i.componentPropertyReferences.mainComponent === key), 'Select exposes an INSTANCE_SWAP Chevron down icon property wired to every variant');
+    ok(Object.keys(setOf(fr, 'Alert').componentPropertyDefinitions).length === 2 && Object.keys(setOf(fr, 'Navbar').componentPropertyDefinitions).some(k => /^Menu icon#/.test(k)), 'Alert has Info and Alert icon properties, Navbar has Menu icon');
+    ok(/Component icons: \d+ swappable icon properties, every required icon found\./.test(mr.report.join(' ')), 'summary reports swappable icons: ' + mr.report.filter(x => /Component icons/.test(x)));
+
+    /* nothing present: exact-size placeholders, once per slot and size */
+    const [fe, logsE] = await quiet(() => runPlugin({}, mk([]))), me = last(fe);
+    const ph = fe.root.findAll(n => n.type === 'COMPONENT' && /^Icon Needed \//.test(n.name));
+    ok(me.type === 'done' && ph.length === 6 && ph.every(c => { let n = c.parent; while (n && n.name !== 'icons-placeholders') n = n.parent; return !!n && n.parent.name === 'Mambo Icons' }), 'six placeholder components on the Icons page, one per slot and size: ' + ph.map(c => c.name + ' ' + c.width));
+    const want = { 'Icon Needed / menu': 24, 'Icon Needed / chevron-down': 16, 'Icon Needed / check': 16, 'Icon Needed / close': 20, 'Icon Needed / info': 20, 'Icon Needed / alert': 20 };
+    ok(Object.entries(want).every(([n, z]) => { const c = ph.find(x => x.name === n); return c && c.width === z && c.height === z }), 'placeholders are exactly the slot size (24, 16, 16, 20, 20, 20)');
+    const p0 = ph.find(x => x.name === 'Icon Needed / menu');
+    ok(p0.dashPattern.length > 0 && p0.strokes.length === 1 && p0.fills.length === 1 && p0.clipsContent === true && p0.findOne(t => t.type === 'TEXT' && t.characters === 'Icon Needed'), 'placeholder has a dashed border, a tint, clipping and an Icon Needed label');
+    ok(p0.description === "Missing required icon 'menu' (24px). Add an icon in Mambo Database and re-import, or swap this instance.", 'placeholder description: ' + p0.description);
+    ok(inst(fe, 'Select', 'chevron').length === 4 && inst(fe, 'Select', 'chevron').every(i => i.mainComponent === ph.find(x => x.name === 'Icon Needed / chevron-down') && i.width === 16), 'all four Select variants share one 16px placeholder');
+    ok(logsE.filter(x => /icon placeholder\(s\) in use/.test(x)).length === 1 && me.notes.filter(x => /Icon Needed placeholders are in use for: /.test(x)).length === 1 && /menu 24px \(Navbar\)/.test(me.notes.join(' ')), 'missing icons are reported once in the summary and once in the console');
+    ok(/6 Icon Needed placeholders/.test(me.report.join(' ')), 'report line counts placeholders: ' + me.report.filter(x => /Component icons/.test(x)));
+    const swapKey = Object.keys(setOf(fe, 'Select').componentPropertyDefinitions)[0];
+    ok(setOf(fe, 'Select').componentPropertyDefinitions[swapKey].defaultValue === ph.find(x => x.name === 'Icon Needed / chevron-down').id, 'the swap property defaults to the placeholder so it can be replaced');
+
+    /* partial: only some present */
+    const [fp] = await quiet(() => runPlugin({}, mk(['lucide-hamburger', 'lucide-caret-down']))), mp = last(fp);
+    ok(inst(fp, 'Navbar', 'menu icon')[0].mainComponent.name === 'icons/lucide-hamburger' && inst(fp, 'Select', 'chevron')[0].mainComponent.name === 'icons/lucide-caret-down' && fp.root.findAll(n => n.type === 'COMPONENT' && /^Icon Needed \//.test(n.name)).length === 4, 'aliases hamburger and caret-down are used, the other four slots get placeholders');
+
+    /* sizes come from the manifest, older manifests fall back */
+    const [fs20] = await quiet(() => runPlugin({}, mk(FULL, m => { m.pack.data.manifest.iconRequirements.find(r => r.component === 'Select').slots[0].size = 20 })));
+    ok(inst(fs20, 'Select', 'chevron').every(i => i.width === 20 && i.height === 20), 'the slot size is read from the exported manifest');
+    const [fold, ] = await quiet(() => runPlugin({}, mk(FULL, m => { delete m.pack.data.manifest.iconRequirements })));
+    ok(last(fold).type === 'done' && inst(fold, 'Select', 'chevron').every(i => i.width === 16), 'a manifest without iconRequirements falls back to the built-in sizes');
+
+    /* components only, icons already on the Icons page */
+    await quiet(async () => { const m2 = JSON.parse(JSON.stringify(mk(FULL))); m2.options.icons = false; m2.options.variables = false; await fr.ui.onmessage(m2) });
+    ok(last(fr).type === 'done' && inst(fr, 'Select', 'chevron').every(i => i.mainComponent.name === 'icons/lucide-chevron-down'), 'a components-only run reuses icons already on the Icons page');
+
+    /* the mock rejects what Figma rejects */
+    const rejects = (fn, why) => { let e = null; try { fn() } catch (x) { e = x } ok(!!e, 'mock rejects ' + why) };
+    const sel = setOf(fr, 'Select'), variant = sel.children[0];
+    rejects(() => variant.addComponentProperty('X', 'INSTANCE_SWAP', ch[0].mainComponent.id), 'a property added to a variant');
+    rejects(() => sel.addComponentProperty('X', 'INSTANCE_SWAP', 'nope'), 'an INSTANCE_SWAP default that is not a component');
+    rejects(() => { ch[0].componentPropertyReferences = { mainComponent: 'Missing#1:0' } }, 'a reference to an unknown property');
+    rejects(() => { ch[0].componentPropertyReferences = { characters: key } }, 'a characters reference to an INSTANCE_SWAP property');
   }
 
   ok(!f1.__messages.some(m => m.type === 'error'), 'zero runtime errors reported');

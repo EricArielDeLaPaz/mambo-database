@@ -273,6 +273,86 @@ async function svgIcon(ctx, d, colorName, size, name) {
   g.name = name; g.findAll(x => x.type === 'VECTOR').forEach(v => stroke(ctx, v, colorName, null, 2)); return g;
 }
 
+/* ---------- component icons: real icons when the file has them, "Icon Needed" placeholders when it does not ---------- */
+const iconKey = n => String(n || '').toLowerCase().replace(/^(icon|ic)[-_ ]+/, '').replace(/[^a-z0-9]/g, '');
+/* used only when an older zip has no iconRequirements in the manifest */
+const DEFAULT_SLOTS = {
+  Navbar: [{ slot: 'menu', size: 24, aliases: ['menu', 'bars', 'hamburger', 'align-justify'] }, { slot: 'close', size: 24, aliases: ['x', 'close', 'times'] }],
+  Select: [{ slot: 'chevron-down', size: 16, aliases: ['chevron-down', 'caret-down', 'angle-down'] }],
+  Checkbox: [{ slot: 'check', size: 16, aliases: ['check', 'checkmark'] }],
+  Dialog: [{ slot: 'close', size: 20, aliases: ['x', 'close'] }],
+  Alert: [{ slot: 'info', size: 20, aliases: ['info', 'alert-circle', 'information'] }, { slot: 'alert', size: 20, aliases: ['alert', 'alert-triangle', 'warning'] }]
+};
+function iconSlot(pack, component, slot) {
+  const req = pack && pack.data && pack.data.manifest && pack.data.manifest.iconRequirements, entry = Array.isArray(req) ? req.find(r => r.component === component) : null;
+  return ((entry && entry.slots) || []).find(x => x.slot === slot) || (DEFAULT_SLOTS[component] || []).find(x => x.slot === slot) || null;
+}
+function iconLabel(name, sets) {
+  const set = (sets || []).slice().sort((a, b) => b.length - a.length).find(x => name.startsWith(x + '-'));
+  return set ? name.slice(set.length + 1) : (name.includes('-') ? name.slice(name.indexOf('-') + 1) : name);
+}
+async function loadIconMap(pack, ctx) {
+  ctx.iconMap = new Map();
+  const page = ctx.pages.Icons; if (!page) return;
+  await page.loadAsync();
+  const sets = (pack.data && pack.data.manifest && pack.data.manifest.iconSets) || [];
+  page.findAll(n => n.type === 'COMPONENT' && n.name.startsWith('icons/')).forEach(c => { const k = iconKey(iconLabel(c.name.slice(6), sets)); if (!ctx.iconMap.has(k)) ctx.iconMap.set(k, c) });
+}
+async function iconsRoot(ctx) {
+  const page = ctx.pages.Icons;
+  let r = ctx.iconsRootNode || page.children.find(n => n.getPluginData('mambo') === 'icons');
+  if (!r) {
+    r = figma.createFrame(); r.name = 'Mambo Icons'; r.setPluginData('mambo', 'icons'); auto(r, 'VERTICAL', { cross: 'MIN' }); r.clipsContent = false; r.itemSpacing = 64;
+    ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(f => { r[f] = 64 }); fill(ctx, r, 'color/surface/canvas', { r: 1, g: 1, b: 1 }); modeOn(ctx, r, 'Light'); page.appendChild(r); setWidth(r, 1200);
+  }
+  ctx.iconsRootNode = r; return r;
+}
+async function placeholderGrid(ctx) {
+  if (ctx.placeholderGrid) return ctx.placeholderGrid;
+  const root = await iconsRoot(ctx), old = root.children.find(n => n.name === 'icons-placeholders'); if (old) old.remove();
+  const sec = await section(ctx, root, 'icons-placeholders', 'Placeholders', 'Required icons that are not in this file yet. Add them in Mambo Database and import again, or swap each instance.');
+  ctx.placeholderGrid = wrapRow(ctx, sec, 'placeholder-grid', 16); return ctx.placeholderGrid;
+}
+async function placeholderFor(ctx, slotSpec, cache) {
+  const size = slotSpec.size, key = slotSpec.slot + '@' + size;
+  if (cache.has(key)) return cache.get(key);
+  const clash = [...cache.keys()].some(k => k.startsWith(slotSpec.slot + '@')), grid = await placeholderGrid(ctx);
+  const tile = box(ctx, grid, 'placeholder-tile', 'VERTICAL', 8, 12); tile.counterAxisAlignItems = 'CENTER';
+  const c = figma.createComponent(); c.name = 'Icon Needed / ' + slotSpec.slot + (clash ? ' ' + size : ''); rz(c, size, size); c.clipsContent = true; c.fills = [];
+  fill(ctx, c, 'color/surface/surface-sunken', { r: 0.93, g: 0.93, b: 0.93 }); stroke(ctx, c, 'color/border/strong', 'border-width/1', 1); c.strokeAlign = 'INSIDE'; c.dashPattern = [3, 2]; radius(ctx, c, 'radius/sm', 2);
+  const label = await textNode(ctx, 'Icon Needed', 'caption', 'color/text/primary', 'label'); c.appendChild(label);
+  label.fontSize = Math.max(4, Math.floor(size / 4)); label.textAlignHorizontal = 'CENTER'; label.textAlignVertical = 'CENTER'; label.textAutoResize = 'NONE'; rz(label, size - 2, size - 2); label.x = 1; label.y = 1;
+  c.description = `Missing required icon '${slotSpec.slot}' (${size}px). Add an icon in Mambo Database and re-import, or swap this instance.`;
+  tile.appendChild(c); await put(ctx, tile, `${slotSpec.slot} ${size}px`, 'caption', 'color/text/secondary', 'placeholder-name');
+  cache.set(key, c); return c;
+}
+function tintIcon(ctx, node, colorName) {
+  node.findAll(x => x.type === 'VECTOR' || x.type === 'BOOLEAN_OPERATION').forEach(v => {
+    if (v.fills && v.fills.length) fill(ctx, v, colorName);
+    if (v.strokes && v.strokes.length) stroke(ctx, v, colorName, null, v.strokeWeight || 1);
+  });
+}
+/* Real icon by slot name first, then by alias. Otherwise one reusable placeholder per slot and size. Always the exact slot size. */
+async function resolveComponentIcon(ctx, slotSpec, iconMap, placeholderCache) {
+  const size = slotSpec.size;
+  let main = null;
+  for (const name of [slotSpec.slot].concat(slotSpec.aliases || [])) { main = (iconMap && iconMap.get(iconKey(name))) || null; if (main) break }
+  const missing = !main;
+  if (missing) {
+    main = await placeholderFor(ctx, slotSpec, placeholderCache);
+    const k = slotSpec.slot + '@' + size; if (!ctx.iconNeeded.has(k)) ctx.iconNeeded.set(k, { slot: slotSpec.slot, size, used: new Set() });
+    ctx.iconNeeded.get(k).used.add(slotSpec.component || '');
+  }
+  const node = main.createInstance(); node.resize(size, size); safeLockAspectRatio(node);
+  if (!missing && slotSpec.color) tintIcon(ctx, node, slotSpec.color);
+  return { node, main, missing };
+}
+async function placeIcon(ctx, parent, component, slot, color, name) {
+  const spec = iconSlot(ctx.pack, component, slot); if (!spec) return null;
+  const r = await resolveComponentIcon(ctx, Object.assign({}, spec, { color, component }), ctx.iconMap, ctx.placeholders);
+  r.node.name = name || 'icon'; parent.appendChild(r.node); ctx.iconSlots.push({ set: component, slot, node: r.node, main: r.main }); return r.node;
+}
+
 /* ---------- the ten component sets ---------- */
 const DEFAULT_SETS = {
   Button: { Variant: ['Primary', 'Secondary', 'Ghost', 'Destructive'], State: ['Default', 'Hover', 'Active', 'Focus', 'Disabled'] },
@@ -322,7 +402,7 @@ const BUILDERS = {
     fill(ctx, trig, dis ? 'color/surface/surface-sunken' : 'select/bg');
     stroke(ctx, trig, s === 'focus' || s === 'open' ? 'select/border-focus' : 'select/border', 'border-width/1', 1);
     const val = await textNode(ctx, 'Select an option', 'body', dis ? 'color/text/disabled' : 'select/placeholder', 'value'); trig.appendChild(val); fillW(val);
-    trig.appendChild(await svgIcon(ctx, 'M3 6l5 5 5-5', dis ? 'color/text/disabled' : 'select/text', 16, 'chevron'));
+    await placeIcon(ctx, trig, 'Select', 'chevron-down', dis ? 'color/text/disabled' : 'select/text', 'chevron');
     if (s === 'open') {
       const menu = frame(ctx, 'menu', 'VERTICAL', { cross: 'MIN' }); c.appendChild(menu); fillW(menu);
       num(ctx, menu, 'paddingTop', 'space/2', 8); num(ctx, menu, 'paddingBottom', 'space/2', 8); num(ctx, menu, 'paddingLeft', 'select/padding-x', 12); num(ctx, menu, 'paddingRight', 'select/padding-x', 12); num(ctx, menu, 'itemSpacing', 'space/2', 8); radius(ctx, menu, 'select/radius', 8);
@@ -337,7 +417,7 @@ const BUILDERS = {
     box.primaryAxisSizingMode = 'FIXED'; box.counterAxisSizingMode = 'FIXED'; num(ctx, box, 'width', 'checkbox/size', 20); num(ctx, box, 'height', 'checkbox/size', 20); radius(ctx, box, 'checkbox/radius', 4);
     fill(ctx, box, dis ? 'color/surface/surface-sunken' : on ? 'checkbox/bg-checked' : 'checkbox/bg'); stroke(ctx, box, 'checkbox/border', 'border-width/2', 2);
     if (s === 'focus') FOCUS(ctx, box);
-    if (on) box.appendChild(await svgIcon(ctx, 'M3 8.5l3.2 3L13 4.5', 'checkbox/check', 14, 'check'));
+    if (on) await placeIcon(ctx, box, 'Checkbox', 'check', 'checkbox/check', 'check');
     c.appendChild(await textNode(ctx, 'Label', 'body', dis ? 'color/text/disabled' : 'color/text/primary', 'label'));
   },
   async Card(ctx, c, p) {
@@ -356,7 +436,7 @@ const BUILDERS = {
     const v = lc(p.Variant); auto(c, 'HORIZONTAL', { cross: 'MIN' }); setWidth(c, 360);
     ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(f => num(ctx, c, f, 'alert/padding', 16)); num(ctx, c, 'itemSpacing', 'space/3', 12); radius(ctx, c, 'alert/radius', 8);
     fill(ctx, c, `alert/${v}/bg`); stroke(ctx, c, `alert/${v}/border`, 'border-width/1', 1);
-    const icon = figma.createEllipse(); icon.name = 'icon'; icon.resize(20, 20); fill(ctx, icon, `alert/${v}/icon`); c.appendChild(icon);
+    await placeIcon(ctx, c, 'Alert', v === 'warning' || v === 'danger' ? 'alert' : 'info', `alert/${v}/icon`, 'icon');
     const content = frame(ctx, 'content', 'VERTICAL', { cross: 'MIN' }); c.appendChild(content); fillW(content); num(ctx, content, 'itemSpacing', 'space/1', 4);
     for (const [chars, key, name] of [[cap(v) + ' title', 'label', 'title'], ['A short message that explains what happened.', 'body-small', 'message']]) { const t = await textNode(ctx, chars, key, `alert/${v}/text`, name); content.appendChild(t); stretch(t) }
   },
@@ -365,7 +445,7 @@ const BUILDERS = {
     ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(f => num(ctx, c, f, 'dialog/padding', 24)); num(ctx, c, 'itemSpacing', 'space/4', 16); radius(ctx, c, 'dialog/radius', 16);
     fill(ctx, c, 'dialog/bg'); stroke(ctx, c, 'dialog/border', 'border-width/1', 1); await shadowOn(ctx, c, 'xl');
     const header = frame(ctx, 'header', 'HORIZONTAL', { cross: 'CENTER' }); c.appendChild(header); fillW(header);
-    header.appendChild(await textNode(ctx, destructive ? 'Delete this item?' : 'Dialog title', 'title', 'dialog/text', 'title'));
+    const ttl = await textNode(ctx, destructive ? 'Delete this item?' : 'Dialog title', 'title', 'dialog/text', 'title'); header.appendChild(ttl); fillW(ttl); await placeIcon(ctx, header, 'Dialog', 'close', 'dialog/text', 'close');
     const body = await textNode(ctx, destructive ? 'This cannot be undone.' : 'Dialog body text explains the choice in one or two sentences.', 'body', 'dialog/text', 'body'); c.appendChild(body); stretch(body);
     const actions = frame(ctx, 'actions', 'HORIZONTAL', { main: 'MAX', cross: 'CENTER' }); c.appendChild(actions); fillW(actions); num(ctx, actions, 'itemSpacing', 'space/3', 12);
     const b1 = ctx.instance('Button', 'Variant=Secondary, State=Default'), b2 = ctx.instance('Button', `Variant=${destructive ? 'Destructive' : 'Primary'}, State=Default`);
@@ -385,8 +465,9 @@ const BUILDERS = {
     c.appendChild(await textNode(ctx, 'Brand', 'title', 'navbar/text', 'brand'));
     const links = frame(ctx, 'nav-links', 'HORIZONTAL', { cross: 'CENTER' }); c.appendChild(links); num(ctx, links, 'itemSpacing', 'space/6', 24); links.visible = !mobile;
     for (const l of ['Home', 'Products', 'Pricing']) links.appendChild(await textNode(ctx, l, 'label', 'navbar/link', 'link'));
-    const actions = frame(ctx, 'actions', 'HORIZONTAL', { cross: 'CENTER' }); c.appendChild(actions); const b = ctx.instance('Button', 'Variant=Primary, State=Default');
-    if (b) { const l = b.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = mobile ? 'Menu' : 'Sign in'; actions.appendChild(b) }
+    const actions = frame(ctx, 'actions', 'HORIZONTAL', { cross: 'CENTER' }); c.appendChild(actions); const b = mobile ? null : ctx.instance('Button', 'Variant=Primary, State=Default');
+    if (mobile) await placeIcon(ctx, actions, 'Navbar', 'menu', 'navbar/text', 'menu icon');
+    else if (b) { const l = b.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = 'Sign in'; actions.appendChild(b) }
   },
 };
 const ORDER = ['Button', 'Input', 'Select', 'Checkbox', 'Card', 'Badge', 'Alert', 'Dialog', 'Tabs', 'Navbar'];
@@ -694,6 +775,7 @@ async function iconComponent(ctx, i, size) {
 async function buildIcons(pack, ctx) {
   step = 'Icons';
   const page = ctx.pages.Icons, size = ctx.iconSize, root = await pageRoot(ctx, page, 'icons', 'Mambo Icons', 1200);
+  ctx.iconsRootNode = root; ctx.iconMap = new Map(); ctx.placeholderGrid = null;
   const manifestSets = (pack.data && pack.data.manifest && pack.data.manifest.iconSets) || [];
   await put(ctx, root, `Icons (${size}px)`, 'display', 'color/text/primary', 'icons-title', true);
   const groups = groupIcons(pack.icons || [], manifestSets), tiles = [];
@@ -704,7 +786,7 @@ async function buildIcons(pack, ctx) {
         const comp = await iconComponent(ctx, i, size), t = box(ctx, grid, 'icon-tile', 'VERTICAL', 8, 12); t.counterAxisAlignItems = 'CENTER';
         fill(ctx, t, 'color/surface/surface', { r: 0.97, g: 0.97, b: 0.97 }); radius(ctx, t, 'radius/md', 8); rz(t, 96, 72); t.primaryAxisSizingMode = 'AUTO'; t.counterAxisSizingMode = 'FIXED';
         t.appendChild(comp); const cap = await textNode(ctx, i.label, 'caption', 'color/text/secondary', 'icon-name'); t.appendChild(cap); rz(cap, 72, cap.height); cap.textAlignHorizontal = 'CENTER'; cap.textAutoResize = 'HEIGHT';
-        ctx.stats.icons++;
+        ctx.stats.icons++; const ik = iconKey(i.label); if (!ctx.iconMap.has(ik)) ctx.iconMap.set(ik, comp);
       } catch (e) { ctx.stats.iconsSkipped++; ctx.notes.add(`Icon ${i.name} was skipped: ${String(e && e.message || e)}`) }
     }
   }
@@ -718,10 +800,26 @@ function combos(props) {
   return out;
 }
 const variantName = (props, p) => Object.keys(props).map(k => `${k}=${p[k]}`).join(', ');
+/* One INSTANCE_SWAP property per icon slot on the component set, so designers can swap the icon in the properties panel. */
+async function swapProperties(ctx, set, figmaName) {
+  const mine = ctx.iconSlots.filter(x => x.set === figmaName && !x.done); if (!mine.length) return;
+  if (typeof set.addComponentProperty !== 'function') { ctx.iconIssues.push({ component: figmaName, reason: 'component properties are not supported here' }); return }
+  const slots = [...new Set(mine.map(x => x.slot))];
+  for (const slot of slots) {
+    const items = mine.filter(x => x.slot === slot);
+    try {
+      const key = set.addComponentProperty(cap(slot.replace(/-/g, ' ')) + ' icon', 'INSTANCE_SWAP', items[0].main.id);
+      items.forEach(x => { x.node.componentPropertyReferences = { mainComponent: key } });
+      ctx.stats.iconSwaps = (ctx.stats.iconSwaps || 0) + 1;
+    } catch (e) { ctx.iconIssues.push({ component: figmaName, slot, reason: String(e && e.message || e).slice(0, 160) }) }
+  }
+  mine.forEach(x => { x.done = true });
+}
 async function buildComponents(pack, ctx) {
   step = 'Components: page and layout';
   const manifest = pack.data.manifest || {}, byFigma = new Map((manifest.components || []).map(c => [c.figma, c])), page = ctx.pages.Components;
   ctx.textStyles = await figma.getLocalTextStylesAsync(); ctx.effectStyles = await figma.getLocalEffectStylesAsync();
+  if (!ctx.iconMap) await loadIconMap(pack, ctx);
   const root = await pageRoot(ctx, page, 'components', 'Mambo Components', 1440);
   await put(ctx, root, (pack.name || 'Design system') + ' components', 'display', 'color/text/primary', 'components-title', true);
   ctx.sets = {}; ctx.instance = (setName, vname) => { const s = ctx.sets[setName], c = s && s.children.find(x => x.name === vname); return c ? c.createInstance() : null };
@@ -738,6 +836,7 @@ async function buildComponents(pack, ctx) {
     const comps = [], rows = combos(props), cols = props[keys[keys.length - 1]].length;
     for (const p of rows) { const c = figma.createComponent(); c.name = variantName(props, p); await BUILDERS[figmaName](ctx, c, p); comps.push(c) }
     const set = figma.combineAsVariants(comps, section_); set.name = figmaName; ctx.sets[figmaName] = set;
+    await swapProperties(ctx, set, figmaName);
     const gap = 24, p0 = 24, cw = Math.max(...comps.map(c => c.width)), ch = Math.max(...comps.map(c => c.height)), nr = Math.ceil(comps.length / cols);
     comps.forEach((c, i) => { c.x = p0 + (i % cols) * (cw + gap); c.y = p0 + Math.floor(i / cols) * (ch + gap) });
     rz(set, p0 * 2 + cols * cw + (cols - 1) * gap, p0 * 2 + nr * ch + (nr - 1) * gap);
@@ -778,11 +877,24 @@ async function runLegacy(pack, ctx) {
   ctx.notes.add('This zip is from an older export, so text styles use size 16. Export again from Mambo Database for the full three-tier variables and the ten components.');
 }
 
+/* Missing icons and swap problems are reported once, after the components are built. */
+function reportIconNeeds(ctx) {
+  const needed = [...ctx.iconNeeded.values()].map(x => ({ slot: x.slot, size: x.size, components: [...x.used].filter(Boolean).join(', ') }));
+  if (needed.length || ctx.iconIssues.length) {
+    console.log(`[plugin] ${needed.length} icon placeholder(s) in use, ${ctx.iconIssues.length} icon swap issue(s):`);
+    if (needed.length) console.table(needed);
+    if (ctx.iconIssues.length) console.table(ctx.iconIssues);
+  }
+  ctx.stats.iconPlaceholders = needed.length;
+  if (needed.length) ctx.notes.add(`Icon Needed placeholders are in use for: ${needed.map(x => `${x.slot} ${x.size}px (${x.components})`).join(', ')}. Add these icons in Mambo Database and import again, or swap each instance.`);
+  if (ctx.iconIssues.length) ctx.notes.add(`${ctx.iconIssues.length} icon swap propert${ctx.iconIssues.length === 1 ? 'y was' : 'ies were'} skipped (${ctx.iconIssues[0].component}: ${ctx.iconIssues[0].reason}). Details are in the Figma console under [plugin].`);
+}
+
 /* ---------- run ---------- */
 async function run(msg) {
   step = 'Reading the zip';
   const pack = msg.pack, o = Object.assign({ variables: true, styles: true, components: true, icons: true, overview: true, wire: true }, msg.options);
-  const ctx = { issues: [], iconSize: Number(o.iconSize) === 16 ? 16 : 24, wire: !!o.wire, stats: { orphans: 0, iconsSkipped: 0, renamedPage: 0, doc: 0, varsAdded: 0, varsUpdated: 0, aliases: 0, unlinked: 0, textStyles: 0, effectStyles: 0, shadowUses: 0, sets: 0, variants: 0, previews: 0, icons: 0, binds: 0, replaced: 0, overview: 0 }, notes: new Set(), fonts: new Set(), missing: new Set(), reused: [], created: [], cols: {}, maps: {}, modes: {}, pages: {}, type: {}, textStyles: [], effectStyles: [], darkBlocked: false };
+  const ctx = { issues: [], iconSize: Number(o.iconSize) === 16 ? 16 : 24, wire: !!o.wire, pack, iconSlots: [], iconNeeded: new Map(), placeholders: new Map(), iconIssues: [], stats: { orphans: 0, iconsSkipped: 0, renamedPage: 0, doc: 0, varsAdded: 0, varsUpdated: 0, aliases: 0, unlinked: 0, textStyles: 0, effectStyles: 0, shadowUses: 0, sets: 0, variants: 0, previews: 0, icons: 0, binds: 0, replaced: 0, overview: 0 }, notes: new Set(), fonts: new Set(), missing: new Set(), reused: [], created: [], cols: {}, maps: {}, modes: {}, pages: {}, type: {}, textStyles: [], effectStyles: [], darkBlocked: false };
   const report = [];
   if (pack.legacy) {
     ctx.legacy = true; ctx.type = typeTable({});
@@ -791,6 +903,7 @@ async function run(msg) {
   } else {
     const d = pack.data;
     ctx.type = typeTable(d.styles);
+    let iconsDone = false;
     if (o.components || o.icons || o.overview) await setupPages(ctx);
     if (o.variables) await buildVariables(pack, ctx);
     await loadExisting(ctx);
@@ -799,10 +912,13 @@ async function run(msg) {
     if (o.components) {
       step = 'Components';
       if (!ctx.maps.Component || !ctx.maps.Semantic) throw new Error('The components need the Semantic and Component variables. Tick Variables, or import the figma folder first.');
+      /* icons come first so the components can use the real ones */
+      if (o.icons && (pack.icons || []).length) { await buildIcons(pack, ctx); iconsDone = true }
       await buildComponents(pack, ctx);
+      reportIconNeeds(ctx);
       if (ctx.wire) await wirePrototype(pack, ctx);
     }
-    if (o.icons && (pack.icons || []).length) await buildIcons(pack, ctx);
+    if (o.icons && (pack.icons || []).length && !iconsDone) await buildIcons(pack, ctx);
     if (o.overview && d.semL) await buildOverview(pack, ctx);
     /* the documentation page is built last so its live counts are right */
     if (o.overview || o.components) await buildDoc(pack, ctx);
@@ -812,6 +928,7 @@ async function run(msg) {
   if (s.varsAdded + s.varsUpdated) report.push(`Variables: ${s.varsAdded} added, ${s.varsUpdated} updated${ctx.created.length ? '. Created ' + ctx.created.join(', ') : ''}${ctx.reused.length ? '. Reused ' + ctx.reused.join(', ') : ''}. ${s.aliases} alias links${s.unlinked ? ', ' + s.unlinked + ' without a target' : ''}.`);
   if (s.textStyles || s.effectStyles || s.animStyles) report.push(`Styles: ${s.textStyles} text, ${s.effectStyles} shadow${s.animStyles ? ', ' + s.animStyles + ' animation' : ''}.`);
   if (s.sets) report.push(`Components: ${s.sets} component sets (${s.variants} variants) with ${s.binds} variable bindings, plus ${s.previews} theme preview frame${s.previews === 1 ? '' : 's'}${s.replaced ? '. Replaced the earlier generated section' : ''}.`);
+  if (s.sets && (s.iconSwaps || s.iconPlaceholders)) report.push(`Component icons: ${s.iconSwaps || 0} swappable icon propert${s.iconSwaps === 1 ? 'y' : 'ies'}${s.iconPlaceholders ? ', ' + s.iconPlaceholders + ' Icon Needed placeholder' + (s.iconPlaceholders === 1 ? '' : 's') : ', every required icon found'}.`);
   if (s.icons) report.push(`Icons: ${s.icons} components at ${ctx.iconSize}px on the Icons page${s.iconsSkipped ? ', ' + s.iconsSkipped + ' skipped' : ''}.`);
   if (s.orphans) report.push(`Cleaned up ${s.orphans} loose variant component${s.orphans === 1 ? '' : 's'} from an earlier run.`);
   if (s.doc) report.push('Documentation on the Design System page.');

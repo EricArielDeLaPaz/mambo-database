@@ -69,7 +69,7 @@ function createFigma(opts = {}) {
      unknown properties cannot be added, and FILL sizing needs an Auto Layout parent. */
   const byId = new Map();
   const READONLY = ['id', 'type', 'parent', 'children', 'boundVariables', 'width', 'height', 'effectStyleId', 'textStyleId', 'fillStyleId', 'strokeStyleId', 'gridStyleId', 'vectorNetwork', 'mainComponent', 'variantGroupProperties', 'defaultVariant', 'removed'];
-  const WRITABLE = { topLeftRadius: 0, topRightRadius: 0, bottomLeftRadius: 0, bottomRightRadius: 0, name: '', visible: true, locked: false, x: 0, y: 0, rotation: 0, opacity: 1, blendMode: 'PASS_THROUGH', clipsContent: true, layoutMode: 'NONE', layoutWrap: 'NO_WRAP', primaryAxisSizingMode: 'AUTO', counterAxisSizingMode: 'AUTO', primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN', counterAxisAlignContent: 'AUTO', itemSpacing: 0, counterAxisSpacing: 0, paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0, minWidth: null, maxWidth: null, minHeight: null, maxHeight: null, layoutAlign: 'INHERIT', layoutGrow: 0, layoutPositioning: 'AUTO', strokeWeight: 1, strokeTopWeight: 1, strokeRightWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1, strokeAlign: 'INSIDE', effects: [], constraints: { horizontal: 'MIN', vertical: 'MIN' }, description: '' };
+  const WRITABLE = { topLeftRadius: 0, topRightRadius: 0, bottomLeftRadius: 0, bottomRightRadius: 0, name: '', visible: true, locked: false, x: 0, y: 0, rotation: 0, opacity: 1, blendMode: 'PASS_THROUGH', clipsContent: true, layoutMode: 'NONE', layoutWrap: 'NO_WRAP', primaryAxisSizingMode: 'AUTO', counterAxisSizingMode: 'AUTO', primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN', counterAxisAlignContent: 'AUTO', itemSpacing: 0, counterAxisSpacing: 0, paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0, minWidth: null, maxWidth: null, minHeight: null, maxHeight: null, layoutAlign: 'INHERIT', layoutGrow: 0, layoutPositioning: 'AUTO', strokeWeight: 1, strokeTopWeight: 1, strokeRightWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1, strokeAlign: 'INSIDE', dashPattern: [], effects: [], constraints: { horizontal: 'MIN', vertical: 'MIN' }, description: '' };
   const TEXT_PROPS = { fontSize: 12, textAlignVertical: 'TOP', textAutoResize: 'WIDTH_AND_HEIGHT', lineHeight: { unit: 'AUTO' }, letterSpacing: { value: 0, unit: 'PIXELS' }, textAlignHorizontal: 'LEFT' };
   /* the enum values Figma accepts, with Figma's own wording for the error */
   const ENUMS = { layoutMode: ['NONE', 'HORIZONTAL', 'VERTICAL'], primaryAxisAlignItems: ['MIN', 'MAX', 'CENTER', 'SPACE_BETWEEN'], counterAxisAlignItems: ['MIN', 'MAX', 'CENTER', 'BASELINE'], primaryAxisSizingMode: ['FIXED', 'AUTO'], counterAxisSizingMode: ['FIXED', 'AUTO'], layoutWrap: ['NO_WRAP', 'WRAP'], counterAxisAlignContent: ['AUTO', 'SPACE_BETWEEN'], textAlignHorizontal: ['LEFT', 'CENTER', 'RIGHT', 'JUSTIFIED'], textAlignVertical: ['TOP', 'CENTER', 'BOTTOM'], textAutoResize: ['NONE', 'WIDTH_AND_HEIGHT', 'HEIGHT', 'TRUNCATE'], strokeAlign: ['CENTER', 'INSIDE', 'OUTSIDE'], layoutPositioning: ['AUTO', 'ABSOLUTE'], layoutSizingHorizontal: ['FIXED', 'HUG', 'FILL'], layoutSizingVertical: ['FIXED', 'HUG', 'FILL'] };
@@ -181,6 +181,32 @@ function createFigma(opts = {}) {
       });
       own.reactions = JSON.parse(JSON.stringify(list)); hit('setReactionsAsync');
     });
+    /* component properties: defined on a component or a component set, never on a variant. Layers point at them with componentPropertyReferences. */
+    def('addComponentProperty', (pname, ptype, dflt) => {
+      if (type !== 'COMPONENT_SET' && type !== 'COMPONENT') fail('addComponentProperty is only available on components and component sets, not ' + type);
+      if (type === 'COMPONENT' && own.parent && own.parent.type === 'COMPONENT_SET') fail('addComponentProperty: a variant cannot hold properties. Call it on the component set');
+      if (typeof pname !== 'string' || !pname) fail('addComponentProperty: the name must be a non-empty string');
+      if (!['BOOLEAN', 'TEXT', 'INSTANCE_SWAP'].includes(ptype)) fail('addComponentProperty: unsupported type ' + ptype);
+      if (ptype === 'BOOLEAN' && typeof dflt !== 'boolean') fail('addComponentProperty: a BOOLEAN default must be true or false');
+      if (ptype === 'TEXT' && typeof dflt !== 'string') fail('addComponentProperty: a TEXT default must be a string');
+      if (ptype === 'INSTANCE_SWAP') { const d = byId.get(dflt); if (!d || d.type !== 'COMPONENT' || d.removed) fail('addComponentProperty: an INSTANCE_SWAP default must be the id of a live component, got ' + dflt) }
+      own.propDefs = own.propDefs || {}; const key = pname + '#' + (++seq) + ':0'; own.propDefs[key] = { type: ptype, defaultValue: dflt }; hit('addComponentProperty'); return key;
+    });
+    Object.defineProperty(n, 'componentPropertyDefinitions', { get: () => JSON.parse(JSON.stringify(own.propDefs || {})), enumerable: false });
+    let propRefs = {};
+    Object.defineProperty(n, 'componentPropertyReferences', { get: () => propRefs, set: x => {
+      if (!x || typeof x !== 'object') fail('componentPropertyReferences must be an object');
+      let holder = own.parent; while (holder && !(holder.type === 'COMPONENT_SET' || (holder.type === 'COMPONENT' && !(holder.parent && holder.parent.type === 'COMPONENT_SET')))) holder = holder.parent;
+      const want = { mainComponent: ['INSTANCE_SWAP', 'INSTANCE'], characters: ['TEXT', 'TEXT'], visible: ['BOOLEAN', null] };
+      Object.keys(x).forEach(k => {
+        if (!want[k]) fail('componentPropertyReferences: unknown field ' + k);
+        const d = holder && holder.__own.propDefs && holder.__own.propDefs[x[k]];
+        if (!d) fail('componentPropertyReferences: ' + x[k] + ' is not a property of the enclosing component or component set');
+        if (d.type !== want[k][0]) fail('componentPropertyReferences: ' + k + ' needs a ' + want[k][0] + ' property, got ' + d.type);
+        if (want[k][1] && own.type !== want[k][1]) fail('componentPropertyReferences: ' + k + ' is only valid on a ' + want[k][1] + ' layer, not ' + own.type);
+      });
+      propRefs = Object.assign({}, x); hit('componentPropertyReferences');
+    }, enumerable: true });
     def('setVectorNetworkAsync', async vn => { if (type !== 'VECTOR') fail('setVectorNetworkAsync on ' + type); own.vectorNetwork = vn });
     Object.defineProperty(n, '__own', { value: own, enumerable: false });
     if (type === 'COMPONENT' || type === 'COMPONENT_SET') { /* description is writable */ }
