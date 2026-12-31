@@ -69,7 +69,7 @@ function createFigma(opts = {}) {
      unknown properties cannot be added, and FILL sizing needs an Auto Layout parent. */
   const byId = new Map();
   const READONLY = ['id', 'type', 'parent', 'children', 'boundVariables', 'width', 'height', 'effectStyleId', 'textStyleId', 'fillStyleId', 'strokeStyleId', 'gridStyleId', 'vectorNetwork', 'mainComponent', 'variantGroupProperties', 'defaultVariant', 'removed'];
-  const WRITABLE = { topLeftRadius: 0, topRightRadius: 0, bottomLeftRadius: 0, bottomRightRadius: 0, name: '', visible: true, locked: false, x: 0, y: 0, rotation: 0, opacity: 1, blendMode: 'PASS_THROUGH', clipsContent: true, layoutMode: 'NONE', layoutWrap: 'NO_WRAP', primaryAxisSizingMode: 'AUTO', counterAxisSizingMode: 'AUTO', primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN', counterAxisAlignContent: 'AUTO', itemSpacing: 0, counterAxisSpacing: 0, paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0, minWidth: null, maxWidth: null, minHeight: null, maxHeight: null, layoutAlign: 'INHERIT', layoutGrow: 0, layoutPositioning: 'AUTO', strokeWeight: 1, strokeTopWeight: 1, strokeRightWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1, strokeAlign: 'INSIDE', dashPattern: [], effects: [], constraints: { horizontal: 'MIN', vertical: 'MIN' }, description: '' };
+  const WRITABLE = { topLeftRadius: 0, topRightRadius: 0, bottomLeftRadius: 0, bottomRightRadius: 0, name: '', visible: true, locked: false, x: 0, y: 0, rotation: 0, opacity: 1, blendMode: 'PASS_THROUGH', clipsContent: true, layoutMode: 'NONE', layoutWrap: 'NO_WRAP', primaryAxisSizingMode: 'AUTO', counterAxisSizingMode: 'AUTO', primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN', counterAxisAlignContent: 'AUTO', itemSpacing: 0, counterAxisSpacing: 0, paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0, minWidth: null, maxWidth: null, minHeight: null, maxHeight: null, layoutAlign: 'INHERIT', layoutGrow: 0, layoutPositioning: 'AUTO', strokeWeight: 1, strokeTopWeight: 1, strokeRightWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1, strokeAlign: 'INSIDE', dashPattern: [], overlayPositionType: 'MANUAL', overlayBackground: { type: 'NONE' }, overlayBackgroundInteraction: 'NONE', effects: [], constraints: { horizontal: 'MIN', vertical: 'MIN' }, description: '' };
   const TEXT_PROPS = { fontSize: 12, textAlignVertical: 'TOP', textAutoResize: 'WIDTH_AND_HEIGHT', lineHeight: { unit: 'AUTO' }, letterSpacing: { value: 0, unit: 'PIXELS' }, textAlignHorizontal: 'LEFT' };
   /* the enum values Figma accepts, with Figma's own wording for the error */
   const ENUMS = { layoutMode: ['NONE', 'HORIZONTAL', 'VERTICAL'], primaryAxisAlignItems: ['MIN', 'MAX', 'CENTER', 'SPACE_BETWEEN'], counterAxisAlignItems: ['MIN', 'MAX', 'CENTER', 'BASELINE'], primaryAxisSizingMode: ['FIXED', 'AUTO'], counterAxisSizingMode: ['FIXED', 'AUTO'], layoutWrap: ['NO_WRAP', 'WRAP'], counterAxisAlignContent: ['AUTO', 'SPACE_BETWEEN'], textAlignHorizontal: ['LEFT', 'CENTER', 'RIGHT', 'JUSTIFIED'], textAlignVertical: ['TOP', 'CENTER', 'BOTTOM'], textAutoResize: ['NONE', 'WIDTH_AND_HEIGHT', 'HEIGHT', 'TRUNCATE'], strokeAlign: ['CENTER', 'INSIDE', 'OUTSIDE'], layoutPositioning: ['AUTO', 'ABSOLUTE'], layoutSizingHorizontal: ['FIXED', 'HUG', 'FILL'], layoutSizingVertical: ['FIXED', 'HUG', 'FILL'] };
@@ -163,11 +163,20 @@ function createFigma(opts = {}) {
         if (!Array.isArray(r.actions) || !r.actions.length) fail(w + '.actions must be a non-empty array');
         r.actions.forEach((a, j) => {
           const x = w + '.actions[' + j + ']';
-          if (!a || a.type !== 'NODE') fail(x + '.type must be NODE in this plugin, got ' + (a && a.type));
+          if (a && a.type === 'CLOSE') return;
+          if (!a || a.type !== 'NODE') fail(x + '.type must be NODE or CLOSE in this plugin, got ' + (a && a.type));
           if (!['NAVIGATE', 'SWAP', 'OVERLAY', 'SCROLL_TO', 'CHANGE_TO'].includes(a.navigation)) fail(x + '.navigation is not valid: ' + a.navigation);
           const dest = byId.get(a.destinationId);
           if (!dest || dest.removed) fail(x + '.destinationId does not point at a live node: ' + a.destinationId);
-          if (a.navigation === 'CHANGE_TO' && type === 'COMPONENT') { if (!own.parent || own.parent.type !== 'COMPONENT_SET' || dest.type !== 'COMPONENT' || dest.parent !== own.parent) fail(x + ': CHANGE_TO from a variant must point at another variant of the same component set') }
+          if (a.navigation === 'CHANGE_TO') {
+            let v = n; while (v && !(v.type === 'COMPONENT' && v.parent && v.parent.type === 'COMPONENT_SET')) v = v.parent;
+            if (type === 'COMPONENT' && !v) fail(x + ': CHANGE_TO from a variant must point at another variant of the same component set');
+            if (v && (dest.type !== 'COMPONENT' || dest.parent !== v.parent)) fail(x + ': CHANGE_TO from inside a variant must point at another variant of the same component set');
+          }
+          if (a.navigation === 'OVERLAY') {
+            if (dest.type !== 'FRAME' || !dest.parent || dest.parent.type !== 'PAGE') fail(x + ': an overlay destination must be a top-level frame on a page');
+            if (!['CENTER', 'TOP_LEFT', 'TOP_CENTER', 'TOP_RIGHT', 'BOTTOM_LEFT', 'BOTTOM_CENTER', 'BOTTOM_RIGHT', 'MANUAL'].includes(dest.overlayPositionType)) fail(x + ': the overlay frame needs overlayPositionType, set it before wiring');
+          }
           if (a.transition !== null && a.transition !== undefined) {
             const t = a.transition;
             if (!TRANSITIONS.includes(t.type)) fail(x + '.transition.type is not valid: ' + t.type);
@@ -207,6 +216,17 @@ function createFigma(opts = {}) {
       });
       propRefs = Object.assign({}, x); hit('componentPropertyReferences');
     }, enumerable: true });
+    /* applying a local custom animation style: CUSTOM means the style carries the duration and easing, so no duration or props may come with it */
+    def('applyAnimationStyle', async (styleId, opts) => {
+      if (['PAGE', 'DOCUMENT', 'SLICE'].includes(own.type)) fail('applyAnimationStyle is not available on ' + own.type);
+      if (own.removed) fail('applyAnimationStyle: node was removed');
+      const st = (figma.__animStyles || []).find(x => x.id === styleId); if (!st) fail('applyAnimationStyle: unknown animation style ' + styleId);
+      if (!opts || opts.type !== 'CUSTOM') fail('applyAnimationStyle: the options need type CUSTOM');
+      if ('duration' in opts || 'props' in opts) fail('applyAnimationStyle: with type CUSTOM do not pass duration or props, the style supplies them');
+      own.appliedAnimation = styleId; hit('applyAnimationStyle');
+    });
+    Object.defineProperty(n, 'appliedAnimationStyleId', { get: () => own.appliedAnimation || null, enumerable: false });
+    def('detachInstance', () => { if (own.type !== 'INSTANCE') fail('detachInstance is only available on instances, not ' + own.type); own.type = 'FRAME'; own.mainComponent = null; hit('detachInstance'); return n });
     def('setVectorNetworkAsync', async vn => { if (type !== 'VECTOR') fail('setVectorNetworkAsync on ' + type); own.vectorNetwork = vn });
     Object.defineProperty(n, '__own', { value: own, enumerable: false });
     if (type === 'COMPONENT' || type === 'COMPONENT_SET') { /* description is writable */ }

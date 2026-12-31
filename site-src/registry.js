@@ -29,14 +29,14 @@ const SYSREG = (() => {
 
   /* Smart Animate wiring: which motion preset drives which component set. Preset ids come from MOTION_LIB.PRESETS. */
   const MOTION_MAP = {
-    Button: { preset: 'button-press', hover: 'Interactive/Button Press' },
-    Tabs: { preset: 'toggle-slide' },
-    Checkbox: { preset: 'toggle-slide' },
-    Select: { preset: 'popover-scale-fade', open: 'Overlay/Popover Enter' },
-    Card: { preset: 'card-hover-lift' },
-    Dialog: { preset: 'modal-enter-exit' },
-    Navbar: { preset: 'drawer-slide' },
-    Accordion: { preset: 'accordion-expand' }
+    Button: { preset: 'button-press', note: 'Default and Hover, Hover and Active' },
+    Tabs: { role: 'interactive', note: 'Default and Hover, click to Selected' },
+    Checkbox: { preset: 'toggle-slide', note: 'click toggles Checked' },
+    Select: { preset: 'popover-scale-fade', note: 'click toggles Closed and Open' },
+    Card: { preset: 'card-hover-lift', note: 'Default and Hover when a Hover variant exists' },
+    Dialog: { preset: 'modal-enter-exit', note: 'overlay open and close in the Motion preview' },
+    Navbar: { preset: 'drawer-slide', note: 'mobile menu Closed and Open' },
+    Accordion: { preset: 'accordion-expand', note: 'Collapsed and Expanded when present' }
   };
 
   /* Breakpoint modes for the Figma Breakpoint collection. Widths are px. */

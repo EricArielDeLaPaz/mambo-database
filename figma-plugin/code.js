@@ -204,7 +204,7 @@ async function buildAnimationStyles(pack, ctx) {
     ctx.notes.add('Animation styles were skipped because Figma listed no fade, move or scale animation definitions. The names Figma reported are in the console under [plugin].');
     return;
   }
-  const existing = new Map((await figma.getLocalCustomAnimationStylesAsync()).map(x => [x.name, x]));
+  const existing = new Map((await figma.getLocalCustomAnimationStylesAsync()).map(x => [x.name, x])); ctx.animStyles = existing;
   for (const sp of list) {
     const jobs = sp.kinds.map(k => { const def = pickDef(defs, k); if (!def) return null; const props = entryProps(def, sp); return 'duration' in props ? { def, props } : null }).filter(Boolean);
     if (!jobs.length) { skipped.push({ style: sp.name, reason: 'no matching definition or no duration prop' }); continue }
@@ -357,14 +357,14 @@ async function placeIcon(ctx, parent, component, slot, color, name) {
 const DEFAULT_SETS = {
   Button: { Variant: ['Primary', 'Secondary', 'Ghost', 'Destructive'], State: ['Default', 'Hover', 'Active', 'Focus', 'Disabled'] },
   Input: { State: ['Default', 'Focus', 'Error', 'Disabled'] },
-  Select: { State: ['Default', 'Focus', 'Open', 'Disabled'] },
+  Select: { State: ['Closed', 'Focus', 'Open', 'Disabled'] },
   Checkbox: { Checked: ['False', 'True'], State: ['Default', 'Focus', 'Disabled'] },
   Card: { Variant: ['Default', 'Interactive'] },
   Badge: { Variant: ['Neutral', 'Success', 'Warning', 'Danger', 'Info'] },
   Alert: { Variant: ['Success', 'Warning', 'Danger', 'Info'] },
   Dialog: { Variant: ['Default', 'Destructive'] },
   Tabs: { State: ['Default', 'Selected', 'Hover', 'Focus'] },
-  Navbar: { Variant: ['Desktop', 'Mobile'] },
+  Navbar: { Variant: ['Desktop', 'Mobile'], State: ['Closed', 'Open'] },
 };
 const BTN_STATE = { default: 'default', hover: 'hover', active: 'active', focus: 'focus-visible', disabled: 'disabled' };
 const FOCUS = (ctx, n) => { stroke(ctx, n, 'focus-ring/color', 'focus-ring/width', 2); n.strokeAlign = 'OUTSIDE' };
@@ -459,15 +459,22 @@ const BUILDERS = {
     if (s === 'focus') FOCUS(ctx, c);
   },
   async Navbar(ctx, c, p) {
-    const mobile = lc(p.Variant) === 'mobile'; auto(c, 'HORIZONTAL', { main: 'SPACE_BETWEEN', cross: 'CENTER' }); c.primaryAxisSizingMode = 'FIXED'; c.counterAxisSizingMode = 'FIXED'; c.resize(mobile ? 360 : 960, 64);
-    num(ctx, c, 'paddingLeft', 'navbar/padding-x', 24); num(ctx, c, 'paddingRight', 'navbar/padding-x', 24); num(ctx, c, 'height', 'navbar/height', 64); num(ctx, c, 'itemSpacing', 'space/4', 16);
-    fill(ctx, c, 'navbar/bg'); stroke(ctx, c, 'navbar/border', 'border-width/1', 1);
-    c.appendChild(await textNode(ctx, 'Brand', 'title', 'navbar/text', 'brand'));
-    const links = frame(ctx, 'nav-links', 'HORIZONTAL', { cross: 'CENTER' }); c.appendChild(links); num(ctx, links, 'itemSpacing', 'space/6', 24); links.visible = !mobile;
+    const mobile = lc(p.Variant) === 'mobile', open = mobile && lc(p.State) === 'open';
+    auto(c, 'VERTICAL', { cross: 'MIN' }); setWidth(c, mobile ? 360 : 960); fill(ctx, c, 'navbar/bg'); stroke(ctx, c, 'navbar/border', 'border-width/1', 1);
+    const bar = frame(ctx, 'bar', 'HORIZONTAL', { main: 'SPACE_BETWEEN', cross: 'CENTER' }); c.appendChild(bar); fillW(bar);
+    num(ctx, bar, 'paddingLeft', 'navbar/padding-x', 24); num(ctx, bar, 'paddingRight', 'navbar/padding-x', 24); num(ctx, bar, 'minHeight', 'navbar/height', 64); num(ctx, bar, 'itemSpacing', 'space/4', 16);
+    bar.appendChild(await textNode(ctx, 'Brand', 'title', 'navbar/text', 'brand'));
+    const links = frame(ctx, 'nav-links', 'HORIZONTAL', { cross: 'CENTER' }); bar.appendChild(links); num(ctx, links, 'itemSpacing', 'space/6', 24); links.visible = !mobile;
     for (const l of ['Home', 'Products', 'Pricing']) links.appendChild(await textNode(ctx, l, 'label', 'navbar/link', 'link'));
-    const actions = frame(ctx, 'actions', 'HORIZONTAL', { cross: 'CENTER' }); c.appendChild(actions); const b = mobile ? null : ctx.instance('Button', 'Variant=Primary, State=Default');
-    if (mobile) await placeIcon(ctx, actions, 'Navbar', 'menu', 'navbar/text', 'menu icon');
-    else if (b) { const l = b.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = 'Sign in'; actions.appendChild(b) }
+    const actions = frame(ctx, 'actions', 'HORIZONTAL', { cross: 'CENTER' }); bar.appendChild(actions);
+    if (mobile) await placeIcon(ctx, actions, 'Navbar', open ? 'close' : 'menu', 'navbar/text', open ? 'close icon' : 'menu icon');
+    else { const b = ctx.instance('Button', 'Variant=Primary, State=Default'); if (b) { const l = b.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = 'Sign in'; actions.appendChild(b) } }
+    if (open) {
+      const menu = frame(ctx, 'mobile-menu', 'VERTICAL', { cross: 'MIN' }); c.appendChild(menu); fillW(menu);
+      num(ctx, menu, 'paddingLeft', 'navbar/padding-x', 24); num(ctx, menu, 'paddingRight', 'navbar/padding-x', 24); num(ctx, menu, 'paddingTop', 'space/4', 16); num(ctx, menu, 'paddingBottom', 'space/4', 16); num(ctx, menu, 'itemSpacing', 'space/3', 12);
+      for (const l of ['Home', 'Products', 'Pricing']) { const t = await textNode(ctx, l, 'label', 'navbar/link', 'link'); menu.appendChild(t); stretch(t) }
+      const cta = ctx.instance('Button', 'Variant=Primary, State=Default'); if (cta) { const l = cta.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = 'Sign in'; menu.appendChild(cta) }
+    }
   },
 };
 const ORDER = ['Button', 'Input', 'Select', 'Checkbox', 'Card', 'Badge', 'Alert', 'Dialog', 'Tabs', 'Navbar'];
@@ -542,32 +549,73 @@ function motionSpec(pack) {
   const reducedText = rm ? `Always honor prefers-reduced-motion. Strategy: ${rm.strategy}, ${rm.durationMs}ms. In Figma there is no reduced motion switch, so keep a second prototype flow that dissolves or cuts and give it to anyone who needs it.` : 'Always honor prefers-reduced-motion. In Figma there is no reduced motion switch, so keep a second prototype flow that dissolves or cuts.';
   return { durations, curves, roles, springs: Array.isArray(m.springs) ? m.springs : [], reducedText, feel: m.feel || '' };
 }
-/* Smart Animate reactions between the State variants. Figma wants seconds. */
+/* ---------- prototype wiring: every interactive set, timed by the motion presets the design system chose ---------- */
 function parseVariant(name) { const o = {}; String(name).split(', ').forEach(x => { const i = x.indexOf('='); if (i > 0) o[x.slice(0, i)] = x.slice(i + 1) }); return o }
+const BOOL_PAIRS = [['False', 'True'], ['Off', 'On'], ['Unchecked', 'Checked']], OPEN_PAIRS = [['Closed', 'Open'], ['Collapsed', 'Expanded']];
+/* timing for one component: its preset from the manifest, else its role, else the interactive role. Seconds, never ms. */
+function timingFor(pack, ms, component, phase) {
+  const man = (pack.data && pack.data.manifest) || {}, entry = (man.motionMap || {})[component] || {}, presets = (man.motion && man.motion.presets) || [];
+  const p = entry.preset && presets.find(x => x.id === entry.preset);
+  const role = ms.roles.find(r => r.role === (entry.role || 'interactive')) || ms.roles.find(r => r.role === 'interactive') || { ms: 150, curve: DEFAULT_BEZIER };
+  const dur = p ? p.durationMs : role.ms, bez = p ? (phase === 'exit' && p.exitBezier ? p.exitBezier : p.bezier) : role.curve;
+  return { seconds: Math.max(0, Math.round(dur)) / 1000, bezier: bez, preset: p ? p.id : (entry.role || 'interactive'), ms: Math.round(dur) };
+}
+const changeTo = (dest, t) => ({ type: 'NODE', destinationId: dest.id, navigation: 'CHANGE_TO', transition: { type: 'SMART_ANIMATE', easing: { type: 'CUSTOM_CUBIC_BEZIER', easingFunctionCubicBezier: { x1: t.bezier[0], y1: t.bezier[1], x2: t.bezier[2], y2: t.bezier[3] } }, duration: t.seconds }, preserveScrollPosition: false });
+const trig = type => /^MOUSE_/.test(type) ? { type, delay: 0 } : { type };
 async function wirePrototype(pack, ctx) {
   step = 'Prototype: Smart Animate wiring';
-  const ms = motionSpec(pack), role = ms.roles.find(r => r.role === 'interactive') || { ms: 150, curve: DEFAULT_BEZIER };
-  const seconds = Math.max(0, Math.round(role.ms)) / 1000, c = role.curve;
-  const to = dest => ({ type: 'NODE', destinationId: dest.id, navigation: 'CHANGE_TO', transition: { type: 'SMART_ANIMATE', easing: { type: 'CUSTOM_CUBIC_BEZIER', easingFunctionCubicBezier: { x1: c[0], y1: c[1], x2: c[2], y2: c[3] } }, duration: seconds }, preserveScrollPosition: false });
-  const on = (type, dest) => ({ trigger: { type, delay: 0 }, actions: [to(dest)] });
-  const skipped = []; ctx.wired = []; let reactions = 0, sets = 0;
+  const ms = motionSpec(pack), skipped = [], plan = new Map(), notes = []; ctx.preview = [];
+  let sets = 0;
+  const add = (node, type, dest, t) => { if (!plan.has(node)) plan.set(node, { node, list: [] }); plan.get(node).list.push({ trigger: trig(type), actions: [changeTo(dest, t)] }) };
   for (const [setName, set] of Object.entries(ctx.sets || {})) {
-    const groups = new Map();
-    set.children.forEach(ch => { const p = parseVariant(ch.name); if (!p.State) return; const key = Object.keys(p).filter(k => k !== 'State').map(k => k + '=' + p[k]).join(', '); if (!groups.has(key)) groups.set(key, {}); groups.get(key)[p.State] = ch });
-    let used = false;
-    for (const [key, g] of groups) {
-      if (!g.Default || !g.Hover) continue;
-      const plan = [[g.Default, [on('MOUSE_ENTER', g.Hover)]], [g.Hover, [on('MOUSE_LEAVE', g.Default)].concat(g.Active ? [on('MOUSE_DOWN', g.Active)] : [])]];
-      if (g.Active) plan.push([g.Active, [on('MOUSE_UP', g.Hover), on('MOUSE_LEAVE', g.Default)]]);
-      for (const [node, list] of plan) {
-        if (typeof node.setReactionsAsync !== 'function') { skipped.push({ set: setName, variant: node.name, reason: 'setReactionsAsync is not available on this node' }); continue }
-        try { await node.setReactionsAsync(list); reactions += list.length; used = true } catch (e) { skipped.push({ set: setName, variant: node.name, reason: String(e && e.message || e).slice(0, 160) }) }
-      }
-      ctx.wired.push([setName, (key ? key + ', ' : '') + 'State=Default']);
+    const idx = new Map(set.children.map(ch => [ch.name, ch])), order = Object.keys(parseVariant((set.children[0] || {}).name || ''));
+    const nameOf = pr => order.map(k => `${k}=${pr[k]}`).join(', '), get = pr => idx.get(nameOf(pr)) || null, parsed = set.children.map(ch => ({ ch, pr: parseVariant(ch.name) }));
+    const before = plan.size;
+    const hov = timingFor(pack, ms, setName, 'enter'), out = timingFor(pack, ms, setName, 'exit'), wired = [];
+    /* hover and press states */
+    parsed.filter(x => x.pr.State === 'Default').forEach(({ ch, pr }) => {
+      const hover = get(Object.assign({}, pr, { State: 'Hover' })), active = get(Object.assign({}, pr, { State: 'Active' })), selected = get(Object.assign({}, pr, { State: 'Selected' }));
+      if (!hover) return;
+      add(ch, 'MOUSE_ENTER', hover, hov); add(hover, 'MOUSE_LEAVE', ch, out);
+      if (active) { add(hover, 'MOUSE_DOWN', active, hov); add(active, 'MOUSE_UP', hover, hov); add(active, 'MOUSE_LEAVE', ch, out) }
+      if (selected) { add(ch, 'ON_CLICK', selected, hov); add(hover, 'ON_CLICK', selected, hov) }
+      wired.push(ch.name);
+    });
+    /* on and off controls: any property with a False and True style pair */
+    for (const key of order) {
+      const pair = BOOL_PAIRS.find(([a, b]) => parsed.some(x => x.pr[key] === a) && parsed.some(x => x.pr[key] === b)); if (!pair) continue;
+      parsed.filter(x => x.pr[key] === pair[0] && x.pr.State !== 'Disabled').forEach(({ ch, pr }) => {
+        const on = get(Object.assign({}, pr, { [key]: pair[1] })); if (!on) return;
+        add(ch, 'ON_CLICK', on, hov); add(on, 'ON_CLICK', ch, out); wired.push(ch.name);
+      });
     }
-    if (used) sets++;
+    /* open and closed states: the trigger opens, the trigger or an option closes */
+    const openKey = order.find(k => OPEN_PAIRS.some(([a, b]) => parsed.some(x => x.pr[k] === a) && parsed.some(x => x.pr[k] === b)));
+    if (openKey) {
+      const [shut, open] = OPEN_PAIRS.find(([a, b]) => parsed.some(x => x.pr[openKey] === a) && parsed.some(x => x.pr[openKey] === b));
+      const triggerOf = (ch, isOpen) => setName === 'Navbar' ? ch.findOne(x => x.name === (isOpen ? 'close icon' : 'menu icon')) : (ch.findOne(x => x.name === 'trigger') || ch);
+      parsed.filter(x => x.pr[openKey] === shut && x.pr.State !== 'Disabled' && x.pr.State !== 'Focus' && (setName !== 'Navbar' || x.pr.Variant === 'Mobile')).forEach(({ ch, pr }) => {
+        const o = get(Object.assign({}, pr, { [openKey]: open })); if (!o) return;
+        const a = triggerOf(ch, false), b = triggerOf(o, true); if (!a || !b) { skipped.push({ set: setName, variant: ch.name, reason: 'trigger layer not found' }); return }
+        add(a, 'ON_CLICK', o, hov); add(b, 'ON_CLICK', ch, out);
+        o.findAll(x => x.name === 'option').forEach(op => add(op, 'ON_CLICK', ch, out));
+        wired.push(ch.name);
+      });
+    }
+    if (wired.length) { sets++; notes.push(`${setName}: ${hov.preset} ${hov.ms}ms`) }
+    if (plan.size > before) {
+      const first = wired[0], v = first ? idx.get(first) : null;
+      if (v) ctx.preview.push({ set: setName, variant: v.name });
+      if (setName === 'Button') ['Variant=Secondary, State=Default', 'Variant=Ghost, State=Default', 'Variant=Destructive, State=Default'].forEach(n => { if (idx.get(n)) ctx.preview.push({ set: setName, variant: n }) });
+    }
   }
-  ctx.stats.reactions = reactions; ctx.stats.wiredSets = sets; ctx.stats.wireMs = Math.round(role.ms);
+  let reactions = 0;
+  for (const { node, list } of plan.values()) {
+    if (typeof node.setReactionsAsync !== 'function') { skipped.push({ set: node.name, variant: node.name, reason: 'setReactionsAsync is not available on this node' }); continue }
+    try { await node.setReactionsAsync(list); reactions += list.length } catch (e) { skipped.push({ set: node.parent && node.parent.name || '', variant: node.name, reason: String(e && e.message || e).slice(0, 160) }) }
+  }
+  ctx.stats.reactions = reactions; ctx.stats.wiredSets = sets; ctx.stats.wiredList = notes;
+  ctx.stats.wireMs = Math.round((ms.roles.find(r => r.role === 'interactive') || { ms: 150 }).ms);
   if (skipped.length) {
     console.log('[plugin] ' + skipped.length + ' prototype binding(s) skipped:'); console.table(skipped);
     ctx.notes.add(`${skipped.length} prototype binding${skipped.length === 1 ? ' was' : 's were'} skipped (${skipped[0].set}: ${skipped[0].reason}). Details are in the Figma console under [plugin].`);
@@ -735,15 +783,53 @@ async function buildOverview(pack, ctx) {
   const chk = card(ctx, mo, 'smart-animate-checklist', 'VERTICAL', 8, 16); fillW(chk);
   await put(ctx, chk, 'Smart Animate layer naming checklist', 'label', 'color/text/primary', 'checklist-title', true);
   await put(ctx, chk, SMART_CHECKLIST.map((x, i) => `${i + 1}. ${x}`).join('\n'), 'body-small', 'color/text/secondary', 'checklist-body', true);
-  if (ctx.wire && ctx.wired && ctx.wired.length) {
-    step = 'Overview: motion preview';
-    const pv = card(ctx, mo, 'motion-preview', 'VERTICAL', 16, 16); fillW(pv);
-    await put(ctx, pv, 'Motion preview', 'label', 'color/text/primary', 'preview-title', true);
-    await put(ctx, pv, 'Open Prototype mode and present this page. Hover and press these live component instances to play the wired transitions.', 'body-small', 'color/text/secondary', 'preview-hint', true);
-    const prow = wrapRow(ctx, pv, 'preview-row', 16);
-    for (const [setName, vname] of ctx.wired) { const i = ctx.instance(setName, vname); if (i) prow.appendChild(i) }
-  }
+  if (ctx.wire && ctx.preview && ctx.preview.length) await buildMotionPreview(pack, ctx, mo, root);
   ctx.stats.overview = 1;
+}
+
+/* Live instances to hover, press and click in Prototype mode, plus a dialog opened as an overlay. */
+const PREVIEW_STYLE = { Button: 'Motion/Interactive/Button Press', Tabs: 'Motion/Interactive/Toggle Slide', Checkbox: 'Motion/Interactive/Toggle Slide', Select: 'Motion/Overlay/Popover Enter', Navbar: 'Motion/Overlay/Drawer Slide' };
+const PREVIEW_HINT = { Button: 'Hover and press', Tabs: 'Hover, then click', Checkbox: 'Click to toggle', Select: 'Click to open, click an option to close', Navbar: 'Click the menu icon to open and close' };
+async function buildMotionPreview(pack, ctx, mo, root) {
+  step = 'Overview: motion preview';
+  const ms = motionSpec(pack), issues = [], pv = card(ctx, mo, 'motion-preview', 'VERTICAL', 16, 16); fillW(pv);
+  await put(ctx, pv, 'Motion preview', 'label', 'color/text/primary', 'preview-title', true);
+  await put(ctx, pv, 'Open Prototype mode and present this page. Hover, press and click these live component instances to play the wired transitions.', 'body-small', 'color/text/secondary', 'preview-hint', true);
+  const prow = wrapRow(ctx, pv, 'preview-row', 16);
+  const style = async (node, styleName) => {
+    const st = ctx.animStyles && ctx.animStyles.get(styleName); if (!st) return;
+    if (typeof node.applyAnimationStyle !== 'function') { issues.push({ node: node.name, reason: 'applyAnimationStyle is not available on this node' }); return }
+    try { await node.applyAnimationStyle(st.id, { type: 'CUSTOM' }); ctx.stats.styledNodes = (ctx.stats.styledNodes || 0) + 1 } catch (e) { issues.push({ node: node.name, reason: String(e && e.message || e).slice(0, 160) }) }
+  };
+  const seen = new Set();
+  for (const it of ctx.preview) {
+    const inst = ctx.instance(it.set, it.variant); if (!inst) continue;
+    const cell = box(ctx, prow, 'preview-cell-' + it.set + (seen.has(it.set) ? '-' + (seen.size) : ''), 'VERTICAL', 8, 12); cell.counterAxisAlignItems = 'MIN';
+    cell.appendChild(inst); await put(ctx, cell, `${it.set}: ${PREVIEW_HINT[it.set] || 'Interact'}`, 'caption', 'color/text/secondary', 'preview-caption');
+    if (!seen.has(it.set) && PREVIEW_STYLE[it.set]) await style(cell, PREVIEW_STYLE[it.set]);
+    seen.add(it.set);
+  }
+  /* a dialog that opens as an overlay from a button and closes from its own buttons */
+  const dlg = ctx.instance('Dialog', 'Variant=Default'), trigBtn = ctx.instance('Button', 'Variant=Primary, State=Default');
+  if (dlg && trigBtn && ctx.pages.Overview && typeof trigBtn.detachInstance === 'function') {
+    try {
+      const open = timingFor(pack, ms, 'Dialog', 'enter'), page = ctx.pages.Overview;
+      const ov = figma.createFrame(); ov.name = 'dialog-overlay'; ov.setPluginData('mambo', 'overview'); auto(ov, 'VERTICAL', { cross: 'MIN' }); noFill(ov); page.appendChild(ov); ov.appendChild(dlg);
+      ov.x = root.x + root.width + 96; ov.y = root.y;
+      ov.overlayPositionType = 'CENTER'; ov.overlayBackground = { type: 'SOLID_COLOR', color: { r: 0, g: 0, b: 0, a: 0.4 } }; ov.overlayBackgroundInteraction = 'CLOSE_ON_CLICK_OUTSIDE';
+      const btn = trigBtn.detachInstance(); btn.name = 'open-dialog'; const l = btn.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = 'Open dialog';
+      const cell = box(ctx, prow, 'preview-cell-Dialog', 'VERTICAL', 8, 12); cell.appendChild(btn); await put(ctx, cell, 'Dialog: click to open, click Cancel, the close icon or outside to close', 'caption', 'color/text/secondary', 'preview-caption');
+      await btn.setReactionsAsync([{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: ov.id, navigation: 'OVERLAY', transition: { type: 'DISSOLVE', easing: { type: 'CUSTOM_CUBIC_BEZIER', easingFunctionCubicBezier: { x1: open.bezier[0], y1: open.bezier[1], x2: open.bezier[2], y2: open.bezier[3] } }, duration: open.seconds }, preserveScrollPosition: false }] }]);
+      const closers = dlg.findAll(x => x.name === 'close' || (x.parent && x.parent.name === 'actions'));
+      for (const c of closers) await c.setReactionsAsync([{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'CLOSE' }] }]);
+      ctx.stats.overlays = 1; ctx.stats.reactions = (ctx.stats.reactions || 0) + 1 + closers.length;
+      await style(cell, 'Motion/Overlay/Modal Enter'); await style(ov, 'Motion/Overlay/Modal Enter');
+    } catch (e) { issues.push({ node: 'dialog-overlay', reason: String(e && e.message || e).slice(0, 160) }) }
+  }
+  if (issues.length) {
+    console.log('[plugin] ' + issues.length + ' motion preview item(s) skipped:'); console.table(issues);
+    ctx.notes.add(`${issues.length} motion preview item${issues.length === 1 ? ' was' : 's were'} skipped (${issues[0].node}: ${issues[0].reason}). Details are in the Figma console under [plugin].`);
+  }
 }
 
 /* ---------- Icons page: one base size, grouped by set ---------- */
@@ -932,7 +1018,7 @@ async function run(msg) {
   if (s.icons) report.push(`Icons: ${s.icons} components at ${ctx.iconSize}px on the Icons page${s.iconsSkipped ? ', ' + s.iconsSkipped + ' skipped' : ''}.`);
   if (s.orphans) report.push(`Cleaned up ${s.orphans} loose variant component${s.orphans === 1 ? '' : 's'} from an earlier run.`);
   if (s.doc) report.push('Documentation on the Design System page.');
-  if (s.reactions) report.push(`Prototype: ${s.reactions} Smart Animate reactions wired across ${s.wiredSets} component set${s.wiredSets === 1 ? '' : 's'} (${s.wireMs}ms, Default, Hover and Active variants).`);
+  if (s.reactions) report.push(`Prototype: ${s.reactions} reactions wired across ${s.wiredSets} component set${s.wiredSets === 1 ? '' : 's'}${s.overlays ? ' and a dialog overlay' : ''}. ${(s.wiredList || []).join(', ')}.`);
   if (s.overview) report.push('Colors, type, shadows, spacing, radii and the motion and prototype spec on the Overview page.');
   if (ctx.issues.length) {
     console.log('[plugin] ' + ctx.issues.length + ' variable scope issue(s):'); console.table(ctx.issues);

@@ -61,7 +61,10 @@ if (fs.existsSync(lib)) {
 }
 {
   const REG = require('../site-src/registry.js'), names = M.figmaStyles(M.resolve({ feel: 'standard' })).map(x => x.name.replace(/^Motion\//, ''));
-  ok(Object.values(REG.MOTION_MAP).every(m => M.PRESETS.some(p => p.id === m.preset)), 'every motion map entry points at a real preset');
+  ok(Object.values(REG.MOTION_MAP).every(m => m.preset ? M.PRESETS.some(p => p.id === m.preset) : M.ROLES.includes(m.role)), 'every motion map entry points at a real preset or a role');
+  const PT = M.presetTimings(M.resolve({ feel: 'standard' }));
+  ok(PT.length === M.PRESETS.length && PT.every(p => p.durationMs >= 0 && p.bezier.length === 4 && p.exitBezier.length === 4 && p.bezier[0] >= 0 && p.bezier[0] <= 1), 'presetTimings gives every preset a duration and valid curves');
+  ok(['Button', 'Select', 'Checkbox', 'Navbar', 'Dialog', 'Card'].every(c => PT.some(p => p.id === REG.MOTION_MAP[c].preset)), 'the interactive components all have a preset timing to read');
   ok(Object.values(REG.MOTION_MAP).every(m => [m.hover, m.open].filter(Boolean).every(n => names.includes(n))), 'every named animation style in the motion map exists');
   ok(REG.BREAKPOINTS.modes.join() === 'Mobile,Tablet,Desktop' && Object.values(REG.BREAKPOINTS.booleans).every(v => v.length === 3 && v.filter(Boolean).length >= 1), 'breakpoint booleans have one value per mode');
   ok(REG.BREAKPOINTS.floats['breakpoint/width'].values.join() === '390,768,1440' && REG.BREAKPOINTS.floats['breakpoint/nav-height'].values.join() === '56,64,72', 'breakpoint widths and nav heights');

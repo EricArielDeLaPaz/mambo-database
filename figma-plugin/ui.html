@@ -52,7 +52,7 @@ async function load(file){
       opts.push(['styles','Styles',keys(cs.typography)+' text styles, '+keys(cs.shadow)+' shadow styles',keys(cs.typography)+keys(cs.shadow)>0]);
       opts.push(['components','Core components',(sets||10)+' Auto Layout component sets on a Components page, with spec headers and Light and Dark previews',true]);
       opts.push(['icons','Icons',icons.length+' icons',icons.length>0]);
-      opts.push(['wire','Wire Smart Animate prototype interactions','Hover and press transitions between the Default, Hover and Active variants, plus a Motion preview on Overview. Needs Core components.',true]);
+      opts.push(['wire','Wire Smart Animate prototype interactions','Hover, press and click transitions for Button, Tabs, Checkbox, Select and the mobile Navbar, timed by your motion presets, plus a Motion preview on Overview. Needs Core components.',true]);
       opts.push(['overview','Overview and documentation','Overview page (colors in Light and Dark, type, shadows, spacing, radii, motion) and the Design System page',true]);
       $('#kind').textContent='Full design system pack';
     }else{

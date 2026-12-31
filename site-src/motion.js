@@ -67,6 +67,10 @@ const MOTION_LIB = (() => {
     ['Overlay/Toast Enter', 'toast-enter-dismiss', ['fade', 'slide']],
     ['Feedback/Fade In', null, ['fade']], ['Feedback/Success Pop', 'success-badge-pop', ['scale']], ['Feedback/Reduced Motion Crossfade', null, ['fade'], 'reduced']
   ];
+  /* Timing of every preset for the active feel. The plugin reads this to wire prototype reactions. */
+  function presetTimings(t) {
+    return PRESETS.map(p => { const f = figmaSpec(p, t), m = timing(p, t); return { id: p.id, name: p.name, role: p.role, durationMs: f.durationMs, delayMs: f.delayMs || 0, easing: m.easeKey, bezier: m.bezier.slice(), exitBezier: t.easings.exit.slice(), spring: f.spring } });
+  }
   function figmaStyles(t) {
     return STYLE_TABLE.map(([name, id, kinds, phase]) => {
       const p = id ? PRESETS.find(x => x.id === id) : null, role = p ? p.role : 'feedback';
@@ -171,6 +175,6 @@ const MOTION_LIB = (() => {
   }
   /* Plain data for the Browse entries and the plugin: no functions. */
   const entries = () => PRESETS.map(p => ({ id: 'motion-' + p.id, type: 'animation', name: p.name, category: p.group, summary: p.summary, keywords: [p.trigger, p.role, p.props].join(' '), presetId: p.id }));
-  return { KEYS, ROLES, EASINGS, FEELS, LIMITS, REDUCED, GROUPS, PRESETS, resolve, timing, tokensCss, css, dtcgTokens, dtcgPreset, figmaSpec, figmaText, figmaStyles, validateDtcg, audit, entries, cubic, kebab };
+  return { KEYS, ROLES, EASINGS, FEELS, LIMITS, REDUCED, GROUPS, PRESETS, resolve, timing, tokensCss, css, dtcgTokens, dtcgPreset, figmaSpec, figmaText, figmaStyles, presetTimings, validateDtcg, audit, entries, cubic, kebab };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = MOTION_LIB;

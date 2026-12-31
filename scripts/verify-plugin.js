@@ -469,20 +469,22 @@ const ui = makeUi();
     ok(!mo9.findAll(n => n.type === 'TEXT').some(t => t.characters.length === 0), 'no empty text in the spec');
 
     const wired = []; walk(f1.root, n => { if (n.reactions && n.reactions.length) wired.push(n) });
-    const all = wired.flatMap(n => n.reactions.map(r => ({ n, r })));
-    ok(all.length === 22 && f1.__calls.setReactionsAsync >= wired.length && wired.length === 14, 'reactions: 22 across 14 variants (Button 4x5, Tabs 2): ' + all.length + ' in ' + wired.length);
-    ok(all.every(({ r }) => r.actions.length === 1 && r.actions[0].navigation === 'CHANGE_TO' && r.actions[0].transition.type === 'SMART_ANIMATE'), 'every reaction is CHANGE_TO with SMART_ANIMATE');
-    ok(all.every(({ r }) => r.actions[0].transition.duration === sec && r.actions[0].transition.duration < 10), 'durations are seconds: ' + sec + ' from ' + fast + 'ms');
-    ok(all.every(({ r }) => r.actions[0].transition.easing.type === 'CUSTOM_CUBIC_BEZIER' && r.actions[0].transition.easing.easingFunctionCubicBezier.x2 <= 1), 'easing is a valid cubic bezier');
-    const trig = new Set(all.map(({ r }) => r.trigger.type)); ok(['MOUSE_ENTER', 'MOUSE_LEAVE', 'MOUSE_DOWN', 'MOUSE_UP'].every(t => trig.has(t)) && trig.size === 4, 'triggers are the four mouse events: ' + [...trig]);
+    const all = wired.flatMap(n => n.reactions.map(r => ({ n, r }))), cts = all.filter(({ r }) => r.actions[0].navigation === 'CHANGE_TO');
+    ok(all.length === 39 && wired.length === 29 && f1.__calls.setReactionsAsync >= wired.length, 'reactions: 39 across 29 layers (Button 20, Tabs 4, Checkbox 4, Select 5, Navbar 2, dialog overlay 4): ' + all.length + ' in ' + wired.length);
+    ok(cts.length === 35 && cts.every(({ r }) => r.actions.length === 1 && r.actions[0].transition.type === 'SMART_ANIMATE'), 'every variant reaction is CHANGE_TO with SMART_ANIMATE');
+    ok(cts.every(({ r }) => r.actions[0].transition.duration >= 0 && r.actions[0].transition.duration < 10), 'durations are seconds, never ms');
+    const pre = id => man.presets.find(p => p.id === id).durationMs / 1000, inSet = (nm, f) => cts.filter(({ n }) => { let a = n; while (a && a.type !== 'COMPONENT_SET') a = a.parent; return a && a.name === nm }).every(f);
+    ok(inSet('Button', ({ r }) => r.actions[0].transition.duration === pre('button-press')) && inSet('Select', ({ r }) => r.actions[0].transition.duration === pre('popover-scale-fade')) && inSet('Checkbox', ({ r }) => r.actions[0].transition.duration === pre('toggle-slide')) && inSet('Navbar', ({ r }) => r.actions[0].transition.duration === pre('drawer-slide')), 'each set uses the duration of its motion preset from the manifest');
+    ok(all.filter(({ r }) => r.actions[0].transition).every(({ r }) => r.actions[0].transition.easing.type === 'CUSTOM_CUBIC_BEZIER' && r.actions[0].transition.easing.easingFunctionCubicBezier.x2 <= 1), 'easing is a valid cubic bezier');
+    const trig = new Set(all.map(({ r }) => r.trigger.type)); ok(['MOUSE_ENTER', 'MOUSE_LEAVE', 'MOUSE_DOWN', 'MOUSE_UP', 'ON_CLICK'].every(t => trig.has(t)) && trig.size === 5, 'triggers are the four mouse events and click: ' + [...trig]);
     const nm = (n, id) => n.parent.children.find(c => c.id === id).name;
-    const bd = wired.find(n => n.name === 'Variant=Primary, State=Default'), bh = wired.find(n => n.name === 'Variant=Primary, State=Hover'), ba = wired.find(n => n.name === 'Variant=Primary, State=Active');
+    const vw = wired.filter(n => n.parent && n.parent.type === 'COMPONENT_SET'), bd = vw.find(n => n.name === 'Variant=Primary, State=Default'), bh = vw.find(n => n.name === 'Variant=Primary, State=Hover'), ba = vw.find(n => n.name === 'Variant=Primary, State=Active');
     ok(bd && bd.reactions.length === 1 && bd.reactions[0].trigger.type === 'MOUSE_ENTER' && nm(bd, bd.reactions[0].actions[0].destinationId) === 'Variant=Primary, State=Hover', 'Default to Hover on MOUSE_ENTER');
     ok(bh && bh.reactions.some(r => r.trigger.type === 'MOUSE_LEAVE' && nm(bh, r.actions[0].destinationId) === 'Variant=Primary, State=Default') && bh.reactions.some(r => r.trigger.type === 'MOUSE_DOWN' && nm(bh, r.actions[0].destinationId) === 'Variant=Primary, State=Active'), 'Hover back on MOUSE_LEAVE and on to Active on MOUSE_DOWN');
     ok(ba && ba.reactions.some(r => r.trigger.type === 'MOUSE_UP' && nm(ba, r.actions[0].destinationId) === 'Variant=Primary, State=Hover'), 'Active back to Hover on MOUSE_UP');
-    ok(!wired.some(n => /^(Input|Select|Checkbox|Card|Badge|Alert|Dialog|Navbar)$/.test(n.parent.name)), 'only sets with a Hover state are wired');
+    ok(!wired.some(n => { let a = n; while (a && a.type !== 'COMPONENT_SET') a = a.parent; return a && /^(Input|Card|Badge|Alert|Dialog)$/.test(a.name) }), 'sets with no interactive states are not wired');
     ok(!f1.__messages.some(m => m.type === 'done' && m.notes.some(x => /prototype binding/.test(x))), 'no prototype bindings were skipped on a clean run');
-    ok(/Prototype: 22 Smart Animate reactions wired across 2 component sets/.test(m1.report.join(' ')), 'report line for the wiring: ' + m1.report.filter(x => /Prototype/.test(x)));
+    ok(/Prototype: 39 reactions wired across 5 component sets and a dialog overlay\. Button: button-press 150ms/.test(m1.report.join(' ')), 'report line for the wiring: ' + m1.report.filter(x => /Prototype/.test(x)));
 
     /* toggled off */
     const off = JSON.parse(JSON.stringify(sent)); off.options.wire = false;
@@ -496,19 +498,19 @@ const ui = makeUi();
     const oldM = JSON.parse(JSON.stringify(sent)); delete oldM.pack.data.manifest.motion;
     const fm = await runPlugin({}, oldM), mm = last(fm), ovm = fm.root.children.find(p => p.name === 'Overview').findOne(n => n.name === 'Mambo Overview');
     ok(mm.type === 'done' && ovm.findAll(n => /^bar-/.test(n.name)).length >= 3 && ovm.findOne(n => n.name === 'reduced-motion-policy'), 'a manifest without motion falls back to the primitive durations');
-    let fmw = 0; walk(fm.root, n => { if (n.reactions && n.reactions.length) fmw++ }); ok(fmw === 14, 'fallback wiring still uses the default timing: ' + fmw);
+    let fmw = 0; walk(fm.root, n => { if (n.reactions && n.reactions.length) fmw++ }); ok(fmw === 29, 'fallback wiring still wires every interactive layer with the default timing: ' + fmw);
 
     /* a failing binding is reported once and the run still finishes: a curve the API rejects (x1 above 1) fails every binding */
-    const badCurve = JSON.parse(JSON.stringify(sent)); badCurve.pack.data.manifest.motion.easings.standard = [1.5, 0, 0, 1];
+    const badCurve = JSON.parse(JSON.stringify(sent)); badCurve.pack.data.manifest.motion.easings.standard = [1.5, 0, 0, 1]; badCurve.pack.data.manifest.motion.presets.forEach(p => { p.bezier = [1.5, 0, 0, 1]; p.exitBezier = [1.5, 0, 0, 1] });
     const origLog = console.log, logs = []; console.log = (...a) => { logs.push(a.join(' ')) };
     let ff; try { ff = await runPlugin({}, badCurve) } finally { console.log = origLog }
     const mf = last(ff);
-    ok(mf.type === 'done' && mf.notes.some(x => /14 prototype bindings were skipped/.test(x)), 'failed bindings are summarized in one notice: ' + mf.notes.filter(x => /prototype/.test(x)));
+    ok(mf.type === 'done' && mf.notes.some(x => /25 prototype bindings were skipped/.test(x)), 'failed bindings are summarized in one notice: ' + mf.notes.filter(x => /prototype/.test(x)));
     ok(logs.filter(x => /prototype binding/.test(x)).length === 1, 'the [plugin] skipped report is logged exactly once: ' + logs.filter(x => /prototype binding/.test(x)).length);
     ok(!mf.report.some(x => /Prototype:/.test(x)), 'nothing is claimed as wired when every binding failed');
 
     /* mock self-checks: it must reject what Figma rejects */
-    const sib = wired.find(n => n.name === 'Variant=Primary, State=Default'), dst = sib.parent.children.find(c => c.name === 'Variant=Primary, State=Hover');
+    const sib = wired.filter(n => n.parent && n.parent.type === 'COMPONENT_SET').find(n => n.name === 'Variant=Primary, State=Default'), dst = sib.parent.children.find(c => c.name === 'Variant=Primary, State=Hover');
     const good = () => ({ trigger: { type: 'MOUSE_ENTER', delay: 0 }, actions: [{ type: 'NODE', destinationId: dst.id, navigation: 'CHANGE_TO', transition: { type: 'SMART_ANIMATE', easing: { type: 'CUSTOM_CUBIC_BEZIER', easingFunctionCubicBezier: { x1: 0.2, y1: 0, x2: 0, y2: 1 } }, duration: 0.15 }, preserveScrollPosition: false }] });
     const rej = async (mut, why) => { const r = good(); mut(r); let e = null; try { await sib.setReactionsAsync([r]) } catch (x) { e = x } ok(!!e, 'mock rejects ' + why) };
     await rej(r => { r.actions[0].transition.duration = 150 }, 'a duration in milliseconds');
@@ -608,21 +610,21 @@ const ui = makeUi();
     /* nothing present: exact-size placeholders, once per slot and size */
     const [fe, logsE] = await quiet(() => runPlugin({}, mk([]))), me = last(fe);
     const ph = fe.root.findAll(n => n.type === 'COMPONENT' && /^Icon Needed \//.test(n.name));
-    ok(me.type === 'done' && ph.length === 6 && ph.every(c => { let n = c.parent; while (n && n.name !== 'icons-placeholders') n = n.parent; return !!n && n.parent.name === 'Mambo Icons' }), 'six placeholder components on the Icons page, one per slot and size: ' + ph.map(c => c.name + ' ' + c.width));
-    const want = { 'Icon Needed / menu': 24, 'Icon Needed / chevron-down': 16, 'Icon Needed / check': 16, 'Icon Needed / close': 20, 'Icon Needed / info': 20, 'Icon Needed / alert': 20 };
-    ok(Object.entries(want).every(([n, z]) => { const c = ph.find(x => x.name === n); return c && c.width === z && c.height === z }), 'placeholders are exactly the slot size (24, 16, 16, 20, 20, 20)');
+    ok(me.type === 'done' && ph.length === 7 && ph.every(c => { let n = c.parent; while (n && n.name !== 'icons-placeholders') n = n.parent; return !!n && n.parent.name === 'Mambo Icons' }), 'seven placeholder components on the Icons page, one per slot and size: ' + ph.map(c => c.name + ' ' + c.width));
+    const want = { 'Icon Needed / menu': 24, 'Icon Needed / close': 24, 'Icon Needed / chevron-down': 16, 'Icon Needed / check': 16, 'Icon Needed / close 20': 20, 'Icon Needed / info': 20, 'Icon Needed / alert': 20 };
+    ok(Object.entries(want).every(([n, z]) => { const c = ph.find(x => x.name === n); return c && c.width === z && c.height === z }), 'placeholders are exactly the slot size, and a slot used at two sizes gets one per size');
     const p0 = ph.find(x => x.name === 'Icon Needed / menu');
     ok(p0.dashPattern.length > 0 && p0.strokes.length === 1 && p0.fills.length === 1 && p0.clipsContent === true && p0.findOne(t => t.type === 'TEXT' && t.characters === 'Icon Needed'), 'placeholder has a dashed border, a tint, clipping and an Icon Needed label');
     ok(p0.description === "Missing required icon 'menu' (24px). Add an icon in Mambo Database and re-import, or swap this instance.", 'placeholder description: ' + p0.description);
     ok(inst(fe, 'Select', 'chevron').length === 4 && inst(fe, 'Select', 'chevron').every(i => i.mainComponent === ph.find(x => x.name === 'Icon Needed / chevron-down') && i.width === 16), 'all four Select variants share one 16px placeholder');
     ok(logsE.filter(x => /icon placeholder\(s\) in use/.test(x)).length === 1 && me.notes.filter(x => /Icon Needed placeholders are in use for: /.test(x)).length === 1 && /menu 24px \(Navbar\)/.test(me.notes.join(' ')), 'missing icons are reported once in the summary and once in the console');
-    ok(/6 Icon Needed placeholders/.test(me.report.join(' ')), 'report line counts placeholders: ' + me.report.filter(x => /Component icons/.test(x)));
+    ok(/7 Icon Needed placeholders/.test(me.report.join(' ')), 'report line counts placeholders: ' + me.report.filter(x => /Component icons/.test(x)));
     const swapKey = Object.keys(setOf(fe, 'Select').componentPropertyDefinitions)[0];
     ok(setOf(fe, 'Select').componentPropertyDefinitions[swapKey].defaultValue === ph.find(x => x.name === 'Icon Needed / chevron-down').id, 'the swap property defaults to the placeholder so it can be replaced');
 
     /* partial: only some present */
     const [fp] = await quiet(() => runPlugin({}, mk(['lucide-hamburger', 'lucide-caret-down']))), mp = last(fp);
-    ok(inst(fp, 'Navbar', 'menu icon')[0].mainComponent.name === 'icons/lucide-hamburger' && inst(fp, 'Select', 'chevron')[0].mainComponent.name === 'icons/lucide-caret-down' && fp.root.findAll(n => n.type === 'COMPONENT' && /^Icon Needed \//.test(n.name)).length === 4, 'aliases hamburger and caret-down are used, the other four slots get placeholders');
+    ok(inst(fp, 'Navbar', 'menu icon')[0].mainComponent.name === 'icons/lucide-hamburger' && inst(fp, 'Select', 'chevron')[0].mainComponent.name === 'icons/lucide-caret-down' && fp.root.findAll(n => n.type === 'COMPONENT' && /^Icon Needed \//.test(n.name)).length === 5, 'aliases hamburger and caret-down are used, the other five slots get placeholders');
 
     /* sizes come from the manifest, older manifests fall back */
     const [fs20] = await quiet(() => runPlugin({}, mk(FULL, m => { m.pack.data.manifest.iconRequirements.find(r => r.component === 'Select').slots[0].size = 20 })));
@@ -641,6 +643,69 @@ const ui = makeUi();
     rejects(() => sel.addComponentProperty('X', 'INSTANCE_SWAP', 'nope'), 'an INSTANCE_SWAP default that is not a component');
     rejects(() => { ch[0].componentPropertyReferences = { mainComponent: 'Missing#1:0' } }, 'a reference to an unknown property');
     rejects(() => { ch[0].componentPropertyReferences = { characters: key } }, 'a characters reference to an INSTANCE_SWAP property');
+  }
+
+  head('12. Every interactive component, wired to the chosen motion presets');
+  {
+    const man = sent.pack.data.manifest, vs = (f, setName) => f.root.findAll(n => n.type === 'COMPONENT_SET' && n.name === setName)[0].children;
+    const toName = (n, id) => { let v = n; while (v && !(v.type === 'COMPONENT' && v.parent && v.parent.type === 'COMPONENT_SET')) v = v.parent; return v.parent.children.find(c => c.id === id).name };
+    const rx = (node, type) => node.reactions.filter(r => r.trigger.type === type);
+    const sel = vs(f1, 'Select'), closed = sel.find(v => v.name === 'State=Closed'), open = sel.find(v => v.name === 'State=Open');
+    ok(sel.map(v => v.name).join() === 'State=Closed,State=Focus,State=Open,State=Disabled' && open.findOne(n => n.name === 'menu') && !closed.findOne(n => n.name === 'menu'), 'Select has Closed and Open variants and the menu panel shows only when Open');
+    const tClosed = closed.findOne(n => n.name === 'trigger'), tOpen = open.findOne(n => n.name === 'trigger'), opts = open.findAll(n => n.name === 'option');
+    ok(tClosed.reactions.length === 1 && tClosed.reactions[0].trigger.type === 'ON_CLICK' && toName(tClosed, tClosed.reactions[0].actions[0].destinationId) === 'State=Open', 'Select: clicking the closed trigger changes to Open');
+    ok(tOpen.reactions.length === 1 && toName(tOpen, tOpen.reactions[0].actions[0].destinationId) === 'State=Closed' && opts.length === 3 && opts.every(o => o.reactions.length === 1 && toName(o, o.reactions[0].actions[0].destinationId) === 'State=Closed'), 'Select: the open trigger and all three options change back to Closed');
+    const pop = man.motion.presets.find(p => p.id === 'popover-scale-fade'), selT = tClosed.reactions[0].actions[0].transition, selX = tOpen.reactions[0].actions[0].transition;
+    ok(selT.duration === pop.durationMs / 1000 && selT.easing.easingFunctionCubicBezier.x1 === pop.bezier[0] && selX.easing.easingFunctionCubicBezier.x1 === pop.exitBezier[0], 'Select opens on the popover bezier and closes on the exit bezier, in seconds');
+    const nav = vs(f1, 'Navbar'), mc = nav.find(v => v.name === 'Variant=Mobile, State=Closed'), mo = nav.find(v => v.name === 'Variant=Mobile, State=Open');
+    ok(nav.length === 4 && mo.findOne(n => n.name === 'mobile-menu') && !mc.findOne(n => n.name === 'mobile-menu') && !nav.find(v => v.name === 'Variant=Desktop, State=Open').findOne(n => n.name === 'mobile-menu'), 'Navbar has Closed and Open states and only Mobile Open shows the menu');
+    const hb = mc.findOne(n => n.name === 'menu icon'), cb = mo.findOne(n => n.name === 'close icon');
+    ok(hb.reactions.length === 1 && hb.reactions[0].trigger.type === 'ON_CLICK' && toName(hb, hb.reactions[0].actions[0].destinationId) === 'Variant=Mobile, State=Open' && cb.reactions.length === 1 && toName(cb, cb.reactions[0].actions[0].destinationId) === 'Variant=Mobile, State=Closed', 'Mobile Navbar: hamburger opens the menu and the close icon closes it');
+    const dr = man.motion.presets.find(p => p.id === 'drawer-slide');
+    ok(hb.reactions[0].actions[0].transition.duration === dr.durationMs / 1000 && !nav.some(v => v.name.startsWith('Variant=Desktop') && v.findAll(n => n.reactions && n.reactions.length).length), 'Navbar uses the drawer slide preset and Desktop is not wired');
+    const ck = vs(f1, 'Checkbox'), ckOff = ck.find(v => v.name === 'Checked=False, State=Default'), ckOn = ck.find(v => v.name === 'Checked=True, State=Default'), ckDis = ck.filter(v => /Disabled/.test(v.name));
+    ok(ckOff.reactions.length === 1 && toName(ckOff, ckOff.reactions[0].actions[0].destinationId) === 'Checked=True, State=Default' && ckOn.reactions.length === 1 && toName(ckOn, ckOn.reactions[0].actions[0].destinationId) === 'Checked=False, State=Default' && ckDis.every(v => v.reactions.length === 0), 'Checkbox toggles on click both ways, and Disabled is not wired');
+    const tabs = vs(f1, 'Tabs'), td = tabs.find(v => v.name === 'State=Default'), th = tabs.find(v => v.name === 'State=Hover');
+    ok(rx(td, 'MOUSE_ENTER').length === 1 && rx(td, 'ON_CLICK').length === 1 && toName(td, rx(td, 'ON_CLICK')[0].actions[0].destinationId) === 'State=Selected' && rx(th, 'ON_CLICK').length === 1 && rx(th, 'MOUSE_LEAVE').length === 1, 'Tabs: hover both ways and click to Selected');
+    ok(vs(f1, 'Card').every(v => v.reactions.length === 0) && vs(f1, 'Dialog').every(v => v.reactions.length === 0), 'Card has no Hover variant and Dialog has no open state, so neither is wired in place');
+
+    /* the dialog overlay and the preview */
+    const ovp = f1.root.children.find(p => p.name === 'Overview'), ovf = ovp.children.find(n => n.name === 'dialog-overlay');
+    ok(ovf && ovf.parent === ovp && ovf.overlayPositionType === 'CENTER' && ovf.overlayBackground.type === 'SOLID_COLOR' && ovf.overlayBackgroundInteraction === 'CLOSE_ON_CLICK_OUTSIDE', 'a top-level dialog-overlay frame has centered overlay settings');
+    const opener = ovp.findOne(n => n.name === 'open-dialog'), oa = opener.reactions[0].actions[0], mod = man.motion.presets.find(p => p.id === 'modal-enter-exit');
+    ok(oa.navigation === 'OVERLAY' && oa.destinationId === ovf.id && oa.transition.type === 'DISSOLVE' && oa.transition.duration === mod.durationMs / 1000, 'the Open dialog button opens the overlay on the modal preset timing');
+    const closers = ovf.findAll(n => n.reactions && n.reactions.length);
+    ok(closers.length === 3 && closers.every(n => n.reactions[0].trigger.type === 'ON_CLICK' && n.reactions[0].actions[0].type === 'CLOSE'), 'the close icon and both dialog buttons close the overlay');
+    const pvc = ovp.findAll(n => /^preview-cell-/.test(n.name)).map(n => n.name.replace(/-\d+$/, '').replace('preview-cell-', ''));
+    ok(['Button', 'Tabs', 'Checkbox', 'Select', 'Navbar', 'Dialog'].every(x => pvc.includes(x)), 'the Motion preview shows Button, Tabs, Checkbox, Select, Navbar and Dialog: ' + [...new Set(pvc)]);
+    const pvI = ovp.findOne(n => n.name === 'motion-preview').findAll(n => n.type === 'INSTANCE'); ok(['Select', 'Mobile'].every(x => pvI.some(i => i.name.includes(x === 'Select' ? 'State=Closed' : 'Variant=Mobile, State=Closed'))), 'preview instances are the Closed Select and the Mobile Closed Navbar');
+
+    /* local animation styles applied */
+    const byName = Object.fromEntries(f1.__animStyles.map(x => [x.name, x])), styled = ovp.findAll(n => n.appliedAnimationStyleId);
+    ok(styled.length >= 5 && styled.every(n => f1.__animStyles.some(x => x.id === n.appliedAnimationStyleId)), 'animation styles are applied to preview nodes with type CUSTOM: ' + styled.length);
+    ok(ovp.findOne(n => n.name === 'preview-cell-Button').appliedAnimationStyleId === byName['Motion/Interactive/Button Press'].id && ovp.findOne(n => n.name === 'preview-cell-Select').appliedAnimationStyleId === byName['Motion/Overlay/Popover Enter'].id && ovf.appliedAnimationStyleId === byName['Motion/Overlay/Modal Enter'].id, 'Button, Select and the dialog overlay get their matching styles');
+    const fnoStyles = await runPlugin({ noMotion: true }, sent), mns = last(fnoStyles);
+    ok(mns.type === 'done' && fnoStyles.root.findAll(n => n.appliedAnimationStyleId).length === 0 && fnoStyles.root.findAll(n => n.reactions && n.reactions.length).length > 0, 'without the Motion API the prototype is still wired and nothing is styled');
+    const noStyleStep = JSON.parse(JSON.stringify(sent)); noStyleStep.options.styles = false;
+    const fns = await runPlugin({}, noStyleStep); ok(last(fns).type === 'done' && fns.root.findAll(n => n.appliedAnimationStyleId).length === 0, 'with Styles unticked there are no animation styles to apply, and the run still succeeds');
+
+    /* the chosen feel drives the numbers: nothing is hardcoded to 150ms */
+    const slow = JSON.parse(JSON.stringify(sent)); slow.pack.data.manifest.motion.presets.forEach(p => { p.durationMs = 320; p.bezier = [0.1, 0.2, 0.3, 0.4]; p.exitBezier = [0.5, 0.6, 0.7, 0.8] });
+    const fsl = await runPlugin({}, slow), allSl = []; walk(fsl.root, n => { (n.reactions || []).forEach(r => r.actions.forEach(a => { if (a.transition) allSl.push(a.transition) })) });
+    ok(allSl.length === 36 && allSl.filter(t => t.duration === 0.32).length === 32 && allSl.filter(t => t.duration === man.motion.durationsMs[man.motion.roles.interactive.duration] / 1000).length >= 4 && allSl.some(t => t.easing.easingFunctionCubicBezier.x1 === 0.1) && allSl.some(t => t.easing.easingFunctionCubicBezier.x1 === 0.5), 'changing the manifest presets changes every preset-driven reaction (Tabs follow the interactive role): ' + allSl.length);
+    const feelOff = JSON.parse(JSON.stringify(sent)); feelOff.options.wire = false; const fw = await runPlugin({}, feelOff), nw = []; walk(fw.root, n => { if ((n.reactions || []).length) nw.push(n) });
+    ok(nw.length === 0 && !fw.root.findOne(n => n.name === 'dialog-overlay') && !fw.root.findOne(n => n.name === 'motion-preview'), 'with wiring off there are no reactions, no overlay frame and no preview');
+
+    /* the mock rejects what Figma rejects */
+    const rj = async (node, list, why) => { let e = null; try { await node.setReactionsAsync(list) } catch (x) { e = x } ok(!!e, 'mock rejects ' + why) };
+    const goodAct = dest => ({ type: 'NODE', destinationId: dest.id, navigation: 'CHANGE_TO', transition: { type: 'SMART_ANIMATE', easing: { type: 'CUSTOM_CUBIC_BEZIER', easingFunctionCubicBezier: { x1: 0.2, y1: 0, x2: 0, y2: 1 } }, duration: 0.15 } });
+    await rj(tClosed, [{ trigger: { type: 'ON_CLICK' }, actions: [goodAct(vs(f1, 'Tabs')[0])] }], 'CHANGE_TO from inside a variant to another set');
+    await rj(tClosed, [{ trigger: { type: 'ON_CLICK' }, actions: [Object.assign(goodAct(open), { navigation: 'OVERLAY' })] }], 'an overlay whose destination is a variant');
+    await rj(tClosed, [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', navigation: 'CHANGE_TO' }] }], 'a missing destination');
+    let ae = null; try { await tClosed.applyAnimationStyle(f1.__animStyles[0].id, { type: 'CUSTOM', duration: 0.2 }) } catch (x) { ae = x } ok(!!ae, 'mock rejects applyAnimationStyle with CUSTOM plus a duration');
+    ae = null; try { await tClosed.applyAnimationStyle(f1.__animStyles[0].id, { type: 'CUSTOM', props: {} }) } catch (x) { ae = x } ok(!!ae, 'mock rejects applyAnimationStyle with CUSTOM plus props');
+    ae = null; try { await tClosed.applyAnimationStyle('nope', { type: 'CUSTOM' }) } catch (x) { ae = x } ok(!!ae, 'mock rejects an unknown animation style id');
+    await tClosed.applyAnimationStyle(f1.__animStyles[0].id, { type: 'CUSTOM' }); ok(tClosed.appliedAnimationStyleId === f1.__animStyles[0].id, 'mock accepts a style applied with type CUSTOM alone');
   }
 
   ok(!f1.__messages.some(m => m.type === 'error'), 'zero runtime errors reported');

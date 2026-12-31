@@ -238,6 +238,8 @@ for (const [k, s] of Object.entries(systems)) {
   ok(t('return SYSREG.addSet(s, "no-such-set", DATA).total') === 0, 'an unknown set adds nothing');
   const mf = JSON.parse(run('JSON.stringify(componentManifest(newSystem({ name: "M" }), tokenModel(newSystem({ name: "M" }))))'));
   ok(Array.isArray(mf.iconRequirements) && mf.iconRequirements.length === 5 && mf.iconRequirements[0].slots[0].slot === 'menu' && mf.iconRequirements[0].variant === 'Mobile', 'component-manifest.json carries the resolved icon requirements');
+  ok(Array.isArray(mf.motion.presets) && mf.motion.presets.length === 13 && mf.motion.presets.every(p => typeof p.durationMs === 'number' && p.bezier.length === 4), 'component-manifest.json carries the timing of every motion preset');
+  ok(mf.components.find(c => c.figma === 'Select').figmaVariants.State.join() === 'Closed,Focus,Open,Disabled' && mf.components.find(c => c.figma === 'Navbar').figmaVariants.State.join() === 'Closed,Open', 'Select has Closed and Open and Navbar has a Closed and Open State in the exported variants');
   ok(mf.motionMap && mf.motionMap.Select && mf.breakpoints && mf.breakpoints.modes.join() === 'Mobile,Tablet,Desktop', 'component-manifest.json carries the motion map and breakpoints');
   const withIcons = t(`SYSREG.addSet(s, "${setId}", DATA); hydrateColors(s); return readiness(s).checks.find(c => c.id === "icons").status`);
   note('after adding ' + setId + ', the icons check is ' + withIcons);
