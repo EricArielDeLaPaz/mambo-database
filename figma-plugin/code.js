@@ -145,6 +145,48 @@ async function loadExisting(ctx) {
     ctx.modes[n] = { Light: light.modeId, Dark: dark && dark.modeId, Value: c.modes[0].modeId };
   });
 }
+/* ---------- Breakpoint collection: Mobile, Tablet and Desktop modes for components that adapt to the frame they sit in ---------- */
+const DEFAULT_BREAKPOINTS = {
+  modes: ['Mobile', 'Tablet', 'Desktop'], strings: { 'breakpoint/name': ['Mobile', 'Tablet', 'Desktop'] },
+  floats: { 'breakpoint/width': { values: [390, 768, 1440], scope: 'WIDTH_HEIGHT' }, 'breakpoint/padding-x': { values: [16, 24, 32], scope: 'GAP' }, 'breakpoint/gap': { values: [12, 16, 24], scope: 'GAP' }, 'breakpoint/nav-height': { values: [56, 64, 72], scope: 'WIDTH_HEIGHT' } },
+  booleans: { 'breakpoint/is-mobile': [true, false, false], 'breakpoint/is-tablet': [false, true, false], 'breakpoint/is-desktop': [false, false, true], 'breakpoint/show-mobile-nav': [true, false, false], 'breakpoint/show-desktop-nav': [false, true, true] }
+};
+const bpSpec = pack => (pack && pack.data && pack.data.manifest && pack.data.manifest.breakpoints) || DEFAULT_BREAKPOINTS;
+async function buildBreakpoints(pack, ctx) {
+  step = 'Variables: Breakpoint';
+  const bp = bpSpec(pack), col = await findOrCreateCollection('Breakpoint', ctx), ids = {};
+  bp.modes.forEach((name, i) => {
+    let m = col.modes.find(x => x.name === name);
+    if (!m && i === 0) { col.renameMode(col.modes[0].modeId, name); m = col.modes[0] }
+    if (!m) { try { ids[name] = col.addMode(name) } catch (e) { ctx.bpBlocked = true; return } }
+    else ids[name] = m.modeId;
+  });
+  if (ctx.bpBlocked) ctx.notes.add(`The Breakpoint collection could only get ${Object.keys(ids).length} of ${bp.modes.length} modes. This usually means your Figma plan allows fewer modes per collection. The modes that fit were filled in.`);
+  const existing = new Map((await figma.variables.getLocalVariablesAsync()).filter(v => v.variableCollectionId === col.id).map(v => [v.name, v]));
+  const map = new Map(), put = (name, type, scope, values) => {
+    let v = existing.get(name);
+    if (v && v.resolvedType !== type) { v.remove(); v = null }
+    if (v) ctx.stats.varsUpdated++; else { v = figma.variables.createVariable(name, col, type); ctx.stats.varsAdded++ }
+    if (scope) applySafeScopes(v, [scope], ctx.issues); else if (type === 'STRING') applySafeScopes(v, ['TEXT_CONTENT'], ctx.issues);
+    v.setVariableCodeSyntax('WEB', 'var(--' + name.replace(/\//g, '-') + ')');
+    bp.modes.forEach((m, i) => { if (ids[m] && values[i] !== undefined) v.setValueForMode(ids[m], values[i]) });
+    map.set(name, v);
+  };
+  for (const [n, vals] of Object.entries(bp.strings)) put(n, 'STRING', null, vals);
+  for (const [n, d] of Object.entries(bp.floats)) put(n, 'FLOAT', d.scope, d.values);
+  for (const [n, vals] of Object.entries(bp.booleans)) put(n, 'BOOLEAN', null, vals); /* BOOLEAN variables never get scopes */
+  ctx.cols.Breakpoint = col; ctx.modes.Breakpoint = ids; ctx.maps.Breakpoint = map; ctx.stats.bpVars = map.size; ctx.stats.bpModes = Object.keys(ids).length;
+}
+async function loadBreakpoint(ctx) {
+  if (ctx.maps.Breakpoint) return;
+  const col = (await figma.variables.getLocalVariableCollectionsAsync()).find(c => c.name === 'Breakpoint'); if (!col) return;
+  const all = await figma.variables.getLocalVariablesAsync();
+  ctx.cols.Breakpoint = col; ctx.modes.Breakpoint = Object.fromEntries(col.modes.map(m => [m.name, m.modeId])); ctx.maps.Breakpoint = new Map(all.filter(v => v.variableCollectionId === col.id).map(v => [v.name, v]));
+}
+const bpVar = (ctx, name) => (ctx.maps.Breakpoint && ctx.maps.Breakpoint.get(name)) || null;
+/* binds only when the Breakpoint variable exists, so a run without it stays quiet */
+function bpNum(ctx, n, field, name, fallback) { if (field === 'width') rz(n, fallback, n.height); else if (field === 'height') rz(n, n.width, fallback); else n[field] = fallback; const v = bpVar(ctx, name); if (v) { n.setBoundVariable(field, v); ctx.stats.binds++; ctx.stats.bpBinds = (ctx.stats.bpBinds || 0) + 1 } }
+function bpVisible(ctx, n, name, fallback) { n.visible = fallback; const v = bpVar(ctx, name); if (v) { n.setBoundVariable('visible', v); ctx.stats.binds++; ctx.stats.bpBinds = (ctx.stats.bpBinds || 0) + 1 } }
 const getVar = (ctx, name) => (ctx.maps.Component && ctx.maps.Component.get(name)) || (ctx.maps.Semantic && ctx.maps.Semantic.get(name)) || (ctx.maps.Primitives && ctx.maps.Primitives.get(name)) || null;
 
 /* ---------- text and effect styles ---------- */
@@ -364,7 +406,7 @@ const DEFAULT_SETS = {
   Alert: { Variant: ['Success', 'Warning', 'Danger', 'Info'] },
   Dialog: { Variant: ['Default', 'Destructive'] },
   Tabs: { State: ['Default', 'Selected', 'Hover', 'Focus'] },
-  Navbar: { Variant: ['Desktop', 'Mobile'], State: ['Closed', 'Open'] },
+  Navbar: { Variant: ['Desktop', 'Mobile', 'Responsive'], State: ['Closed', 'Open'] },
 };
 const BTN_STATE = { default: 'default', hover: 'hover', active: 'active', focus: 'focus-visible', disabled: 'disabled' };
 const FOCUS = (ctx, n) => { stroke(ctx, n, 'focus-ring/color', 'focus-ring/width', 2); n.strokeAlign = 'OUTSIDE' };
@@ -459,21 +501,37 @@ const BUILDERS = {
     if (s === 'focus') FOCUS(ctx, c);
   },
   async Navbar(ctx, c, p) {
-    const mobile = lc(p.Variant) === 'mobile', open = mobile && lc(p.State) === 'open';
+    const v = lc(p.Variant), resp = v === 'responsive', mobile = v === 'mobile', open = (mobile || resp) && lc(p.State) === 'open';
     auto(c, 'VERTICAL', { cross: 'MIN' }); setWidth(c, mobile ? 360 : 960); fill(ctx, c, 'navbar/bg'); stroke(ctx, c, 'navbar/border', 'border-width/1', 1);
     const bar = frame(ctx, 'bar', 'HORIZONTAL', { main: 'SPACE_BETWEEN', cross: 'CENTER' }); c.appendChild(bar); fillW(bar);
-    num(ctx, bar, 'paddingLeft', 'navbar/padding-x', 24); num(ctx, bar, 'paddingRight', 'navbar/padding-x', 24); num(ctx, bar, 'minHeight', 'navbar/height', 64); num(ctx, bar, 'itemSpacing', 'space/4', 16);
-    bar.appendChild(await textNode(ctx, 'Brand', 'title', 'navbar/text', 'brand'));
-    const links = frame(ctx, 'nav-links', 'HORIZONTAL', { cross: 'CENTER' }); bar.appendChild(links); num(ctx, links, 'itemSpacing', 'space/6', 24); links.visible = !mobile;
-    for (const l of ['Home', 'Products', 'Pricing']) links.appendChild(await textNode(ctx, l, 'label', 'navbar/link', 'link'));
-    const actions = frame(ctx, 'actions', 'HORIZONTAL', { cross: 'CENTER' }); bar.appendChild(actions);
-    if (mobile) await placeIcon(ctx, actions, 'Navbar', open ? 'close' : 'menu', 'navbar/text', open ? 'close icon' : 'menu icon');
-    else { const b = ctx.instance('Button', 'Variant=Primary, State=Default'); if (b) { const l = b.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = 'Sign in'; actions.appendChild(b) } }
+    const padX = (n, f) => resp ? bpNum(ctx, n, f, 'breakpoint/padding-x', 24) : num(ctx, n, f, 'navbar/padding-x', 24);
+    padX(bar, 'paddingLeft'); padX(bar, 'paddingRight');
+    if (resp) { bpNum(ctx, bar, 'minHeight', 'breakpoint/nav-height', 64); bpNum(ctx, bar, 'itemSpacing', 'breakpoint/gap', 16) } else { num(ctx, bar, 'minHeight', 'navbar/height', 64); num(ctx, bar, 'itemSpacing', 'space/4', 16) }
+    const desk = async parent => {
+      parent.appendChild(await textNode(ctx, 'Brand', 'title', 'navbar/text', 'brand'));
+      const links = frame(ctx, 'nav-links', 'HORIZONTAL', { cross: 'CENTER' }); parent.appendChild(links); num(ctx, links, 'itemSpacing', 'space/6', 24); links.visible = !mobile;
+      for (const l of ['Home', 'Products', 'Pricing']) links.appendChild(await textNode(ctx, l, 'label', 'navbar/link', 'link'));
+      const actions = frame(ctx, 'actions', 'HORIZONTAL', { cross: 'CENTER' }); parent.appendChild(actions);
+      if (!mobile) { const b = ctx.instance('Button', 'Variant=Primary, State=Default'); if (b) { const l = b.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = 'Sign in'; actions.appendChild(b) } }
+      return actions;
+    };
+    const mob = async parent => {
+      parent.appendChild(await textNode(ctx, 'Brand', 'title', 'navbar/text', 'brand'));
+      const actions = frame(ctx, 'actions', 'HORIZONTAL', { cross: 'CENTER' }); parent.appendChild(actions);
+      await placeIcon(ctx, actions, 'Navbar', open ? 'close' : 'menu', 'navbar/text', open ? 'close icon' : 'menu icon');
+    };
+    if (resp) {
+      /* both rows live in the component. The Breakpoint mode decides which one shows. */
+      const dRow = frame(ctx, 'desktop-nav', 'HORIZONTAL', { main: 'SPACE_BETWEEN', cross: 'CENTER' }); bar.appendChild(dRow); fillW(dRow); bpNum(ctx, dRow, 'itemSpacing', 'breakpoint/gap', 16); await desk(dRow); bpVisible(ctx, dRow, 'breakpoint/show-desktop-nav', true);
+      const mRow = frame(ctx, 'mobile-nav', 'HORIZONTAL', { main: 'SPACE_BETWEEN', cross: 'CENTER' }); bar.appendChild(mRow); fillW(mRow); bpNum(ctx, mRow, 'itemSpacing', 'breakpoint/gap', 16); await mob(mRow); bpVisible(ctx, mRow, 'breakpoint/show-mobile-nav', false);
+    } else if (mobile) await mob(bar);
+    else await desk(bar);
     if (open) {
       const menu = frame(ctx, 'mobile-menu', 'VERTICAL', { cross: 'MIN' }); c.appendChild(menu); fillW(menu);
-      num(ctx, menu, 'paddingLeft', 'navbar/padding-x', 24); num(ctx, menu, 'paddingRight', 'navbar/padding-x', 24); num(ctx, menu, 'paddingTop', 'space/4', 16); num(ctx, menu, 'paddingBottom', 'space/4', 16); num(ctx, menu, 'itemSpacing', 'space/3', 12);
+      padX(menu, 'paddingLeft'); padX(menu, 'paddingRight'); num(ctx, menu, 'paddingTop', 'space/4', 16); num(ctx, menu, 'paddingBottom', 'space/4', 16); num(ctx, menu, 'itemSpacing', 'space/3', 12);
       for (const l of ['Home', 'Products', 'Pricing']) { const t = await textNode(ctx, l, 'label', 'navbar/link', 'link'); menu.appendChild(t); stretch(t) }
       const cta = ctx.instance('Button', 'Variant=Primary, State=Default'); if (cta) { const l = cta.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = 'Sign in'; menu.appendChild(cta) }
+      if (resp) bpVisible(ctx, menu, 'breakpoint/show-mobile-nav', true);
     }
   },
 };
@@ -594,7 +652,7 @@ async function wirePrototype(pack, ctx) {
     if (openKey) {
       const [shut, open] = OPEN_PAIRS.find(([a, b]) => parsed.some(x => x.pr[openKey] === a) && parsed.some(x => x.pr[openKey] === b));
       const triggerOf = (ch, isOpen) => setName === 'Navbar' ? ch.findOne(x => x.name === (isOpen ? 'close icon' : 'menu icon')) : (ch.findOne(x => x.name === 'trigger') || ch);
-      parsed.filter(x => x.pr[openKey] === shut && x.pr.State !== 'Disabled' && x.pr.State !== 'Focus' && (setName !== 'Navbar' || x.pr.Variant === 'Mobile')).forEach(({ ch, pr }) => {
+      parsed.filter(x => x.pr[openKey] === shut && x.pr.State !== 'Disabled' && x.pr.State !== 'Focus' && (setName !== 'Navbar' || x.pr.Variant === 'Mobile' || x.pr.Variant === 'Responsive')).forEach(({ ch, pr }) => {
         const o = get(Object.assign({}, pr, { [openKey]: open })); if (!o) return;
         const a = triggerOf(ch, false), b = triggerOf(o, true); if (!a || !b) { skipped.push({ set: setName, variant: ch.name, reason: 'trigger layer not found' }); return }
         add(a, 'ON_CLICK', o, hov); add(b, 'ON_CLICK', ch, out);
@@ -784,12 +842,48 @@ async function buildOverview(pack, ctx) {
   await put(ctx, chk, 'Smart Animate layer naming checklist', 'label', 'color/text/primary', 'checklist-title', true);
   await put(ctx, chk, SMART_CHECKLIST.map((x, i) => `${i + 1}. ${x}`).join('\n'), 'body-small', 'color/text/secondary', 'checklist-body', true);
   if (ctx.wire && ctx.preview && ctx.preview.length) await buildMotionPreview(pack, ctx, mo, root);
+  await buildResponsivePreview(pack, ctx, root);
   ctx.stats.overview = 1;
 }
 
 /* Live instances to hover, press and click in Prototype mode, plus a dialog opened as an overlay. */
 const PREVIEW_STYLE = { Button: 'Motion/Interactive/Button Press', Tabs: 'Motion/Interactive/Toggle Slide', Checkbox: 'Motion/Interactive/Toggle Slide', Select: 'Motion/Overlay/Popover Enter', Navbar: 'Motion/Overlay/Drawer Slide' };
 const PREVIEW_HINT = { Button: 'Hover and press', Tabs: 'Hover, then click', Checkbox: 'Click to toggle', Select: 'Click to open, click an option to close', Navbar: 'Click the menu icon to open and close' };
+/* Three frames side by side. Each pins one Breakpoint mode, so the same Navbar, Card and Button instances adapt to width, spacing and which nav row shows. */
+async function buildResponsivePreview(pack, ctx, root) {
+  const col = ctx.cols.Breakpoint, bp = bpSpec(pack), page = ctx.pages.Overview;
+  if (!col || !ctx.sets || !ctx.sets.Navbar || !page) return;
+  step = 'Overview: responsive preview';
+  const issues = [], nameVar = bpVar(ctx, 'breakpoint/name'), wrap = figma.createFrame();
+  wrap.name = 'responsive-preview'; wrap.setPluginData('mambo', 'overview'); auto(wrap, 'VERTICAL', { cross: 'MIN' }); noFill(wrap); wrap.itemSpacing = 24; page.appendChild(wrap);
+  wrap.x = root.x; wrap.y = root.y + root.height + 96;
+  await put(ctx, wrap, 'Responsive preview', 'heading', 'color/text/primary', 'title', true);
+  await put(ctx, wrap, 'Each frame pins one Breakpoint mode. Select a frame and change its Breakpoint mode to see the Navbar switch between the menu icon and the full link row.', 'body-small', 'color/text/secondary', 'description', true);
+  const row = frame(ctx, 'frames', 'HORIZONTAL', { cross: 'MIN' }); wrap.appendChild(row); row.itemSpacing = 32;
+  const px = { Mobile: 390, Tablet: 768, Desktop: 1440 };
+  for (const mode of bp.modes) {
+    const id = ctx.modes.Breakpoint[mode]; if (!id) continue;
+    const f = frame(ctx, `${mode} ${px[mode] || ''}px`.replace(/ +px/, 'px'), 'VERTICAL', { cross: 'MIN' }); row.appendChild(f);
+    fill(ctx, f, 'color/surface/canvas', { r: 1, g: 1, b: 1 }); stroke(ctx, f, 'color/border/subtle', 'border-width/1', 1);
+    bpNum(ctx, f, 'width', 'breakpoint/width', px[mode] || 390); bpNum(ctx, f, 'itemSpacing', 'breakpoint/gap', 16);
+    for (const side of ['paddingTop', 'paddingBottom']) f[side] = 0;
+    const body = frame(ctx, 'content', 'VERTICAL', { cross: 'MIN' }); f.appendChild(body); fillW(body); bpNum(ctx, body, 'itemSpacing', 'breakpoint/gap', 16);
+    bpNum(ctx, body, 'paddingLeft', 'breakpoint/padding-x', 16); bpNum(ctx, body, 'paddingRight', 'breakpoint/padding-x', 16); body.paddingTop = 16; body.paddingBottom = 16;
+    const nav = ctx.instance('Navbar', 'Variant=Responsive, State=Closed');
+    if (nav) { f.insertChild(0, nav); fillW(nav) }
+    const cardSet = ctx.sets.Card, cardV = cardSet && cardSet.children.find(x => x.name.split(',').map(t => t.trim()).includes('Breakpoint=' + mode)), card = cardV ? cardV.createInstance() : (ctx.instance('Card', 'Variant=Default') || ctx.instance('Card', 'State=Default')), btn = ctx.instance('Button', 'Variant=Primary, State=Default');
+    if (card) body.appendChild(card);
+    if (btn) { body.appendChild(btn); const l = btn.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = mode + ' action' }
+    /* component sets that carry an explicit Breakpoint property follow the frame's mode through a variable alias */
+    if (nameVar) for (const inst of [nav, card, btn]) {
+      const sp = inst && inst.mainComponent && inst.mainComponent.parent;
+      if (!sp || sp.type !== 'COMPONENT_SET' || !sp.variantGroupProperties || !sp.variantGroupProperties.Breakpoint) continue;
+      try { inst.setProperties({ Breakpoint: figma.variables.createVariableAlias(nameVar) }); ctx.stats.bpAliasProps = (ctx.stats.bpAliasProps || 0) + 1 } catch (e) { issues.push({ node: inst.name, reason: String(e && e.message || e).slice(0, 160) }) }
+    }
+    try { f.setExplicitVariableModeForCollection(col, id); ctx.stats.bpFrames = (ctx.stats.bpFrames || 0) + 1 } catch (e) { issues.push({ node: f.name, reason: String(e && e.message || e).slice(0, 160) }) }
+  }
+  if (issues.length) { ctx.bpIssues.push(...issues) }
+}
 async function buildMotionPreview(pack, ctx, mo, root) {
   step = 'Overview: motion preview';
   const ms = motionSpec(pack), issues = [], pv = card(ctx, mo, 'motion-preview', 'VERTICAL', 16, 16); fillW(pv);
@@ -901,6 +995,14 @@ async function swapProperties(ctx, set, figmaName) {
   }
   mine.forEach(x => { x.done = true });
 }
+/* A variant with an explicit Breakpoint value shows that breakpoint's spacing: its mode is pinned and its padding and gap read the Breakpoint variables. */
+function applyBreakpoint(ctx, c, name) {
+  const id = ctx.modes.Breakpoint && ctx.modes.Breakpoint[name]; if (!ctx.cols.Breakpoint || !id) return;
+  try {
+    if (c.layoutMode && c.layoutMode !== 'NONE') { bpNum(ctx, c, 'paddingLeft', 'breakpoint/padding-x', c.paddingLeft); bpNum(ctx, c, 'paddingRight', 'breakpoint/padding-x', c.paddingRight); bpNum(ctx, c, 'itemSpacing', 'breakpoint/gap', c.itemSpacing) }
+    c.setExplicitVariableModeForCollection(ctx.cols.Breakpoint, id); ctx.stats.bpVariants = (ctx.stats.bpVariants || 0) + 1;
+  } catch (e) { ctx.bpIssues.push({ node: c.name, reason: String(e && e.message || e).slice(0, 160) }) }
+}
 async function buildComponents(pack, ctx) {
   step = 'Components: page and layout';
   const manifest = pack.data.manifest || {}, byFigma = new Map((manifest.components || []).map(c => [c.figma, c])), page = ctx.pages.Components;
@@ -920,7 +1022,7 @@ async function buildComponents(pack, ctx) {
     await put(ctx, spec, `${figmaName}   code: ${(mc && mc.code) || figmaName}   tokens: ${prefix}/*`, 'label', 'color/text/primary', 'spec-title', true);
     await put(ctx, spec, keys.map(k => `${k}: ${props[k].join(', ')}`).join('   |   '), 'caption', 'color/text/secondary', 'spec-props', true);
     const comps = [], rows = combos(props), cols = props[keys[keys.length - 1]].length;
-    for (const p of rows) { const c = figma.createComponent(); c.name = variantName(props, p); await BUILDERS[figmaName](ctx, c, p); comps.push(c) }
+    for (const p of rows) { const c = figma.createComponent(); c.name = variantName(props, p); await BUILDERS[figmaName](ctx, c, p); if (p.Breakpoint) applyBreakpoint(ctx, c, p.Breakpoint); comps.push(c) }
     const set = figma.combineAsVariants(comps, section_); set.name = figmaName; ctx.sets[figmaName] = set;
     await swapProperties(ctx, set, figmaName);
     const gap = 24, p0 = 24, cw = Math.max(...comps.map(c => c.width)), ch = Math.max(...comps.map(c => c.height)), nr = Math.ceil(comps.length / cols);
@@ -964,6 +1066,11 @@ async function runLegacy(pack, ctx) {
 }
 
 /* Missing icons and swap problems are reported once, after the components are built. */
+function reportBreakpoint(ctx) {
+  if (!ctx.bpIssues.length) return;
+  console.log(`[plugin] ${ctx.bpIssues.length} breakpoint binding issue(s):`); console.table(ctx.bpIssues);
+  ctx.notes.add(`${ctx.bpIssues.length} breakpoint setting${ctx.bpIssues.length === 1 ? ' was' : 's were'} skipped (${ctx.bpIssues[0].node}: ${ctx.bpIssues[0].reason}). Details are in the Figma console under [plugin].`);
+}
 function reportIconNeeds(ctx) {
   const needed = [...ctx.iconNeeded.values()].map(x => ({ slot: x.slot, size: x.size, components: [...x.used].filter(Boolean).join(', ') }));
   if (needed.length || ctx.iconIssues.length) {
@@ -980,7 +1087,7 @@ function reportIconNeeds(ctx) {
 async function run(msg) {
   step = 'Reading the zip';
   const pack = msg.pack, o = Object.assign({ variables: true, styles: true, components: true, icons: true, overview: true, wire: true }, msg.options);
-  const ctx = { issues: [], iconSize: Number(o.iconSize) === 16 ? 16 : 24, wire: !!o.wire, pack, iconSlots: [], iconNeeded: new Map(), placeholders: new Map(), iconIssues: [], stats: { orphans: 0, iconsSkipped: 0, renamedPage: 0, doc: 0, varsAdded: 0, varsUpdated: 0, aliases: 0, unlinked: 0, textStyles: 0, effectStyles: 0, shadowUses: 0, sets: 0, variants: 0, previews: 0, icons: 0, binds: 0, replaced: 0, overview: 0 }, notes: new Set(), fonts: new Set(), missing: new Set(), reused: [], created: [], cols: {}, maps: {}, modes: {}, pages: {}, type: {}, textStyles: [], effectStyles: [], darkBlocked: false };
+  const ctx = { issues: [], iconSize: Number(o.iconSize) === 16 ? 16 : 24, wire: !!o.wire, pack, bpIssues: [], iconSlots: [], iconNeeded: new Map(), placeholders: new Map(), iconIssues: [], stats: { orphans: 0, iconsSkipped: 0, renamedPage: 0, doc: 0, varsAdded: 0, varsUpdated: 0, aliases: 0, unlinked: 0, textStyles: 0, effectStyles: 0, shadowUses: 0, sets: 0, variants: 0, previews: 0, icons: 0, binds: 0, replaced: 0, overview: 0 }, notes: new Set(), fonts: new Set(), missing: new Set(), reused: [], created: [], cols: {}, maps: {}, modes: {}, pages: {}, type: {}, textStyles: [], effectStyles: [], darkBlocked: false };
   const report = [];
   if (pack.legacy) {
     ctx.legacy = true; ctx.type = typeTable({});
@@ -991,8 +1098,8 @@ async function run(msg) {
     ctx.type = typeTable(d.styles);
     let iconsDone = false;
     if (o.components || o.icons || o.overview) await setupPages(ctx);
-    if (o.variables) await buildVariables(pack, ctx);
-    await loadExisting(ctx);
+    if (o.variables) { await buildVariables(pack, ctx); await buildBreakpoints(pack, ctx) }
+    await loadExisting(ctx); await loadBreakpoint(ctx);
     if (o.styles) { await buildStyles(pack, ctx); await buildAnimationStyles(pack, ctx) }
     ctx.textStyles = await figma.getLocalTextStylesAsync(); ctx.effectStyles = await figma.getLocalEffectStylesAsync();
     if (o.components) {
@@ -1006,6 +1113,7 @@ async function run(msg) {
     }
     if (o.icons && (pack.icons || []).length && !iconsDone) await buildIcons(pack, ctx);
     if (o.overview && d.semL) await buildOverview(pack, ctx);
+    reportBreakpoint(ctx);
     /* the documentation page is built last so its live counts are right */
     if (o.overview || o.components) await buildDoc(pack, ctx);
     if (ctx.pages['Design System']) await figma.setCurrentPageAsync(ctx.pages['Design System']);
@@ -1014,6 +1122,7 @@ async function run(msg) {
   if (s.varsAdded + s.varsUpdated) report.push(`Variables: ${s.varsAdded} added, ${s.varsUpdated} updated${ctx.created.length ? '. Created ' + ctx.created.join(', ') : ''}${ctx.reused.length ? '. Reused ' + ctx.reused.join(', ') : ''}. ${s.aliases} alias links${s.unlinked ? ', ' + s.unlinked + ' without a target' : ''}.`);
   if (s.textStyles || s.effectStyles || s.animStyles) report.push(`Styles: ${s.textStyles} text, ${s.effectStyles} shadow${s.animStyles ? ', ' + s.animStyles + ' animation' : ''}.`);
   if (s.sets) report.push(`Components: ${s.sets} component sets (${s.variants} variants) with ${s.binds} variable bindings, plus ${s.previews} theme preview frame${s.previews === 1 ? '' : 's'}${s.replaced ? '. Replaced the earlier generated section' : ''}.`);
+  if (s.bpVars) report.push(`Breakpoint: ${s.bpModes} mode${s.bpModes === 1 ? '' : 's'}, ${s.bpVars} variables${s.bpBinds ? ', ' + s.bpBinds + ' responsive bindings' : ''}${s.bpFrames ? ', ' + s.bpFrames + ' responsive preview frames' : ''}.`);
   if (s.sets && (s.iconSwaps || s.iconPlaceholders)) report.push(`Component icons: ${s.iconSwaps || 0} swappable icon propert${s.iconSwaps === 1 ? 'y' : 'ies'}${s.iconPlaceholders ? ', ' + s.iconPlaceholders + ' Icon Needed placeholder' + (s.iconPlaceholders === 1 ? '' : 's') : ', every required icon found'}.`);
   if (s.icons) report.push(`Icons: ${s.icons} components at ${ctx.iconSize}px on the Icons page${s.iconsSkipped ? ', ' + s.iconsSkipped + ' skipped' : ''}.`);
   if (s.orphans) report.push(`Cleaned up ${s.orphans} loose variant component${s.orphans === 1 ? '' : 's'} from an earlier run.`);

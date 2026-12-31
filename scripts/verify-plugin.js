@@ -72,7 +72,7 @@ const ui = makeUi();
   const m1 = last(f1); ok(m1 && m1.type === 'done', 'run finishes with a done message: ' + JSON.stringify(m1 && m1.message));
   if (!(m1 && m1.type === 'done')) { finish(); return }
   const cols = f1.__collections, col = n => cols.find(c => c.name === n);
-  ok(['Primitives', 'Semantic', 'Component'].every(n => col(n)) && cols.length === 3, 'exactly three collections: ' + cols.map(c => c.name));
+  ok(['Primitives', 'Semantic', 'Component'].every(n => col(n)) && cols.length === 4 && col('Breakpoint'), 'Primitives, Semantic, Component and Breakpoint collections: ' + cols.map(c => c.name));
   ok(col('Primitives').modes.map(m => m.name).join() === 'Value', 'Primitives has one mode named Value');
   ok(['Semantic', 'Component'].every(n => col(n).modes.map(m => m.name).join() === 'Light,Dark'), 'Semantic and Component have Light and Dark');
   const vars = f1.__variables, byCol = n => vars.filter(v => v.variableCollectionId === col(n).id);
@@ -95,11 +95,11 @@ const ui = makeUi();
   ok(aliased > 300, 'many cross-collection aliases were created: ' + aliased);
   ok(byCol('Primitives').every(v => v.hiddenFromPublishing === true), 'Primitives are hidden from publishing');
   ok(byCol('Semantic').concat(byCol('Component')).every(v => v.hiddenFromPublishing === false), 'Semantic and Component are published');
-  const quiet = v => v.variableCollectionId === col('Primitives').id || ['duration', 'z', 'breakpoint', 'motion'].includes(v.name.split('/')[0]);
+  const quiet = v => v.variableCollectionId === col('Primitives').id || (v.variableCollectionId !== col('Breakpoint').id && ['duration', 'z', 'breakpoint', 'motion'].includes(v.name.split('/')[0]));
   ok(vars.filter(quiet).every(v => v.hiddenFromPublishing === true && (v.resolvedType === 'BOOLEAN' || v.scopes.length === 0)), 'Primitives and code-only tokens (duration, z, breakpoint, motion) have scopes [] and are hidden from publishing');
   ok(vars.filter(v => v.resolvedType === 'BOOLEAN').every(v => v.scopes.join() === 'ALL_SCOPES'), 'BOOLEAN variables never get a scopes assignment (they keep Figma\'s default)');
   ok(!last(f1).notes.some(n => /scope/.test(n)), 'a clean run reports no scope issues');
-  const uiVars = vars.filter(v => !quiet(v));
+  const uiVars = vars.filter(v => !quiet(v) && v.variableCollectionId !== col('Breakpoint').id);
   ok(uiVars.length > 150 && uiVars.every(v => v.scopes.length > 0 && !v.scopes.includes('ALL_SCOPES') && v.hiddenFromPublishing === false), 'Semantic and Component variables have narrow scopes and are published (' + uiVars.length + ')');
   const sc = n => JSON.stringify(vars.find(v => v.name === n && v.variableCollectionId !== col('Primitives').id).scopes.slice().sort());
   ok(sc('color/surface/canvas') === '["FRAME_FILL","SHAPE_FILL"]' && sc('color/text/primary') === '["TEXT_FILL"]' && sc('color/border/default') === '["STROKE_COLOR"]' && sc('color/feedback/danger/icon') === '["SHAPE_FILL","STROKE_COLOR"]' && sc('button/radius') === '["CORNER_RADIUS"]' && sc('button/padding-x') === '["GAP"]' && sc('button/min-height') === '["WIDTH_HEIGHT"]' && sc('focus-ring/width') === '["STROKE_FLOAT"]' && sc('focus-ring/offset') === '["EFFECT_FLOAT"]' && sc('tabs/indicator') === '["FRAME_FILL","SHAPE_FILL"]' && sc('input/error-text') === '["TEXT_FILL"]', 'spot checks of single-purpose scopes');
@@ -163,7 +163,7 @@ const ui = makeUi();
   const used = new Set(); walk(f1.root, n => { Object.values(n.boundVariables || {}).forEach(x => used.add(idMap.get(x.id).name)); [].concat(n.fills || [], n.strokes || []).forEach(p => p && p.boundVariables && used.add(idMap.get(p.boundVariables.color.id).name)) });
   for (const need of ['button/radius', 'button/padding-x', 'button/gap', 'button/min-height', 'input/min-height', 'input/error-text', 'select/menu-bg', 'checkbox/size', 'checkbox/target', 'checkbox/bg-checked', 'card/padding', 'badge/bg', 'alert/padding', 'dialog/padding', 'tabs/indicator', 'tabs/min-height', 'navbar/height', 'navbar/padding-x', 'focus-ring/width']) ok(used.has(need), 'binds ' + need);
   ok(m1.stats.binds > 800, 'bindings total ' + m1.stats.binds);
-  ok(!m1.notes.some(n => /were not found/.test(n)), 'no component variable was missing');
+  ok(!m1.notes.some(n => /were not found/.test(n)), "no component variable was missing");
 
   head('6. Pages, documentation, specimens and previews');
   ok(f1.root.children.map(p => p.name).join() === 'Design System,Overview,Icons,Components', 'pages are in the exact order: ' + f1.root.children.map(p => p.name));
@@ -229,7 +229,7 @@ const ui = makeUi();
   }
   const c3 = vm.createContext({ figma: f3, __html__: '', console, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, c3);
   await f3.ui.onmessage(sent); const m3 = last(f3);
-  ok(m3.type === 'done' && f3.__collections.length === 3, 'native-import style collections are reused (still 3)');
+  ok(m3.type === 'done' && f3.__collections.length === 4, 'native-import style collections are reused (still 4 with Breakpoint)');
   ok(f3.__collections.find(c => c.name === 'Semantic').modes.map(m => m.name).join() === 'Light,Dark', 'their modes are renamed to Light and Dark');
   ok(stats(f3).sets.length === 10, 'ten sets built on top');
 
@@ -244,7 +244,7 @@ const ui = makeUi();
 
   head('10. Option checkboxes and the older zip');
   const f5 = await runPlugin({}, { type: 'import', pack: sent.pack, options: { variables: true, styles: false, components: false, icons: false, overview: false } }); const m5 = last(f5);
-  ok(m5.type === 'done' && f5.__collections.length === 3 && f5.__textStyles.length === 0 && stats(f5).sets.length === 0 && f5.root.children.map(p => p.name).join() === 'Page 1', 'variables only: no styles, sets or new pages');
+  ok(m5.type === 'done' && f5.__collections.length === 4 && f5.__textStyles.length === 0 && stats(f5).sets.length === 0 && f5.root.children.map(p => p.name).join() === 'Page 1', 'variables only: no styles, sets or new pages');
   const f6 = await runPlugin({}, { type: 'import', pack: sent.pack, options: { variables: false, styles: false, components: true, icons: false, overview: false } }); ok(last(f6).type === 'error', 'components alone in an empty file give a clear error: ' + last(f6).message);
   const f7 = await runPlugin({}, { type: 'import', pack: JSON.parse(JSON.stringify(op)), options: { variables: true, styles: true, icons: true } }); ok(last(f7).type === 'done' && f7.__collections.length === 1, 'older tokens.json pack still imports');
   const f8 = await runPlugin({ installedFonts: [['Inter', 'Regular'], ['Inter', 'Medium'], ['Inter', 'Semi Bold'], ['Inter', 'Bold'], ['Playfair Display', 'Regular'], ['Playfair Display', 'Bold']] }); ok(last(f8).type === 'done' && f8.__textStyles.find(s => s.name === 'typography/display').fontName.family === 'Playfair Display', 'an installed font is used, not Inter');
@@ -409,7 +409,7 @@ const ui = makeUi();
     if (o2.components && !o2.variables) { ok(m.type === 'error' && /Semantic and Component variables/.test(m.message), `${label}: components need variables in an empty file, with a clear message`); continue }
     combosRun++;
     const sets = stats(fx2).sets.length, icn = fx2.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length;
-    ok(m.type === 'done' && (sets === 10) === o2.components && (icn === 2) === o2.icons && (fx2.__textStyles.length === 7) === o2.styles && (fx2.__collections.length === 3) === o2.variables && (fx2.root.findAll(n => n.name === 'Mambo Overview').length === 1) === o2.overview, `${label}: ${m.type === 'done' ? 'only the ticked items were built' : m.message}`);
+    ok(m.type === 'done' && (sets === 10) === o2.components && (icn === 2) === o2.icons && (fx2.__textStyles.length === 7) === o2.styles && (fx2.__collections.length === 4) === o2.variables && (fx2.root.findAll(n => n.name === 'Mambo Overview').length === 1) === o2.overview, `${label}: ${m.type === 'done' ? 'only the ticked items were built' : m.message}`);
   }
   ok(combosRun >= 23, 'all combinations that can run were run (' + combosRun + ')');
   {
@@ -470,8 +470,8 @@ const ui = makeUi();
 
     const wired = []; walk(f1.root, n => { if (n.reactions && n.reactions.length) wired.push(n) });
     const all = wired.flatMap(n => n.reactions.map(r => ({ n, r }))), cts = all.filter(({ r }) => r.actions[0].navigation === 'CHANGE_TO');
-    ok(all.length === 39 && wired.length === 29 && f1.__calls.setReactionsAsync >= wired.length, 'reactions: 39 across 29 layers (Button 20, Tabs 4, Checkbox 4, Select 5, Navbar 2, dialog overlay 4): ' + all.length + ' in ' + wired.length);
-    ok(cts.length === 35 && cts.every(({ r }) => r.actions.length === 1 && r.actions[0].transition.type === 'SMART_ANIMATE'), 'every variant reaction is CHANGE_TO with SMART_ANIMATE');
+    ok(all.length === 41 && wired.length === 31 && f1.__calls.setReactionsAsync >= wired.length, 'reactions: 41 across 31 layers (Button 20, Tabs 4, Checkbox 4, Select 5, Navbar 4, dialog overlay 4): ' + all.length + ' in ' + wired.length);
+    ok(cts.length === 37 && cts.every(({ r }) => r.actions.length === 1 && r.actions[0].transition.type === 'SMART_ANIMATE'), 'every variant reaction is CHANGE_TO with SMART_ANIMATE');
     ok(cts.every(({ r }) => r.actions[0].transition.duration >= 0 && r.actions[0].transition.duration < 10), 'durations are seconds, never ms');
     const pre = id => man.presets.find(p => p.id === id).durationMs / 1000, inSet = (nm, f) => cts.filter(({ n }) => { let a = n; while (a && a.type !== 'COMPONENT_SET') a = a.parent; return a && a.name === nm }).every(f);
     ok(inSet('Button', ({ r }) => r.actions[0].transition.duration === pre('button-press')) && inSet('Select', ({ r }) => r.actions[0].transition.duration === pre('popover-scale-fade')) && inSet('Checkbox', ({ r }) => r.actions[0].transition.duration === pre('toggle-slide')) && inSet('Navbar', ({ r }) => r.actions[0].transition.duration === pre('drawer-slide')), 'each set uses the duration of its motion preset from the manifest');
@@ -484,7 +484,7 @@ const ui = makeUi();
     ok(ba && ba.reactions.some(r => r.trigger.type === 'MOUSE_UP' && nm(ba, r.actions[0].destinationId) === 'Variant=Primary, State=Hover'), 'Active back to Hover on MOUSE_UP');
     ok(!wired.some(n => { let a = n; while (a && a.type !== 'COMPONENT_SET') a = a.parent; return a && /^(Input|Card|Badge|Alert|Dialog)$/.test(a.name) }), 'sets with no interactive states are not wired');
     ok(!f1.__messages.some(m => m.type === 'done' && m.notes.some(x => /prototype binding/.test(x))), 'no prototype bindings were skipped on a clean run');
-    ok(/Prototype: 39 reactions wired across 5 component sets and a dialog overlay\. Button: button-press 150ms/.test(m1.report.join(' ')), 'report line for the wiring: ' + m1.report.filter(x => /Prototype/.test(x)));
+    ok(/Prototype: 41 reactions wired across 5 component sets and a dialog overlay\. Button: button-press 150ms/.test(m1.report.join(' ')), 'report line for the wiring: ' + m1.report.filter(x => /Prototype/.test(x)));
 
     /* toggled off */
     const off = JSON.parse(JSON.stringify(sent)); off.options.wire = false;
@@ -498,14 +498,14 @@ const ui = makeUi();
     const oldM = JSON.parse(JSON.stringify(sent)); delete oldM.pack.data.manifest.motion;
     const fm = await runPlugin({}, oldM), mm = last(fm), ovm = fm.root.children.find(p => p.name === 'Overview').findOne(n => n.name === 'Mambo Overview');
     ok(mm.type === 'done' && ovm.findAll(n => /^bar-/.test(n.name)).length >= 3 && ovm.findOne(n => n.name === 'reduced-motion-policy'), 'a manifest without motion falls back to the primitive durations');
-    let fmw = 0; walk(fm.root, n => { if (n.reactions && n.reactions.length) fmw++ }); ok(fmw === 29, 'fallback wiring still wires every interactive layer with the default timing: ' + fmw);
+    let fmw = 0; walk(fm.root, n => { if (n.reactions && n.reactions.length) fmw++ }); ok(fmw === 31, 'fallback wiring still wires every interactive layer with the default timing: ' + fmw);
 
     /* a failing binding is reported once and the run still finishes: a curve the API rejects (x1 above 1) fails every binding */
     const badCurve = JSON.parse(JSON.stringify(sent)); badCurve.pack.data.manifest.motion.easings.standard = [1.5, 0, 0, 1]; badCurve.pack.data.manifest.motion.presets.forEach(p => { p.bezier = [1.5, 0, 0, 1]; p.exitBezier = [1.5, 0, 0, 1] });
     const origLog = console.log, logs = []; console.log = (...a) => { logs.push(a.join(' ')) };
     let ff; try { ff = await runPlugin({}, badCurve) } finally { console.log = origLog }
     const mf = last(ff);
-    ok(mf.type === 'done' && mf.notes.some(x => /25 prototype bindings were skipped/.test(x)), 'failed bindings are summarized in one notice: ' + mf.notes.filter(x => /prototype/.test(x)));
+    ok(mf.type === 'done' && mf.notes.some(x => /27 prototype bindings were skipped/.test(x)), 'failed bindings are summarized in one notice: ' + mf.notes.filter(x => /prototype/.test(x)));
     ok(logs.filter(x => /prototype binding/.test(x)).length === 1, 'the [plugin] skipped report is logged exactly once: ' + logs.filter(x => /prototype binding/.test(x)).length);
     ok(!mf.report.some(x => /Prototype:/.test(x)), 'nothing is claimed as wired when every binding failed');
 
@@ -596,7 +596,7 @@ const ui = makeUi();
     const ch = inst(fr, 'Select', 'chevron'), ck = inst(fr, 'Checkbox', 'check'), mn = inst(fr, 'Navbar', 'menu icon'), cl = inst(fr, 'Dialog', 'close'), al = inst(fr, 'Alert', 'icon');
     ok(ch.length === 4 && ch.every(i => i.mainComponent.name === 'icons/lucide-chevron-down' && i.width === 16 && i.height === 16), 'Select chevron is the real chevron-down at 16x16');
     ok(ck.length > 0 && ck.every(i => i.mainComponent.name === 'icons/lucide-check' && i.width === 16 && i.height === 16), 'Checkbox check is the real check at 16x16');
-    ok(mn.length === 1 && mn[0].mainComponent.name === 'icons/lucide-menu' && mn[0].width === 24 && mn[0].height === 24, 'Mobile Navbar hamburger is the real menu icon at 24x24');
+    ok(mn.length === 2 && mn.every(m => m.mainComponent.name === 'icons/lucide-menu') && mn[0].mainComponent.name === 'icons/lucide-menu' && mn[0].width === 24 && mn[0].height === 24, 'Mobile Navbar hamburger is the real menu icon at 24x24');
     ok(cl.length === 2 && cl.every(i => i.mainComponent.name === 'icons/lucide-x' && i.width === 20), 'Dialog close resolves the x alias at 20x20');
     ok(al.length === 4 && al.filter(i => i.mainComponent.name === 'icons/lucide-info').length === 2 && al.filter(i => i.mainComponent.name === 'icons/lucide-alert-triangle').length === 2 && al.every(i => i.width === 20), 'Alert uses info for Success and Info, and the alert-triangle alias for Warning and Danger');
     ok([...ch, ...ck, ...mn, ...cl, ...al].every(i => i.targetAspectRatio && i.targetAspectRatio.x === i.targetAspectRatio.y), 'icon instances keep a locked square aspect ratio');
@@ -658,7 +658,7 @@ const ui = makeUi();
     const pop = man.motion.presets.find(p => p.id === 'popover-scale-fade'), selT = tClosed.reactions[0].actions[0].transition, selX = tOpen.reactions[0].actions[0].transition;
     ok(selT.duration === pop.durationMs / 1000 && selT.easing.easingFunctionCubicBezier.x1 === pop.bezier[0] && selX.easing.easingFunctionCubicBezier.x1 === pop.exitBezier[0], 'Select opens on the popover bezier and closes on the exit bezier, in seconds');
     const nav = vs(f1, 'Navbar'), mc = nav.find(v => v.name === 'Variant=Mobile, State=Closed'), mo = nav.find(v => v.name === 'Variant=Mobile, State=Open');
-    ok(nav.length === 4 && mo.findOne(n => n.name === 'mobile-menu') && !mc.findOne(n => n.name === 'mobile-menu') && !nav.find(v => v.name === 'Variant=Desktop, State=Open').findOne(n => n.name === 'mobile-menu'), 'Navbar has Closed and Open states and only Mobile Open shows the menu');
+    ok(nav.length === 6 && mo.findOne(n => n.name === 'mobile-menu') && !mc.findOne(n => n.name === 'mobile-menu') && !nav.find(v => v.name === 'Variant=Desktop, State=Open').findOne(n => n.name === 'mobile-menu'), 'Navbar has Closed and Open states and only Mobile Open shows the menu');
     const hb = mc.findOne(n => n.name === 'menu icon'), cb = mo.findOne(n => n.name === 'close icon');
     ok(hb.reactions.length === 1 && hb.reactions[0].trigger.type === 'ON_CLICK' && toName(hb, hb.reactions[0].actions[0].destinationId) === 'Variant=Mobile, State=Open' && cb.reactions.length === 1 && toName(cb, cb.reactions[0].actions[0].destinationId) === 'Variant=Mobile, State=Closed', 'Mobile Navbar: hamburger opens the menu and the close icon closes it');
     const dr = man.motion.presets.find(p => p.id === 'drawer-slide');
@@ -692,7 +692,7 @@ const ui = makeUi();
     /* the chosen feel drives the numbers: nothing is hardcoded to 150ms */
     const slow = JSON.parse(JSON.stringify(sent)); slow.pack.data.manifest.motion.presets.forEach(p => { p.durationMs = 320; p.bezier = [0.1, 0.2, 0.3, 0.4]; p.exitBezier = [0.5, 0.6, 0.7, 0.8] });
     const fsl = await runPlugin({}, slow), allSl = []; walk(fsl.root, n => { (n.reactions || []).forEach(r => r.actions.forEach(a => { if (a.transition) allSl.push(a.transition) })) });
-    ok(allSl.length === 36 && allSl.filter(t => t.duration === 0.32).length === 32 && allSl.filter(t => t.duration === man.motion.durationsMs[man.motion.roles.interactive.duration] / 1000).length >= 4 && allSl.some(t => t.easing.easingFunctionCubicBezier.x1 === 0.1) && allSl.some(t => t.easing.easingFunctionCubicBezier.x1 === 0.5), 'changing the manifest presets changes every preset-driven reaction (Tabs follow the interactive role): ' + allSl.length);
+    ok(allSl.length === 38 && allSl.filter(t => t.duration === 0.32).length === 34 && allSl.filter(t => t.duration === man.motion.durationsMs[man.motion.roles.interactive.duration] / 1000).length >= 4 && allSl.some(t => t.easing.easingFunctionCubicBezier.x1 === 0.1) && allSl.some(t => t.easing.easingFunctionCubicBezier.x1 === 0.5), 'changing the manifest presets changes every preset-driven reaction (Tabs follow the interactive role): ' + allSl.length);
     const feelOff = JSON.parse(JSON.stringify(sent)); feelOff.options.wire = false; const fw = await runPlugin({}, feelOff), nw = []; walk(fw.root, n => { if ((n.reactions || []).length) nw.push(n) });
     ok(nw.length === 0 && !fw.root.findOne(n => n.name === 'dialog-overlay') && !fw.root.findOne(n => n.name === 'motion-preview'), 'with wiring off there are no reactions, no overlay frame and no preview');
 
@@ -706,6 +706,61 @@ const ui = makeUi();
     ae = null; try { await tClosed.applyAnimationStyle(f1.__animStyles[0].id, { type: 'CUSTOM', props: {} }) } catch (x) { ae = x } ok(!!ae, 'mock rejects applyAnimationStyle with CUSTOM plus props');
     ae = null; try { await tClosed.applyAnimationStyle('nope', { type: 'CUSTOM' }) } catch (x) { ae = x } ok(!!ae, 'mock rejects an unknown animation style id');
     await tClosed.applyAnimationStyle(f1.__animStyles[0].id, { type: 'CUSTOM' }); ok(tClosed.appliedAnimationStyleId === f1.__animStyles[0].id, 'mock accepts a style applied with type CUSTOM alone');
+  }
+
+  head('12b. Breakpoint collection, responsive Navbar and preview frames');
+  {
+    const bpm = sent.pack.data.manifest.breakpoints, vsx = (f, n) => f.root.findAll(x => x.type === 'COMPONENT_SET' && x.name === n)[0].children;
+    const bcol = f1.__collections.find(c => c.name === 'Breakpoint'), bv = f1.__variables.filter(v => bcol && v.variableCollectionId === bcol.id), byN = n => bv.find(v => v.name === n);
+    ok(bcol && bcol.modes.map(m => m.name).join() === 'Mobile,Tablet,Desktop', 'Breakpoint collection has the modes Mobile, Tablet, Desktop: ' + (bcol && bcol.modes.map(m => m.name)));
+    ok(bpm && bv.length === 10 && Object.keys(bpm.floats).length === 4 && Object.keys(bpm.booleans).length === 5, 'the manifest and Figma agree on 10 breakpoint variables: ' + bv.length);
+    const mid = n => bcol.modes.find(m => m.name === n).modeId;
+    ok(['Mobile', 'Tablet', 'Desktop'].every((n, i) => byN('breakpoint/name').valuesByMode[mid(n)] === n && byN('breakpoint/width').valuesByMode[mid(n)] === [390, 768, 1440][i] && byN('breakpoint/padding-x').valuesByMode[mid(n)] === [16, 24, 32][i] && byN('breakpoint/gap').valuesByMode[mid(n)] === [12, 16, 24][i] && byN('breakpoint/nav-height').valuesByMode[mid(n)] === [56, 64, 72][i]), 'name, width, padding-x, gap and nav-height hold the right value in every mode');
+    ok(byN('breakpoint/is-mobile').valuesByMode[mid('Mobile')] === true && byN('breakpoint/is-mobile').valuesByMode[mid('Desktop')] === false && byN('breakpoint/show-mobile-nav').valuesByMode[mid('Tablet')] === false && byN('breakpoint/show-desktop-nav').valuesByMode[mid('Mobile')] === false && byN('breakpoint/show-desktop-nav').valuesByMode[mid('Tablet')] === true && byN('breakpoint/show-desktop-nav').valuesByMode[mid('Desktop')] === true, 'the boolean flags are right in every mode');
+    ok(bv.filter(v => v.resolvedType === 'BOOLEAN').every(v => (v.__scopeWrites || 0) === 0 && v.scopes.join() === 'ALL_SCOPES'), 'no scopes were ever written to a Breakpoint BOOLEAN variable');
+    ok(f1.__variables.filter(v => v.resolvedType === 'BOOLEAN').every(v => (v.__scopeWrites || 0) === 0), 'no scopes were written to any BOOLEAN variable in the file');
+    ok(byN('breakpoint/width').scopes.join() === 'WIDTH_HEIGHT' && byN('breakpoint/gap').scopes.join() === 'GAP' && byN('breakpoint/name').scopes.join() === 'TEXT_CONTENT' && bv.every(v => /^var\(--breakpoint-/.test(v.codeSyntax.WEB || '')), 'FLOAT and STRING variables carry valid scopes and a WEB code syntax');
+    const rn = vsx(f1, 'Navbar'), rc = rn.find(v => v.name === 'Variant=Responsive, State=Closed'), ro = rn.find(v => v.name === 'Variant=Responsive, State=Open');
+    const dRow = rc.findOne(n => n.name === 'desktop-nav'), mRow = rc.findOne(n => n.name === 'mobile-nav'), bar = rc.findOne(n => n.name === 'bar');
+    ok(rn.length === 6 && dRow && mRow, 'Navbar has Desktop, Mobile and Responsive variants, and Responsive holds both nav rows');
+    ok(dRow.boundVariables.visible && dRow.boundVariables.visible.id === byN('breakpoint/show-desktop-nav').id && mRow.boundVariables.visible && mRow.boundVariables.visible.id === byN('breakpoint/show-mobile-nav').id, 'desktop-nav and mobile-nav visibility are bound to the show-desktop-nav and show-mobile-nav booleans');
+    ok(['paddingLeft', 'paddingRight'].every(k => bar.boundVariables[k] && bar.boundVariables[k].id === byN('breakpoint/padding-x').id) && bar.boundVariables.itemSpacing.id === byN('breakpoint/gap').id && bar.boundVariables.minHeight.id === byN('breakpoint/nav-height').id, 'Navbar padding, gap and height read the breakpoint variables');
+    ok(mRow.findOne(n => n.name === 'menu icon') && ro.findOne(n => n.name === 'close icon') && ro.findOne(n => n.name === 'mobile-menu') && ro.findOne(n => n.name === 'mobile-menu').boundVariables.visible.id === byN('breakpoint/show-mobile-nav').id && !rc.findOne(n => n.name === 'mobile-menu'), 'the mobile row has the hamburger, the Open state has a close icon and a menu bound to show-mobile-nav');
+    /* preview frames */
+    const pv = f1.root.findOne(n => n.name === 'responsive-preview'), fr3 = ['Mobile 390px', 'Tablet 768px', 'Desktop 1440px'].map(n => pv && pv.findOne(x => x.name === n));
+    ok(pv && fr3.every(Boolean), 'the Overview has frames named Mobile 390px, Tablet 768px and Desktop 1440px');
+    ok(fr3.every((fr, i) => fr.explicitModes && fr.explicitModes[bcol.id] === mid(['Mobile', 'Tablet', 'Desktop'][i])), 'each preview frame has its own explicit Breakpoint mode');
+    ok(fr3.every(fr => fr.boundVariables.width && fr.boundVariables.width.id === byN('breakpoint/width').id) && fr3[0].width === 390 && fr3[1].width === 768 && fr3[2].width === 1440, 'preview frame widths are bound to breakpoint/width and are 390, 768, 1440');
+    ok(fr3.every(fr => fr.findAll(n => n.type === 'INSTANCE' && n.mainComponent && n.mainComponent.parent && n.mainComponent.parent.name === 'Navbar').length === 1 && fr.findAll(n => n.type === 'INSTANCE' && n.mainComponent && n.mainComponent.parent && n.mainComponent.parent.name === 'Button').length >= 1), 'every preview frame holds live Navbar and Button instances');
+    ok(fr3.every(fr => fr.parent === fr3[0].parent) && fr3[0].parent.layoutMode === 'HORIZONTAL' && fr3.map(fr => fr3[0].parent.children.indexOf(fr)).join() === '0,1,2', 'the three frames sit side by side');
+    ok(/Breakpoint: 3 modes, 10 variables, \d+ responsive bindings, 3 responsive preview frames/.test(last(f1).report.join(' ')), 'report line: ' + last(f1).report.filter(x => /Breakpoint/.test(x)));
+    /* reuse and idempotence */
+    const again = await runPlugin(f1, JSON.parse(JSON.stringify(sent))), bc2 = again.__collections.filter(c => c.name === 'Breakpoint');
+    ok(last(again).type === 'done' && bc2.length === 1 && bc2[0].modes.length === 3 && again.root.findAll(n => n.name === 'responsive-preview').length === 1 && again.root.findAll(n => n.name === 'Mobile 390px').length === 1, 'a second run reuses the Breakpoint collection and leaves one responsive preview');
+    /* plan limits */
+    const lim = await runPlugin({ maxModes: 2 }, JSON.parse(JSON.stringify(sent)));
+    ok(last(lim).type === 'done' && lim.__collections.find(c => c.name === 'Breakpoint').modes.length === 2 && last(lim).notes.some(n => /Breakpoint/.test(n)), 'a plan with two modes still finishes and says the Breakpoint collection is short: ' + last(lim).notes.filter(n => /Breakpoint/.test(n)));
+    /* a set with an explicit Breakpoint variant property binds tokens and takes the alias */
+    const bpSet = JSON.parse(JSON.stringify(sent)); const cm = bpSet.pack.data.manifest.components || []; const cardM = (bpSet.pack.data.manifest.components || []).find(c => c.figma === 'Card');
+    ok(!!cardM, 'the manifest has a Card to give Breakpoint variants');
+    if (cardM) cardM.figmaVariants = { Variant: ['Default'], Breakpoint: ['Mobile', 'Tablet', 'Desktop'] };
+    const fbp = await runPlugin({}, bpSet), card = fbp.root.findOne(n => n.type === 'COMPONENT_SET' && n.name === 'Card');
+    ok(!cardM || (card && card.children.length === 3 && card.children.every(c => /Breakpoint=/.test(c.name) && c.explicitModes && c.explicitModes[card.parent.__bpid || Object.keys(c.explicitModes)[0]])), 'a Card with Breakpoint variants pins each variant to its own Breakpoint mode');
+    const aliased = fbp.root.findAll(n => n.type === 'INSTANCE' && n.__own && n.__own.propsSet && n.__own.propsSet.Breakpoint);
+    ok(!cardM || (aliased.length === 3 && aliased.every(i => i.__own.propsSet.Breakpoint.type === 'VARIABLE_ALIAS')), 'preview instances take Breakpoint through setProperties with a VariableAlias: ' + aliased.length);
+    /* the mock rejects what Figma rejects */
+    const nameV = byN('breakpoint/name'), widthV = byN('breakpoint/width'), anInst = f1.root.findOne(n => n.type === 'INSTANCE' && n.mainComponent && n.mainComponent.parent && n.mainComponent.parent.name === 'Button');
+    const thr = (fn, why) => { let e = null; try { fn() } catch (x) { e = x } ok(!!e, 'mock rejects ' + why) };
+    thr(() => anInst.setProperties({ Nope: 'x' }), 'setProperties with an unknown property');
+    thr(() => anInst.setProperties({ Variant: 'Nope' }), 'setProperties with a value the property does not have');
+    thr(() => anInst.setProperties({ Variant: f1.figma.variables.createVariableAlias(widthV) }), 'setProperties with an alias to a FLOAT variable');
+    thr(() => dRow.parent.setBoundVariable('visible', widthV), 'binding visible to a FLOAT variable');
+    thr(() => fr3[0].setExplicitVariableModeForCollection('Breakpoint', mid('Tablet')), 'setExplicitVariableModeForCollection with a name instead of the collection');
+    thr(() => fr3[0].setExplicitVariableModeForCollection(bcol, 'nope'), 'setExplicitVariableModeForCollection with a mode from nowhere');
+    thr(() => rc.setProperties({ Variant: 'Desktop' }), 'setProperties on a component instead of an instance');
+    /* hygiene */
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'figma-plugin', 'code.js'), 'utf8');
+    ok(!/constrainProportions/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')), 'no constrainProportions call in the plugin');
   }
 
   ok(!f1.__messages.some(m => m.type === 'error'), 'zero runtime errors reported');

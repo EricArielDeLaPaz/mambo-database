@@ -202,6 +202,25 @@ function createFigma(opts = {}) {
       own.propDefs = own.propDefs || {}; const key = pname + '#' + (++seq) + ':0'; own.propDefs[key] = { type: ptype, defaultValue: dflt }; hit('addComponentProperty'); return key;
     });
     Object.defineProperty(n, 'componentPropertyDefinitions', { get: () => JSON.parse(JSON.stringify(own.propDefs || {})), enumerable: false });
+    def('setProperties', props => {
+      if (own.type !== 'INSTANCE') fail('setProperties is only available on an instance, not ' + own.type);
+      if (!props || typeof props !== 'object' || Array.isArray(props)) fail('setProperties needs an object of property names to values');
+      const main = own.mainComponent, set = main && main.parent && main.parent.type === 'COMPONENT_SET' ? main.parent : null;
+      const groups = (set && set.__own.variantGroupProperties) || {}, defs = (set && set.__own.propDefs) || {};
+      Object.keys(props).forEach(k => {
+        const val = props[k], g = groups[k];
+        if (!g && !Object.keys(defs).some(d => d === k)) fail('setProperties: ' + k + ' is not a property of ' + (set ? set.name : 'this instance') + '. Variant properties: ' + Object.keys(groups).join(', '));
+        if (val && typeof val === 'object') {
+          if (val.type !== 'VARIABLE_ALIAS') fail('setProperties: ' + k + ' needs a string, boolean or VariableAlias');
+          if (!g) fail('setProperties: only a variant property can take a variable alias here, ' + k + ' is not one');
+          const t = variables.find(x => x.id === val.id); if (!t) fail('setProperties: ' + k + ' alias points to a missing variable');
+          if (t.resolvedType !== 'STRING') fail('setProperties: a variant property needs a STRING variable, ' + t.name + ' is ' + t.resolvedType);
+          return;
+        }
+        if (g && !g.values.includes(val)) fail('setProperties: ' + JSON.stringify(val) + ' is not a value of ' + k + ' (' + g.values.join(', ') + ')');
+      });
+      own.propsSet = Object.assign(own.propsSet || {}, props); hit('setProperties');
+    });
     let propRefs = {};
     Object.defineProperty(n, 'componentPropertyReferences', { get: () => propRefs, set: x => {
       if (!x || typeof x !== 'object') fail('componentPropertyReferences must be an object');

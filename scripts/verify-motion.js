@@ -70,6 +70,12 @@ if (fs.existsSync(lib)) {
   ok(REG.BREAKPOINTS.floats['breakpoint/width'].values.join() === '390,768,1440' && REG.BREAKPOINTS.floats['breakpoint/nav-height'].values.join() === '56,64,72', 'breakpoint widths and nav heights');
   ok(Object.values(REG.BREAKPOINTS.floats).every(f => f.values.length === 3 && ['GAP', 'WIDTH_HEIGHT'].includes(f.scope)), 'float breakpoint variables carry valid scopes');
   ok(!/[\u2013\u2014]/.test(JSON.stringify(REG.manifestPart({ components: [] }))), 'registry payload has no dashes');
+  const bp = REG.BREAKPOINTS;
+  ok(bp.modes.join() === 'Mobile,Tablet,Desktop' && Object.keys(bp.floats).length === 4 && Object.keys(bp.booleans).length === 5 && bp.strings['breakpoint/name'].join() === 'Mobile,Tablet,Desktop', 'the breakpoint registry has 3 modes, 1 string, 4 floats and 5 booleans');
+  ok(bp.floats['breakpoint/width'].values.join() === '390,768,1440' && Object.values(bp.floats).every(f => f.values.length === 3 && ['WIDTH_HEIGHT', 'GAP'].includes(f.scope)), 'breakpoint floats have a value per mode and a valid scope');
+  ok(Object.values(bp.booleans).every(v => Array.isArray(v) && v.length === 3 && !('scope' in v) && !('scopes' in v)), 'the registry defines no scopes for BOOLEAN variables');
+  ok(bp.floats['breakpoint/padding-x'].values.concat(bp.floats['breakpoint/gap'].values).every(v => v % 4 === 0), 'padding and gap values sit on the 4-point scale');
+
 }
 const site = path.join(__dirname, '..', 'dist', 'site', 'index.html');
 if (fs.existsSync(site)) { const h = fs.readFileSync(site, 'utf8'); ok(/function animDetails/.test(h) && /role="tablist"/.test(h) && /data-mo-speed/.test(h) && /mo-all-red/.test(h), 'site has the animation card, speed buttons, tabs and the category-wide reduced-motion toggle'); }

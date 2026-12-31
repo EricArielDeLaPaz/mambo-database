@@ -241,6 +241,12 @@ for (const [k, s] of Object.entries(systems)) {
   ok(Array.isArray(mf.motion.presets) && mf.motion.presets.length === 13 && mf.motion.presets.every(p => typeof p.durationMs === 'number' && p.bezier.length === 4), 'component-manifest.json carries the timing of every motion preset');
   ok(mf.components.find(c => c.figma === 'Select').figmaVariants.State.join() === 'Closed,Focus,Open,Disabled' && mf.components.find(c => c.figma === 'Navbar').figmaVariants.State.join() === 'Closed,Open', 'Select has Closed and Open and Navbar has a Closed and Open State in the exported variants');
   ok(mf.motionMap && mf.motionMap.Select && mf.breakpoints && mf.breakpoints.modes.join() === 'Mobile,Tablet,Desktop', 'component-manifest.json carries the motion map and breakpoints');
+  const bpx = mf.breakpoints, bpBool = Object.values(bpx.booleans);
+  ok(Object.keys(bpx.floats).join() === 'breakpoint/width,breakpoint/padding-x,breakpoint/gap,breakpoint/nav-height' && bpx.floats['breakpoint/width'].values.join() === '390,768,1440' && bpx.floats['breakpoint/nav-height'].values.join() === '56,64,72', 'the manifest carries the breakpoint widths, spacing and nav heights');
+  ok(Object.keys(bpx.booleans).join() === 'breakpoint/is-mobile,breakpoint/is-tablet,breakpoint/is-desktop,breakpoint/show-mobile-nav,breakpoint/show-desktop-nav' && bpBool.every(v => v.length === 3 && v.every(x => typeof x === 'boolean')), 'the manifest carries five boolean breakpoint flags with one value per mode');
+  ok(bpBool[0].filter(Boolean).length === 1 && bpBool[1].filter(Boolean).length === 1 && bpBool[2].filter(Boolean).length === 1 && [0, 1, 2].every(i => bpBool[3][i] !== bpBool[4][i] || i > 0), 'exactly one is-* flag is true per mode, and the two nav flags never both show on Mobile');
+  ok(mf.components.find(c => c.figma === 'Navbar').figmaVariants.Variant.join() === 'Desktop,Mobile,Responsive', 'the Navbar manifest lists the Responsive variant');
+  ok(!/[\u2013\u2014]/.test(JSON.stringify(mf.breakpoints)), 'no dashes in the breakpoint data');
   const withIcons = t(`SYSREG.addSet(s, "${setId}", DATA); hydrateColors(s); return readiness(s).checks.find(c => c.id === "icons").status`);
   note('after adding ' + setId + ', the icons check is ' + withIcons);
   ok(withIcons === 'pass', 'adding a full icon set clears the required icons warning');
