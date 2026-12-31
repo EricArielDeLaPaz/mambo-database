@@ -3,7 +3,7 @@
    feeding them a real zip exported by site-src/store.js. Run: node scripts/verify-plugin.js
    (scripts/verify-exports.js calls this too). Needs dist/ from scripts/build.js. */
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const { loadSite } = require('./lib/site-sandbox.js'), { createFigma, walk } = require('./lib/figma-mock.js');
+const { loadSite } = require('./lib/site-sandbox.js'), { createFigma, walk, sandboxConsole } = require('./lib/figma-mock.js'), figmaConsole = sandboxConsole();
 const root = path.join(__dirname, '..'), P = (...a) => path.join(root, ...a);
 let total = 0, failed = 0;
 const head = t => console.log('\n' + t), ok = (c, m) => { total++; if (!c) { failed++; console.log('  FAIL ' + m) } return !!c }, note = m => console.log('  ' + m);
@@ -58,7 +58,7 @@ const ui = makeUi();
   /* 3. the plugin code */
   const codeSrc = "'use strict'; " + fs.readFileSync(P('figma-plugin/code.js'), 'utf8'); /* strict, so writes to read-only or unknown properties throw like they do in Figma */
   async function runPlugin(opts, msg) {
-    const figma = createFigma(opts), c = vm.createContext({ figma, __html__: '<html>', console, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error });
+    const figma = createFigma(opts), c = vm.createContext({ figma, __html__: '<html>', console: figmaConsole, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error });
     vm.runInContext(codeSrc, c, { filename: 'code.js' });
     figma.ui.postMessage = m => figma.__messages.push(m);
     await figma.ui.onmessage(msg || sent);
@@ -212,7 +212,7 @@ const ui = makeUi();
   const countObj = f => ({ cols: f.__collections.length, vars: f.__variables.length, tx: f.__textStyles.length, fx: f.__effectStyles.length, sets: stats(f).sets.length, icons: f.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length, frames: f.root.findAll(n => n.name === 'Mambo Components').length, ov: f.root.findAll(n => n.name === 'Mambo Overview').length, doc: f.root.findAll(n => n.name === 'Mambo Design System').length });
   const before = countObj(f1);
   /* run again in the same file: reuse the same figma object, reload the plugin code */
-  const again = async f => { const c = vm.createContext({ figma: f, __html__: '', console, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, c); f.__messages.length = 0; await f.ui.onmessage(sent); return last(f) };
+  const again = async f => { const c = vm.createContext({ figma: f, __html__: '', console: figmaConsole, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, c); f.__messages.length = 0; await f.ui.onmessage(sent); return last(f) };
   const m2 = await again(f1), after = countObj(f1);
   ok(m2.type === 'done', 'second run finishes: ' + (m2.message || ''));
   ok(JSON.stringify(before) === JSON.stringify(after), `no duplicates after a rerun: ${JSON.stringify(after)}`);
@@ -227,7 +227,7 @@ const ui = makeUi();
     const mk = (n, modes) => { const c = f3.variables.createVariableCollection(n); c.renameMode(c.modes[0].modeId, modes[0]); modes.slice(1).forEach(m => c.addMode(m)); return c };
     mk('Primitives', ['01-primitives']); mk('Semantic', ['02-semantic-light', '02-semantic-dark']); mk('Component', ['03-component-light', '03-component-dark']);
   }
-  const c3 = vm.createContext({ figma: f3, __html__: '', console, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, c3);
+  const c3 = vm.createContext({ figma: f3, __html__: '', console: figmaConsole, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, c3);
   await f3.ui.onmessage(sent); const m3 = last(f3);
   ok(m3.type === 'done' && f3.__collections.length === 4, 'native-import style collections are reused (still 4 with Breakpoint)');
   ok(f3.__collections.find(c => c.name === 'Semantic').modes.map(m => m.name).join() === 'Light,Dark', 'their modes are renamed to Light and Dark');
@@ -383,7 +383,7 @@ const ui = makeUi();
   head('15. Blank file, odd page layouts, orphans, dynamic-page loading');
   ok(f1.root.children.length === 4, 'a blank default Page 1 became Design System, leaving exactly four pages');
   const fp = await runPlugin({ pages: ['Page 1', 'Components', 'Notes'] }, sent); ok(last(fp).type === 'done' && fp.root.children.map(p => p.name).join() === 'Design System,Overview,Icons,Components,Notes', 'existing pages are reordered into place and unrelated pages stay: ' + fp.root.children.map(p => p.name));
-  const fq = createFigma({ pages: ['Page 1'] }); { const c = vm.createContext({ figma: fq, __html__: '', console, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, c); fq.createFrame().name = 'My sketch'; await fq.ui.onmessage(sent) }
+  const fq = createFigma({ pages: ['Page 1'] }); { const c = vm.createContext({ figma: fq, __html__: '', console: figmaConsole, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, c); fq.createFrame().name = 'My sketch'; await fq.ui.onmessage(sent) }
   ok(last(fq).type === 'done' && fq.root.children.map(p => p.name).join() === 'Design System,Overview,Icons,Components,Page 1' && fq.root.children[4].children.some(n => n.name === 'My sketch'), 'a Page 1 with the user\'s work is kept, and the four pages go in front');
   /* re-run with orphans and a user frame, pages not loaded as after reopening the file */
   const fr = f1; await fr.setCurrentPageAsync(compPage);
@@ -393,7 +393,7 @@ const ui = makeUi();
   ok((() => { try { fr.root.children.find(p => p.name === 'Components').children; return false } catch (e) { return /not loaded/.test(e.message) } })(), 'the mock throws when an unloaded page is read');
   ok((() => { try { fr.root.children.find(p => p.name === 'Components').appendChild(fr.createFrame()); return false } catch (e) { return /not loaded/.test(e.message) } })(), 'the mock throws when an unloaded page is mutated');
   await fr.setCurrentPageAsync(fr.root.children[0]); fr.__unloadPages(); fr.__messages.length = 0;
-  const cx = vm.createContext({ figma: fr, __html__: '', console, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, cx); await fr.ui.onmessage(sent); const mr = last(fr);
+  const cx = vm.createContext({ figma: fr, __html__: '', console: figmaConsole, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, cx); await fr.ui.onmessage(sent); const mr = last(fr);
   ok(mr.type === 'done', 're-run with unloaded pages finishes: ' + (mr.message || ''));
   const compPage2 = fr.root.children.find(p => p.name === 'Components');
   ok(mr.stats.orphans === 2 && !compPage2.children.some(n => n.type === 'COMPONENT' && /=/.test(n.name)), 'stray variant nodes were removed (2)');
@@ -414,7 +414,7 @@ const ui = makeUi();
   ok(combosRun >= 23, 'all combinations that can run were run (' + combosRun + ')');
   {
     const fv = await runPlugin({}, { type: 'import', pack: sent.pack, options: { variables: true, styles: true, components: false, icons: false, overview: false } });
-    const c2 = vm.createContext({ figma: fv, __html__: '', console, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, c2); fv.__messages.length = 0;
+    const c2 = vm.createContext({ figma: fv, __html__: '', console: figmaConsole, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, c2); fv.__messages.length = 0;
     await fv.ui.onmessage({ type: 'import', pack: sent.pack, options: { variables: false, styles: false, components: true, icons: false, overview: false } });
     ok(last(fv).type === 'done' && stats(fv).sets.length === 10, 'components alone work when the variables already exist in the file');
     await fv.ui.onmessage({ type: 'import', pack: sent.pack, options: { variables: false, styles: false, components: false, icons: false, overview: true } }); ok(last(fv).type === 'done' && fv.root.findAll(n => n.name === 'Mambo Overview').length === 1, 'overview alone works on top of existing variables');
@@ -763,6 +763,25 @@ const ui = makeUi();
     ok(!/constrainProportions/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')), 'no constrainProportions call in the plugin');
   }
 
+
+  head('12c. Figma console sandbox');
+  {
+    const src = fs.readFileSync(P('figma-plugin', 'code.js'), 'utf8'), bare = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    const used = [...new Set([...bare.matchAll(/\bconsole\.([A-Za-z]+)/g)].map(m => m[1]))], allowed = ['log', 'info', 'warn', 'error', 'assert', 'clear'];
+    ok(used.every(m => allowed.includes(m)), 'code.js only calls console methods the Figma sandbox has (log, info, warn, error, assert, clear): ' + used.join());
+    ok(!/console\.table/.test(bare), 'code.js contains zero console.table calls');
+    const sc = sandboxConsole(); let te = null; try { sc.table([]) } catch (e) { te = e } ok(te instanceof TypeError && Object.keys(sc).sort().join() === allowed.slice().sort().join(), 'the mock console has exactly the six sandbox methods and console.table throws "not a function"');
+    ok(/function logPluginIssues/.test(bare) && (bare.match(/logPluginIssues\(/g) || []).length >= 7, 'every diagnostic list goes through logPluginIssues: ' + (bare.match(/logPluginIssues\(/g) || []).length + ' uses');
+    const lines = []; const oc = console.log; console.log = (...a) => { lines.push(a.join(' ')) };
+    let fi; try { fi = await runPlugin({ noMotion: true }, sent) } finally { console.log = oc }
+    ok(last(fi).type === 'done', 'a run with skipped animation styles finishes under the restricted console: ' + last(fi).type);
+    ok(lines.length > 0 && lines.filter(x => /^\[plugin\]/.test(x)).length === lines.filter(x => !/^\s*$/.test(x) && /plugin/.test(x)).length, 'every diagnostic line is prefixed with [plugin]');
+    /* a failing preview operation is named and does not stop the run */
+    const ol2 = console.log, l2 = []; console.log = (...a) => { l2.push(a.join(' ')) };
+    let fd2; try { fd2 = await runPlugin({ noDetach: true }, sent) } finally { console.log = ol2 }
+    ok(last(fd2).type === 'done', 'a preview run where detachInstance is missing still finishes');
+    ok(last(fd2).notes.some(n => /motion preview item/.test(n) && /detachInstance|open-dialog|Button/.test(n)) || l2.some(x => /detachInstance/.test(x)), 'the missing method is reported by name: ' + l2.filter(x => /detachInstance/.test(x)));
+  }
   ok(!f1.__messages.some(m => m.type === 'error'), 'zero runtime errors reported');
   finish();
 })().catch(e => { console.log('  FAIL crashed: ' + (e && e.stack || e)); failed++; total++; finish() });

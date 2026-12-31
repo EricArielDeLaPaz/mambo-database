@@ -146,6 +146,17 @@ async function loadExisting(ctx) {
   });
 }
 /* ---------- Breakpoint collection: Mobile, Tablet and Desktop modes for components that adapt to the frame they sit in ---------- */
+/* Figma's plugin sandbox only has console.log, info, warn, error, assert and clear. Every diagnostic list goes through here:
+   one header line plus one line per row, all prefixed [plugin] so a DevTools filter on [plugin] shows the whole breakdown. */
+function logPluginIssues(title, rows, max) {
+  const list = Array.isArray(rows) ? rows : [], cap = max || 25;
+  const fmt = r => { try { return Object.keys(r || {}).map(k => k + '=' + (typeof r[k] === 'string' ? r[k] : JSON.stringify(r[k]))).join(' ').slice(0, 300) } catch (e) { return String(r).slice(0, 300) } };
+  try {
+    console.warn('[plugin] ' + title);
+    list.slice(0, cap).forEach((r, i) => console.warn('[plugin]   ' + (i + 1) + '. ' + fmt(r)));
+    if (list.length > cap) console.warn('[plugin]   ... and ' + (list.length - cap) + ' more');
+  } catch (e) { /* logging must never stop a run */ }
+}
 const DEFAULT_BREAKPOINTS = {
   modes: ['Mobile', 'Tablet', 'Desktop'], strings: { 'breakpoint/name': ['Mobile', 'Tablet', 'Desktop'] },
   floats: { 'breakpoint/width': { values: [390, 768, 1440], scope: 'WIDTH_HEIGHT' }, 'breakpoint/padding-x': { values: [16, 24, 32], scope: 'GAP' }, 'breakpoint/gap': { values: [12, 16, 24], scope: 'GAP' }, 'breakpoint/nav-height': { values: [56, 64, 72], scope: 'WIDTH_HEIGHT' } },
@@ -262,7 +273,7 @@ async function buildAnimationStyles(pack, ctx) {
     }
   }
   if (skipped.length) {
-    console.log('[plugin] ' + skipped.length + ' animation style(s) skipped:'); console.table(skipped);
+    logPluginIssues(skipped.length + ' animation style(s) skipped:', skipped);
     ctx.notes.add(`${skipped.length} animation style${skipped.length === 1 ? ' was' : 's were'} skipped (${skipped[0].style}: ${skipped[0].reason}). Details are in the Figma console under [plugin].`);
   }
 }
@@ -675,7 +686,7 @@ async function wirePrototype(pack, ctx) {
   ctx.stats.reactions = reactions; ctx.stats.wiredSets = sets; ctx.stats.wiredList = notes;
   ctx.stats.wireMs = Math.round((ms.roles.find(r => r.role === 'interactive') || { ms: 150 }).ms);
   if (skipped.length) {
-    console.log('[plugin] ' + skipped.length + ' prototype binding(s) skipped:'); console.table(skipped);
+    logPluginIssues(skipped.length + ' prototype binding(s) skipped:', skipped);
     ctx.notes.add(`${skipped.length} prototype binding${skipped.length === 1 ? ' was' : 's were'} skipped (${skipped[0].set}: ${skipped[0].reason}). Details are in the Figma console under [plugin].`);
   }
 }
@@ -892,8 +903,8 @@ async function buildMotionPreview(pack, ctx, mo, root) {
   const prow = wrapRow(ctx, pv, 'preview-row', 16);
   const style = async (node, styleName) => {
     const st = ctx.animStyles && ctx.animStyles.get(styleName); if (!st) return;
-    if (typeof node.applyAnimationStyle !== 'function') { issues.push({ node: node.name, reason: 'applyAnimationStyle is not available on this node' }); return }
-    try { await node.applyAnimationStyle(st.id, { type: 'CUSTOM' }); ctx.stats.styledNodes = (ctx.stats.styledNodes || 0) + 1 } catch (e) { issues.push({ node: node.name, reason: String(e && e.message || e).slice(0, 160) }) }
+    if (typeof node.applyAnimationStyle !== 'function') { issues.push({ item: node.name, node: node.name, method: 'applyAnimationStyle', reason: 'is not available on this node' }); return }
+    try { await node.applyAnimationStyle(st.id, { type: 'CUSTOM' }); ctx.stats.styledNodes = (ctx.stats.styledNodes || 0) + 1 } catch (e) { issues.push({ item: node.name, node: node.name, method: 'applyAnimationStyle', reason: String(e && e.message || e).slice(0, 160) }) }
   };
   const seen = new Set();
   for (const it of ctx.preview) {
@@ -903,25 +914,38 @@ async function buildMotionPreview(pack, ctx, mo, root) {
     if (!seen.has(it.set) && PREVIEW_STYLE[it.set]) await style(cell, PREVIEW_STYLE[it.set]);
     seen.add(it.set);
   }
-  /* a dialog that opens as an overlay from a button and closes from its own buttons */
+  /* a dialog that opens as an overlay from a button and closes from its own buttons. Each operation is checked and guarded on its own,
+     so one failure names the item, the method and the message and the rest of the preview still gets built. */
+  const fail = (node, method, e) => issues.push({ item: node && node.name || String(node), node: node && node.name || String(node), method, reason: String(e && e.message || e).slice(0, 160) });
+  const has = (node, method) => !!node && typeof node[method] === 'function';
+  const guard = async (node, method, fn) => { if (!has(node, method)) { fail(node, method, 'is not available on this node'); return null } try { return { v: await fn() } } catch (e) { fail(node, method, e); return null } };
   const dlg = ctx.instance('Dialog', 'Variant=Default'), trigBtn = ctx.instance('Button', 'Variant=Primary, State=Default');
-  if (dlg && trigBtn && ctx.pages.Overview && typeof trigBtn.detachInstance === 'function') {
+  if (dlg && trigBtn && ctx.pages.Overview) {
+    const open = timingFor(pack, ms, 'Dialog', 'enter'), page = ctx.pages.Overview;
+    let ov = null, btn = null, cell = null;
     try {
-      const open = timingFor(pack, ms, 'Dialog', 'enter'), page = ctx.pages.Overview;
-      const ov = figma.createFrame(); ov.name = 'dialog-overlay'; ov.setPluginData('mambo', 'overview'); auto(ov, 'VERTICAL', { cross: 'MIN' }); noFill(ov); page.appendChild(ov); ov.appendChild(dlg);
+      ov = figma.createFrame(); ov.name = 'dialog-overlay'; ov.setPluginData('mambo', 'overview'); auto(ov, 'VERTICAL', { cross: 'MIN' }); noFill(ov); page.appendChild(ov); ov.appendChild(dlg);
       ov.x = root.x + root.width + 96; ov.y = root.y;
-      ov.overlayPositionType = 'CENTER'; ov.overlayBackground = { type: 'SOLID_COLOR', color: { r: 0, g: 0, b: 0, a: 0.4 } }; ov.overlayBackgroundInteraction = 'CLOSE_ON_CLICK_OUTSIDE';
-      const btn = trigBtn.detachInstance(); btn.name = 'open-dialog'; const l = btn.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = 'Open dialog';
-      const cell = box(ctx, prow, 'preview-cell-Dialog', 'VERTICAL', 8, 12); cell.appendChild(btn); await put(ctx, cell, 'Dialog: click to open, click Cancel, the close icon or outside to close', 'caption', 'color/text/secondary', 'preview-caption');
-      await btn.setReactionsAsync([{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: ov.id, navigation: 'OVERLAY', transition: { type: 'DISSOLVE', easing: { type: 'CUSTOM_CUBIC_BEZIER', easingFunctionCubicBezier: { x1: open.bezier[0], y1: open.bezier[1], x2: open.bezier[2], y2: open.bezier[3] } }, duration: open.seconds }, preserveScrollPosition: false }] }]);
-      const closers = dlg.findAll(x => x.name === 'close' || (x.parent && x.parent.name === 'actions'));
-      for (const c of closers) await c.setReactionsAsync([{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'CLOSE' }] }]);
-      ctx.stats.overlays = 1; ctx.stats.reactions = (ctx.stats.reactions || 0) + 1 + closers.length;
-      await style(cell, 'Motion/Overlay/Modal Enter'); await style(ov, 'Motion/Overlay/Modal Enter');
-    } catch (e) { issues.push({ node: 'dialog-overlay', reason: String(e && e.message || e).slice(0, 160) }) }
-  }
+    } catch (e) { fail(ov || { name: 'dialog-overlay' }, 'createFrame/appendChild', e); ov = null }
+    if (ov) {
+      try { ov.overlayPositionType = 'CENTER'; ov.overlayBackground = { type: 'SOLID_COLOR', color: { r: 0, g: 0, b: 0, a: 0.4 } }; ov.overlayBackgroundInteraction = 'CLOSE_ON_CLICK_OUTSIDE' } catch (e) { fail(ov, 'overlay settings', e) }
+      const det = await guard(trigBtn, 'detachInstance', () => trigBtn.detachInstance());
+      btn = det && det.v;
+      if (btn) {
+        try { btn.name = 'open-dialog'; const l = btn.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = 'Open dialog' } catch (e) { fail(btn, 'label', e) }
+        try { cell = box(ctx, prow, 'preview-cell-Dialog', 'VERTICAL', 8, 12); cell.appendChild(btn); await put(ctx, cell, 'Dialog: click to open, click Cancel, the close icon or outside to close', 'caption', 'color/text/secondary', 'preview-caption') } catch (e) { fail(btn, 'cell', e) }
+        const r = await guard(btn, 'setReactionsAsync', () => btn.setReactionsAsync([{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: ov.id, navigation: 'OVERLAY', transition: { type: 'DISSOLVE', easing: { type: 'CUSTOM_CUBIC_BEZIER', easingFunctionCubicBezier: { x1: open.bezier[0], y1: open.bezier[1], x2: open.bezier[2], y2: open.bezier[3] } }, duration: open.seconds }, preserveScrollPosition: false }] }]));
+        if (r) { ctx.stats.overlays = 1; ctx.stats.reactions = (ctx.stats.reactions || 0) + 1 }
+      }
+      /* closing only makes sense when the open reaction exists */
+      const closers = ctx.stats.overlays && has(dlg, 'findAll') ? dlg.findAll(x => x.name === 'close' || (x.parent && x.parent.name === 'actions')) : [];
+      for (const c of closers) { const r = await guard(c, 'setReactionsAsync', () => c.setReactionsAsync([{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'CLOSE' }] }])); if (r) ctx.stats.reactions = (ctx.stats.reactions || 0) + 1 }
+      if (cell) await style(cell, 'Motion/Overlay/Modal Enter');
+      await style(ov, 'Motion/Overlay/Modal Enter');
+    }
+  } else if (dlg && trigBtn) { /* no Overview page to hang the overlay on */ }
   if (issues.length) {
-    console.log('[plugin] ' + issues.length + ' motion preview item(s) skipped:'); console.table(issues);
+    logPluginIssues(issues.length + ' motion preview item(s) skipped:', issues);
     ctx.notes.add(`${issues.length} motion preview item${issues.length === 1 ? ' was' : 's were'} skipped (${issues[0].node}: ${issues[0].reason}). Details are in the Figma console under [plugin].`);
   }
 }
@@ -1068,15 +1092,13 @@ async function runLegacy(pack, ctx) {
 /* Missing icons and swap problems are reported once, after the components are built. */
 function reportBreakpoint(ctx) {
   if (!ctx.bpIssues.length) return;
-  console.log(`[plugin] ${ctx.bpIssues.length} breakpoint binding issue(s):`); console.table(ctx.bpIssues);
+  logPluginIssues(`${ctx.bpIssues.length} breakpoint binding issue(s):`, ctx.bpIssues);
   ctx.notes.add(`${ctx.bpIssues.length} breakpoint setting${ctx.bpIssues.length === 1 ? ' was' : 's were'} skipped (${ctx.bpIssues[0].node}: ${ctx.bpIssues[0].reason}). Details are in the Figma console under [plugin].`);
 }
 function reportIconNeeds(ctx) {
   const needed = [...ctx.iconNeeded.values()].map(x => ({ slot: x.slot, size: x.size, components: [...x.used].filter(Boolean).join(', ') }));
   if (needed.length || ctx.iconIssues.length) {
-    console.log(`[plugin] ${needed.length} icon placeholder(s) in use, ${ctx.iconIssues.length} icon swap issue(s):`);
-    if (needed.length) console.table(needed);
-    if (ctx.iconIssues.length) console.table(ctx.iconIssues);
+    logPluginIssues(`${needed.length} icon placeholder(s) in use, ${ctx.iconIssues.length} icon swap issue(s):`, needed.concat(ctx.iconIssues));
   }
   ctx.stats.iconPlaceholders = needed.length;
   if (needed.length) ctx.notes.add(`Icon Needed placeholders are in use for: ${needed.map(x => `${x.slot} ${x.size}px (${x.components})`).join(', ')}. Add these icons in Mambo Database and import again, or swap each instance.`);
@@ -1130,7 +1152,7 @@ async function run(msg) {
   if (s.reactions) report.push(`Prototype: ${s.reactions} reactions wired across ${s.wiredSets} component set${s.wiredSets === 1 ? '' : 's'}${s.overlays ? ' and a dialog overlay' : ''}. ${(s.wiredList || []).join(', ')}.`);
   if (s.overview) report.push('Colors, type, shadows, spacing, radii and the motion and prototype spec on the Overview page.');
   if (ctx.issues.length) {
-    console.log('[plugin] ' + ctx.issues.length + ' variable scope issue(s):'); console.table(ctx.issues);
+    logPluginIssues(ctx.issues.length + ' variable scope issue(s):', ctx.issues);
     const names = ctx.issues.slice(0, 3).map(x => x.name).join(', ');
     ctx.notes.add(`${ctx.issues.length} variable scope${ctx.issues.length === 1 ? ' was' : 's were'} refused or adjusted (${names}${ctx.issues.length > 3 ? ', and ' + (ctx.issues.length - 3) + ' more' : ''}). Details are in the Figma console under [plugin].`);
   }

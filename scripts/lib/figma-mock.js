@@ -245,7 +245,7 @@ function createFigma(opts = {}) {
       own.appliedAnimation = styleId; hit('applyAnimationStyle');
     });
     Object.defineProperty(n, 'appliedAnimationStyleId', { get: () => own.appliedAnimation || null, enumerable: false });
-    def('detachInstance', () => { if (own.type !== 'INSTANCE') fail('detachInstance is only available on instances, not ' + own.type); own.type = 'FRAME'; own.mainComponent = null; hit('detachInstance'); return n });
+    if (!o.noDetach) def('detachInstance', () => { if (own.type !== 'INSTANCE') fail('detachInstance is only available on instances, not ' + own.type); own.type = 'FRAME'; own.mainComponent = null; hit('detachInstance'); return n });
     def('setVectorNetworkAsync', async vn => { if (type !== 'VECTOR') fail('setVectorNetworkAsync on ' + type); own.vectorNetwork = vn });
     Object.defineProperty(n, '__own', { value: own, enumerable: false });
     if (type === 'COMPONENT' || type === 'COMPONENT_SET') { /* description is writable */ }
@@ -356,4 +356,10 @@ function createFigma(opts = {}) {
   return figma;
 }
 const walk = (n, f) => { f(n); n.children.forEach(c => walk(c, f)) };
-module.exports = { createFigma, walk };
+/* Figma's plugin main thread has only these console methods (see @figma/plugin-typings). Anything else, console.table included,
+   is undefined there and throws "not a function". Output is forwarded to whatever console.log is at call time, so tests can capture it. */
+function sandboxConsole() {
+  const out = (...a) => console.log(...a);
+  return { log: out, info: out, warn: out, error: out, assert: (c, ...a) => { if (!c) out('Assertion failed:', ...a) }, clear: () => { } };
+}
+module.exports = { createFigma, walk, sandboxConsole };
