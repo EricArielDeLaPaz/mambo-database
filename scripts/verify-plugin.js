@@ -6,6 +6,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const { loadSite } = require('./lib/site-sandbox.js'), { createFigma, walk, sandboxConsole } = require('./lib/figma-mock.js'), figmaConsole = sandboxConsole();
 const root = path.join(__dirname, '..'), P = (...a) => path.join(root, ...a);
 let total = 0, failed = 0;
+const mcOf = i => i.__own.mainComponent; /* test-side peek at the main component, the plugin itself must use getMainComponentAsync */
 const head = t => console.log('\n' + t), ok = (c, m) => { total++; if (!c) { failed++; console.log('  FAIL ' + m) } return !!c }, note = m => console.log('  ' + m);
 
 const { run, ctx: site } = loadSite();
@@ -279,7 +280,7 @@ const ui = makeUi();
     chk('node.children = x', 'box.children = []', /no setter for property children/);
     chk('node.boundVariables = x', 'box.boundVariables = {}', /no setter for property boundVariables/);
     chk('node.id and node.type', "box.id = 'x'", /no setter for property id/); chk('node.type = x', "box.type = 'TEXT'", /no setter for property type/);
-    chk('figma.currentPage = page', 'f.currentPage = box', /no setter for property currentPage/);
+    chk('figma.currentPage = page', 'f.currentPage = box', /dynamic-page.*setCurrentPageAsync/);
     chk('a made-up property on a node', 'box.codeSyntax = {}', /not extensible|Cannot add property/);
     chk('FILL before append', "const n = f.createFrame(); n.layoutSizingHorizontal = 'FILL'", /Auto Layout parent/);
     chk('FILL inside a non-Auto-Layout parent', "const p = f.createFrame(), n = f.createFrame(); p.appendChild(n); n.layoutSizingHorizontal = 'FILL'", /Auto Layout parent/);
@@ -594,11 +595,11 @@ const ui = makeUi();
     const [fr, logsR] = await quiet(() => runPlugin({}, mk(FULL))), mr = last(fr);
     ok(mr.type === 'done' && !fr.root.findOne(n => /^Icon Needed/.test(n.name)) && !logsR.some(x => /icon placeholder/.test(x)), 'real icons present: no placeholder components and no placeholder log');
     const ch = inst(fr, 'Select', 'chevron'), ck = inst(fr, 'Checkbox', 'check'), mn = inst(fr, 'Navbar', 'menu icon'), cl = inst(fr, 'Dialog', 'close'), al = inst(fr, 'Alert', 'icon');
-    ok(ch.length === 4 && ch.every(i => i.mainComponent.name === 'icons/lucide-chevron-down' && i.width === 16 && i.height === 16), 'Select chevron is the real chevron-down at 16x16');
-    ok(ck.length > 0 && ck.every(i => i.mainComponent.name === 'icons/lucide-check' && i.width === 16 && i.height === 16), 'Checkbox check is the real check at 16x16');
-    ok(mn.length === 2 && mn.every(m => m.mainComponent.name === 'icons/lucide-menu') && mn[0].mainComponent.name === 'icons/lucide-menu' && mn[0].width === 24 && mn[0].height === 24, 'Mobile Navbar hamburger is the real menu icon at 24x24');
-    ok(cl.length === 2 && cl.every(i => i.mainComponent.name === 'icons/lucide-x' && i.width === 20), 'Dialog close resolves the x alias at 20x20');
-    ok(al.length === 4 && al.filter(i => i.mainComponent.name === 'icons/lucide-info').length === 2 && al.filter(i => i.mainComponent.name === 'icons/lucide-alert-triangle').length === 2 && al.every(i => i.width === 20), 'Alert uses info for Success and Info, and the alert-triangle alias for Warning and Danger');
+    ok(ch.length === 4 && ch.every(i => mcOf(i).name === 'icons/lucide-chevron-down' && i.width === 16 && i.height === 16), 'Select chevron is the real chevron-down at 16x16');
+    ok(ck.length > 0 && ck.every(i => mcOf(i).name === 'icons/lucide-check' && i.width === 16 && i.height === 16), 'Checkbox check is the real check at 16x16');
+    ok(mn.length === 2 && mn.every(m => mcOf(m).name === 'icons/lucide-menu') && mcOf(mn[0]).name === 'icons/lucide-menu' && mn[0].width === 24 && mn[0].height === 24, 'Mobile Navbar hamburger is the real menu icon at 24x24');
+    ok(cl.length === 2 && cl.every(i => mcOf(i).name === 'icons/lucide-x' && i.width === 20), 'Dialog close resolves the x alias at 20x20');
+    ok(al.length === 4 && al.filter(i => mcOf(i).name === 'icons/lucide-info').length === 2 && al.filter(i => mcOf(i).name === 'icons/lucide-alert-triangle').length === 2 && al.every(i => i.width === 20), 'Alert uses info for Success and Info, and the alert-triangle alias for Warning and Danger');
     ok([...ch, ...ck, ...mn, ...cl, ...al].every(i => i.targetAspectRatio && i.targetAspectRatio.x === i.targetAspectRatio.y), 'icon instances keep a locked square aspect ratio');
     const danger = al.find(i => i.parent.name.includes('Danger')), vecs = danger.findAll(x => x.type === 'VECTOR');
     ok(vecs.length > 0 && vecs.every(v => v.strokes.length === 0 || (v.strokes[0].boundVariables && v.strokes[0].boundVariables.color)), 'icon strokes are bound to the alert icon color variable');
@@ -616,7 +617,7 @@ const ui = makeUi();
     const p0 = ph.find(x => x.name === 'Icon Needed / menu');
     ok(p0.dashPattern.length > 0 && p0.strokes.length === 1 && p0.fills.length === 1 && p0.clipsContent === true && p0.findOne(t => t.type === 'TEXT' && t.characters === 'Icon Needed'), 'placeholder has a dashed border, a tint, clipping and an Icon Needed label');
     ok(p0.description === "Missing required icon 'menu' (24px). Add an icon in Mambo Database and re-import, or swap this instance.", 'placeholder description: ' + p0.description);
-    ok(inst(fe, 'Select', 'chevron').length === 4 && inst(fe, 'Select', 'chevron').every(i => i.mainComponent === ph.find(x => x.name === 'Icon Needed / chevron-down') && i.width === 16), 'all four Select variants share one 16px placeholder');
+    ok(inst(fe, 'Select', 'chevron').length === 4 && inst(fe, 'Select', 'chevron').every(i => mcOf(i) === ph.find(x => x.name === 'Icon Needed / chevron-down') && i.width === 16), 'all four Select variants share one 16px placeholder');
     ok(logsE.filter(x => /icon placeholder\(s\) in use/.test(x)).length === 1 && me.notes.filter(x => /Icon Needed placeholders are in use for: /.test(x)).length === 1 && /menu 24px \(Navbar\)/.test(me.notes.join(' ')), 'missing icons are reported once in the summary and once in the console');
     ok(/7 Icon Needed placeholders/.test(me.report.join(' ')), 'report line counts placeholders: ' + me.report.filter(x => /Component icons/.test(x)));
     const swapKey = Object.keys(setOf(fe, 'Select').componentPropertyDefinitions)[0];
@@ -624,7 +625,7 @@ const ui = makeUi();
 
     /* partial: only some present */
     const [fp] = await quiet(() => runPlugin({}, mk(['lucide-hamburger', 'lucide-caret-down']))), mp = last(fp);
-    ok(inst(fp, 'Navbar', 'menu icon')[0].mainComponent.name === 'icons/lucide-hamburger' && inst(fp, 'Select', 'chevron')[0].mainComponent.name === 'icons/lucide-caret-down' && fp.root.findAll(n => n.type === 'COMPONENT' && /^Icon Needed \//.test(n.name)).length === 5, 'aliases hamburger and caret-down are used, the other five slots get placeholders');
+    ok(mcOf(inst(fp, 'Navbar', 'menu icon')[0]).name === 'icons/lucide-hamburger' && mcOf(inst(fp, 'Select', 'chevron')[0]).name === 'icons/lucide-caret-down' && fp.root.findAll(n => n.type === 'COMPONENT' && /^Icon Needed \//.test(n.name)).length === 5, 'aliases hamburger and caret-down are used, the other five slots get placeholders');
 
     /* sizes come from the manifest, older manifests fall back */
     const [fs20] = await quiet(() => runPlugin({}, mk(FULL, m => { m.pack.data.manifest.iconRequirements.find(r => r.component === 'Select').slots[0].size = 20 })));
@@ -634,12 +635,12 @@ const ui = makeUi();
 
     /* components only, icons already on the Icons page */
     await quiet(async () => { const m2 = JSON.parse(JSON.stringify(mk(FULL))); m2.options.icons = false; m2.options.variables = false; await fr.ui.onmessage(m2) });
-    ok(last(fr).type === 'done' && inst(fr, 'Select', 'chevron').every(i => i.mainComponent.name === 'icons/lucide-chevron-down'), 'a components-only run reuses icons already on the Icons page');
+    ok(last(fr).type === 'done' && inst(fr, 'Select', 'chevron').every(i => mcOf(i).name === 'icons/lucide-chevron-down'), 'a components-only run reuses icons already on the Icons page');
 
     /* the mock rejects what Figma rejects */
     const rejects = (fn, why) => { let e = null; try { fn() } catch (x) { e = x } ok(!!e, 'mock rejects ' + why) };
     const sel = setOf(fr, 'Select'), variant = sel.children[0];
-    rejects(() => variant.addComponentProperty('X', 'INSTANCE_SWAP', ch[0].mainComponent.id), 'a property added to a variant');
+    rejects(() => variant.addComponentProperty('X', 'INSTANCE_SWAP', mcOf(ch[0]).id), 'a property added to a variant');
     rejects(() => sel.addComponentProperty('X', 'INSTANCE_SWAP', 'nope'), 'an INSTANCE_SWAP default that is not a component');
     rejects(() => { ch[0].componentPropertyReferences = { mainComponent: 'Missing#1:0' } }, 'a reference to an unknown property');
     rejects(() => { ch[0].componentPropertyReferences = { characters: key } }, 'a characters reference to an INSTANCE_SWAP property');
@@ -731,7 +732,7 @@ const ui = makeUi();
     ok(pv && fr3.every(Boolean), 'the Overview has frames named Mobile 390px, Tablet 768px and Desktop 1440px');
     ok(fr3.every((fr, i) => fr.explicitModes && fr.explicitModes[bcol.id] === mid(['Mobile', 'Tablet', 'Desktop'][i])), 'each preview frame has its own explicit Breakpoint mode');
     ok(fr3.every(fr => fr.boundVariables.width && fr.boundVariables.width.id === byN('breakpoint/width').id) && fr3[0].width === 390 && fr3[1].width === 768 && fr3[2].width === 1440, 'preview frame widths are bound to breakpoint/width and are 390, 768, 1440');
-    ok(fr3.every(fr => fr.findAll(n => n.type === 'INSTANCE' && n.mainComponent && n.mainComponent.parent && n.mainComponent.parent.name === 'Navbar').length === 1 && fr.findAll(n => n.type === 'INSTANCE' && n.mainComponent && n.mainComponent.parent && n.mainComponent.parent.name === 'Button').length >= 1), 'every preview frame holds live Navbar and Button instances');
+    ok(fr3.every(fr => fr.findAll(n => n.type === 'INSTANCE' && mcOf(n) && mcOf(n).parent && mcOf(n).parent.name === 'Navbar').length === 1 && fr.findAll(n => n.type === 'INSTANCE' && mcOf(n) && mcOf(n).parent && mcOf(n).parent.name === 'Button').length >= 1), 'every preview frame holds live Navbar and Button instances');
     ok(fr3.every(fr => fr.parent === fr3[0].parent) && fr3[0].parent.layoutMode === 'HORIZONTAL' && fr3.map(fr => fr3[0].parent.children.indexOf(fr)).join() === '0,1,2', 'the three frames sit side by side');
     ok(/Breakpoint: 3 modes, 10 variables, \d+ responsive bindings, 3 responsive preview frames/.test(last(f1).report.join(' ')), 'report line: ' + last(f1).report.filter(x => /Breakpoint/.test(x)));
     /* reuse and idempotence */
@@ -749,7 +750,7 @@ const ui = makeUi();
     const aliased = fbp.root.findAll(n => n.type === 'INSTANCE' && n.__own && n.__own.propsSet && n.__own.propsSet.Breakpoint);
     ok(!cardM || (aliased.length === 3 && aliased.every(i => i.__own.propsSet.Breakpoint.type === 'VARIABLE_ALIAS')), 'preview instances take Breakpoint through setProperties with a VariableAlias: ' + aliased.length);
     /* the mock rejects what Figma rejects */
-    const nameV = byN('breakpoint/name'), widthV = byN('breakpoint/width'), anInst = f1.root.findOne(n => n.type === 'INSTANCE' && n.mainComponent && n.mainComponent.parent && n.mainComponent.parent.name === 'Button');
+    const nameV = byN('breakpoint/name'), widthV = byN('breakpoint/width'), anInst = f1.root.findOne(n => n.type === 'INSTANCE' && mcOf(n) && mcOf(n).parent && mcOf(n).parent.name === 'Button');
     const thr = (fn, why) => { let e = null; try { fn() } catch (x) { e = x } ok(!!e, 'mock rejects ' + why) };
     thr(() => anInst.setProperties({ Nope: 'x' }), 'setProperties with an unknown property');
     thr(() => anInst.setProperties({ Variant: 'Nope' }), 'setProperties with a value the property does not have');
@@ -781,6 +782,33 @@ const ui = makeUi();
     let fd2; try { fd2 = await runPlugin({ noDetach: true }, sent) } finally { console.log = ol2 }
     ok(last(fd2).type === 'done', 'a preview run where detachInstance is missing still finishes');
     ok(last(fd2).notes.some(n => /motion preview item/.test(n) && /detachInstance|open-dialog|Button/.test(n)) || l2.some(x => /detachInstance/.test(x)), 'the missing method is reported by name: ' + l2.filter(x => /detachInstance/.test(x)));
+  }
+
+  head('12d. documentAccess dynamic-page: no synchronous document APIs');
+  {
+    const src2 = fs.readFileSync(P('figma-plugin', 'code.js'), 'utf8'), bare2 = src2.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    const banned = [[/\.mainComponent\b/, 'instance.mainComponent'], [/\bgetNodeById\(/, 'getNodeById'], [/\bgetStyleById\(/, 'getStyleById'], [/\bgetLocal(Paint|Text|Effect|Grid)Styles\(/, 'getLocal*Styles'], [/\bgetLocalCustomAnimationStyles\(/, 'getLocalCustomAnimationStyles'], [/\bgetVariableById\(/, 'getVariableById'], [/\bgetVariableCollectionById\(/, 'getVariableCollectionById'], [/\bgetLocalVariables\(/, 'getLocalVariables'], [/\bgetLocalVariableCollections\(/, 'getLocalVariableCollections'], [/\bcurrentPage\s*=[^=]/, 'currentPage ='], [/\b(fill|stroke|text|effect|grid)StyleId\s*=[^=]/, 'sync *StyleId ='], [/figma\.root\.(findAll|findOne|findChild|findAllWithCriteria)\b/, 'figma.root.find*']];
+    banned.forEach(([re, name]) => ok(!re.test(bare2), 'code.js has zero ' + name + ' calls'));
+    ok(/getMainComponentAsync\(\)/.test(bare2), 'code.js reads main components with getMainComponentAsync');
+    const fd = createFigma(), comp = fd.createComponent(), ins = comp.createInstance(), trap = (fn, re, why) => { let e = null; try { fn() } catch (x) { e = x } ok(!!e && re.test(e.message), 'mock traps ' + why + (e ? '' : ': it did not throw')) };
+    trap(() => ins.mainComponent, /^in get_mainComponent: Cannot call with documentAccess: dynamic-page\. Use node\.getMainComponentAsync instead\.$/, 'instance.mainComponent with Figma\'s exact message');
+    ok((await ins.getMainComponentAsync()) === comp, 'getMainComponentAsync returns the underlying component');
+    trap(() => fd.getNodeById('1:1'), /getNodeById.*getNodeByIdAsync/, 'figma.getNodeById');
+    trap(() => fd.getStyleById('S:1'), /getStyleById.*getStyleByIdAsync/, 'figma.getStyleById');
+    ['getLocalPaintStyles', 'getLocalTextStyles', 'getLocalEffectStyles', 'getLocalGridStyles'].forEach(k => trap(() => fd[k](), new RegExp(k + '.*' + k + 'Async'), 'figma.' + k));
+    trap(() => fd.getLocalCustomAnimationStyles(), /getLocalCustomAnimationStylesAsync/, 'figma.getLocalCustomAnimationStyles');
+    trap(() => fd.variables.getVariableById('V:1'), /getVariableByIdAsync/, 'variables.getVariableById');
+    trap(() => fd.variables.getVariableCollectionById('C:1'), /getVariableCollectionByIdAsync/, 'variables.getVariableCollectionById');
+    trap(() => fd.variables.getLocalVariables(), /getLocalVariablesAsync/, 'variables.getLocalVariables');
+    trap(() => fd.variables.getLocalVariableCollections(), /getLocalVariableCollectionsAsync/, 'variables.getLocalVariableCollections');
+    trap(() => { fd.currentPage = fd.root.children[0] }, /set_currentPage.*setCurrentPageAsync/, 'figma.currentPage = page');
+    ['fillStyleId', 'strokeStyleId', 'textStyleId', 'effectStyleId', 'gridStyleId'].forEach(k => trap(() => { 'use strict'; fd.createFrame()[k] = 'S:1' }, /./, 'a synchronous ' + k + ' assignment'));
+    /* root searches are only blocked while the plugin's own handler runs, and only until every page is loaded */
+    const fr2 = createFigma(); let rootErr = null, afterLoad = null;
+    fr2.ui.onmessage = async () => { try { fr2.root.findAll(() => true) } catch (e) { rootErr = e } await fr2.loadAllPagesAsync(); try { fr2.root.findAll(() => true); afterLoad = 'ok' } catch (e) { afterLoad = e.message } };
+    await fr2.ui.onmessage({});
+    ok(rootErr && /loadAllPagesAsync/.test(rootErr.message) && afterLoad === 'ok', 'mock traps figma.root.findAll inside the plugin until loadAllPagesAsync has run');
+    ok(!fd.root.findAll || fd.root.findAll(() => true).length >= 0, 'tests outside the plugin handler can still search the root');
   }
   ok(!f1.__messages.some(m => m.type === 'error'), 'zero runtime errors reported');
   finish();

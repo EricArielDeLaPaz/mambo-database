@@ -68,6 +68,9 @@ function createFigma(opts = {}) {
   /* nodes. Like Figma's runtime: some properties are read-only (assigning throws "no setter for property"),
      unknown properties cannot be added, and FILL sizing needs an Auto Layout parent. */
   const byId = new Map();
+  /* documentAccess: dynamic-page. The synchronous getters below throw Figma's own wording. */
+  const dyn = { inPlugin: 0, allLoaded: false };
+  const dynFail = (api, use) => fail('in ' + api + ': Cannot call with documentAccess: dynamic-page. Use ' + use + ' instead.');
   const READONLY = ['id', 'type', 'parent', 'children', 'boundVariables', 'width', 'height', 'effectStyleId', 'textStyleId', 'fillStyleId', 'strokeStyleId', 'gridStyleId', 'vectorNetwork', 'mainComponent', 'variantGroupProperties', 'defaultVariant', 'removed'];
   const WRITABLE = { topLeftRadius: 0, topRightRadius: 0, bottomLeftRadius: 0, bottomRightRadius: 0, name: '', visible: true, locked: false, x: 0, y: 0, rotation: 0, opacity: 1, blendMode: 'PASS_THROUGH', clipsContent: true, layoutMode: 'NONE', layoutWrap: 'NO_WRAP', primaryAxisSizingMode: 'AUTO', counterAxisSizingMode: 'AUTO', primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN', counterAxisAlignContent: 'AUTO', itemSpacing: 0, counterAxisSpacing: 0, paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0, minWidth: null, maxWidth: null, minHeight: null, maxHeight: null, layoutAlign: 'INHERIT', layoutGrow: 0, layoutPositioning: 'AUTO', strokeWeight: 1, strokeTopWeight: 1, strokeRightWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1, strokeAlign: 'INSIDE', dashPattern: [], overlayPositionType: 'MANUAL', overlayBackground: { type: 'NONE' }, overlayBackgroundInteraction: 'NONE', effects: [], constraints: { horizontal: 'MIN', vertical: 'MIN' }, description: '' };
   const TEXT_PROPS = { fontSize: 12, textAlignVertical: 'TOP', textAutoResize: 'WIDTH_AND_HEIGHT', lineHeight: { unit: 'AUTO' }, letterSpacing: { value: 0, unit: 'PIXELS' }, textAlignHorizontal: 'LEFT' };
@@ -103,7 +106,7 @@ function createFigma(opts = {}) {
   function node(type, extra) {
     const n = {}, own = { id: nid('N'), type, parent: null, children: [], boundVariables: {}, width: 100, height: 100, effectStyleId: '', textStyleId: '', fillStyleId: '', strokeStyleId: '', gridStyleId: '', vectorNetwork: { vertices: [], segments: [] }, removed: false };
     const pluginData = {}, explicitModes = {};
-    READONLY.forEach(k => Object.defineProperty(n, k, { get: () => { if (k === 'children' && type === 'PAGE' && own.pageNotReady && own.pageNotReady()) fail('Cannot read children of page "' + own.pageName() + '": it is not loaded. Call await page.loadAsync() first (documentAccess dynamic-page)'); return own[k] }, set: noSetter(k), enumerable: true, configurable: false }));
+    READONLY.forEach(k => Object.defineProperty(n, k, { get: () => { if (k === 'mainComponent' && own.type === 'INSTANCE') dynFail('get_mainComponent', 'node.getMainComponentAsync'); if (k === 'children' && type === 'PAGE' && own.pageNotReady && own.pageNotReady()) fail('Cannot read children of page "' + own.pageName() + '": it is not loaded. Call await page.loadAsync() first (documentAccess dynamic-page)'); return own[k] }, set: noSetter(k), enumerable: true, configurable: false }));
     const defaults = Object.assign({}, WRITABLE, extra || {});
     /* writable properties are plain; a few are validated */
     Object.keys(defaults).forEach(k => { let v = defaults[k]; Object.defineProperty(n, k, { get: () => v, set: x => { enumCheck(k, x, n, type); if (k === 'counterAxisSpacing' && n.layoutWrap !== 'WRAP') fail('counterAxisSpacing needs layoutWrap WRAP'); if (k === 'clipsContent' && !['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'].includes(type)) fail('clipsContent on ' + type); if (/^(itemSpacing|padding|counterAxisSpacing)/.test(k) && !['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'].includes(type)) fail(k + ' on ' + type); if (k === 'name' && typeof x !== 'string') fail('name must be a string'); if (/^(min|max)(Width|Height)$/.test(k) && x !== null) { if (!(typeof x === 'number' && isFinite(x) && x >= 0)) fail(k + ' must be null or a number >= 0'); const al = n.layoutMode !== 'NONE' && FRAMEY.includes(type), child = n.__own.parent && ['HORIZONTAL', 'VERTICAL'].includes(n.__own.parent.layoutMode); if (!al && !child) fail(k + ' only works on Auto Layout frames or children of Auto Layout (' + n.name + ')') } if (k === 'effects') checkEffects(x); if (k === 'constraints') { const C = ['MIN', 'MAX', 'CENTER', 'STRETCH', 'SCALE']; if (!x || !C.includes(x.horizontal) || !C.includes(x.vertical)) fail('constraints need horizontal and vertical of ' + C.join('|')) } if ((k === 'opacity') && !(x >= 0 && x <= 1)) fail('opacity must be 0..1'); if (/Radius$/.test(k) && !(typeof x === 'number' && x >= 0 && isFinite(x))) fail(k + ' must be a number >= 0'); if (/^(padding|itemSpacing|counterAxisSpacing|strokeWeight|stroke(Top|Right|Bottom|Left)Weight)/.test(k) && !(typeof x === 'number' && x >= 0 && isFinite(x))) fail(k + ' must be a finite number >= 0, got ' + x); if ((k === 'x' || k === 'y') && !isFinite(x)) fail(k + ' must be a number'); v = x }, enumerable: true, configurable: false }) });
@@ -123,8 +126,10 @@ function createFigma(opts = {}) {
     def('appendChild', c => { if (c.removed) fail('appendChild: node was removed'); if (c === n) fail('appendChild: node cannot hold itself'); if (c.type === 'PAGE' || c.type === 'DOCUMENT') fail('appendChild: bad child'); if (['TEXT', 'RECTANGLE', 'ELLIPSE', 'VECTOR'].includes(type)) fail('appendChild: ' + type + ' cannot have children'); const o = c.__own; if (type === 'PAGE' && own.pageNotReady && own.pageNotReady()) fail('Cannot add to page "' + own.pageName() + '": it is not loaded. Call await page.loadAsync() first'); if (o.parent) o.parent.__own.children.splice(o.parent.__own.children.indexOf(c), 1); o.parent = n; own.children.push(c) });
     def('insertChild', (i, c) => { if (!Number.isInteger(i) || i < 0 || i > own.children.length) fail('insertChild: index ' + i + ' is out of range 0..' + own.children.length); if (type === 'DOCUMENT' && c.type !== 'PAGE') fail('insertChild: the document only holds pages'); if (type !== 'DOCUMENT' && c.type === 'PAGE') fail('insertChild: bad child'); if (c.removed) fail('insertChild: node was removed'); const o = c.__own; let at = i; if (o.parent) { const sib = o.parent.__own.children, k = sib.indexOf(c); sib.splice(k, 1); if (o.parent === n && k < at) at-- } o.parent = n; own.children.splice(at, 0, c) });
     def('remove', () => { if (own.parent) own.parent.__own.children.splice(own.parent.__own.children.indexOf(n), 1); own.parent = null; const mark = x => { x.__own.removed = true; x.children.forEach(mark) }; mark(n); hit('remove') });
-    def('findAll', f => { const r = []; (function w(x) { x.children.forEach(c => { if (!f || f(c)) r.push(c); w(c) }) })(n); return r });
+    def('getMainComponentAsync', async () => { if (own.type !== 'INSTANCE') fail('getMainComponentAsync is only available on instances, not ' + own.type); return own.mainComponent });
+    def('findAll', f => { if (type === 'DOCUMENT' && dyn.inPlugin && !dyn.allLoaded) fail('findAll on the document: call await figma.loadAllPagesAsync() first (documentAccess dynamic-page)'); const r = []; (function w(x) { x.children.forEach(c => { if (!f || f(c)) r.push(c); w(c) }) })(n); return r });
     def('findOne', f => n.findAll(f)[0] || null);
+    if (type === 'DOCUMENT') def('findChild', f => { if (dyn.inPlugin && !dyn.allLoaded) fail('findChild on the document: call await figma.loadAllPagesAsync() first (documentAccess dynamic-page)'); return n.children.find(f) || null });
     def('setPluginData', (k, v) => { pluginData[k] = String(v) }); def('getPluginData', k => pluginData[k] || '');
     def('setBoundVariable', (field, v) => {
       if (field === 'cornerRadius') fail("setBoundVariable: 'cornerRadius' is not bindable, bind topLeftRadius, topRightRadius, bottomLeftRadius and bottomRightRadius");
@@ -319,7 +324,10 @@ function createFigma(opts = {}) {
   const figma = {
     ...motionApi, __animStyles: animStyles, __calls: calls, __loaded: loaded, __textStyles: textStyles, __effectStyles: effectStyles, __collections: collections, __variables: variables, __messages: [], __notifications: [], __closed: false,
     root, variables: variablesApi, __unloadPages() { pages.forEach(p => { if (p !== current) p.__own.unload() }) },
-    get currentPage() { return current }, set currentPage(v) { throw new TypeError('no setter for property currentPage') },
+    get currentPage() { return current }, set currentPage(v) { dynFail('set_currentPage', 'figma.setCurrentPageAsync') },
+    async loadAllPagesAsync() { dyn.allLoaded = true; for (const pg of pages) pg.loaded = true },
+    getNodeById() { dynFail('getNodeById', 'figma.getNodeByIdAsync') }, getStyleById() { dynFail('getStyleById', 'figma.getStyleByIdAsync') },
+    async getNodeByIdAsync(id) { let f = null; (function w(x) { if (x.id === id) f = x; else x.children && x.children.forEach(w) })(root); return f },
     async setCurrentPageAsync(p) { if (!pages.includes(p)) fail('setCurrentPageAsync: unknown page'); current = p; p.loaded = true },
     createPage() { const p = makePage('Page ' + (pages.length + 1)); attach(p); return p },
     showUI() { }, notify(m) { figma.__notifications.push(m) }, closePlugin() { figma.__closed = true },
@@ -351,8 +359,14 @@ function createFigma(opts = {}) {
     mixed: Symbol('mixed'),
   };
   /* the old synchronous accessors do not exist under dynamic-page access */
-  ['getLocalTextStyles', 'getLocalEffectStyles', 'getLocalPaintStyles'].forEach(k => { figma[k] = () => fail(k + ' is not available with documentAccess dynamic-page. Use ' + k.replace('Local', 'Local') + 'Async') });
-  variablesApi.getLocalVariableCollections = () => fail('use getLocalVariableCollectionsAsync'); variablesApi.getLocalVariables = () => fail('use getLocalVariablesAsync');
+  ['getLocalTextStyles', 'getLocalEffectStyles', 'getLocalPaintStyles', 'getLocalGridStyles'].forEach(k => { figma[k] = () => dynFail(k, 'figma.' + k + 'Async') });
+  figma.getLocalPaintStylesAsync = async () => []; figma.getLocalGridStylesAsync = async () => [];
+  const vApi = { getVariableById: 'getVariableByIdAsync', getVariableCollectionById: 'getVariableCollectionByIdAsync', getLocalVariables: 'getLocalVariablesAsync', getLocalVariableCollections: 'getLocalVariableCollectionsAsync' };
+  Object.keys(vApi).forEach(k => { variablesApi[k] = () => dynFail('variables.' + k, 'figma.variables.' + vApi[k]) });
+  variablesApi.getVariableByIdAsync = async id => variables.find(v => v.id === id) || null; variablesApi.getVariableCollectionByIdAsync = async id => collections.find(c => c.id === id) || null;
+  figma.getLocalCustomAnimationStyles = () => dynFail('getLocalCustomAnimationStyles', 'figma.getLocalCustomAnimationStylesAsync');
+  /* the plugin's message handler runs with the document traps armed; tests that read figma.root directly stay free to */
+  { let handler = null; figma.ui = { postMessage(m) { figma.__messages.push(m) }, get onmessage() { return handler }, set onmessage(fn) { handler = typeof fn === 'function' ? async (...a) => { dyn.inPlugin++; try { return await fn(...a) } finally { dyn.inPlugin-- } } : fn } } }
   return figma;
 }
 const walk = (n, f) => { f(n); n.children.forEach(c => walk(c, f)) };

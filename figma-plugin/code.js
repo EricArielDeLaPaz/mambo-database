@@ -887,7 +887,7 @@ async function buildResponsivePreview(pack, ctx, root) {
     if (btn) { body.appendChild(btn); const l = btn.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = mode + ' action' }
     /* component sets that carry an explicit Breakpoint property follow the frame's mode through a variable alias */
     if (nameVar) for (const inst of [nav, card, btn]) {
-      const sp = inst && inst.mainComponent && inst.mainComponent.parent;
+      const mainC = inst && typeof inst.getMainComponentAsync === 'function' ? await inst.getMainComponentAsync() : null, sp = mainC && mainC.parent;
       if (!sp || sp.type !== 'COMPONENT_SET' || !sp.variantGroupProperties || !sp.variantGroupProperties.Breakpoint) continue;
       try { inst.setProperties({ Breakpoint: figma.variables.createVariableAlias(nameVar) }); ctx.stats.bpAliasProps = (ctx.stats.bpAliasProps || 0) + 1 } catch (e) { issues.push({ node: inst.name, reason: String(e && e.message || e).slice(0, 160) }) }
     }
