@@ -1162,3 +1162,12 @@ body.resizing{cursor:col-resize;user-select:none}
 
 .icbar{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin:12px 0}.icbar .f{flex:1 1 220px;min-width:0;max-width:360px;margin:0}.icbar .btn{min-height:44px}
 .icwarn .btn{min-height:44px}
+
+.taxnote{border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:8px;background:var(--surface);padding:12px 16px;margin:12px 0;font-size:15px;line-height:1.5}
+.taxbar{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin:12px 0}.taxbar .f{flex:1 1 220px;min-width:0;max-width:360px;margin:0}.taxbar .btn{min-height:44px}
+.taxref{margin:0 0 12px}.taxref code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid var(--border);border-radius:8px}
+.taxmsg{min-height:24px;margin:8px 0 0}
+.taxwrap{overflow-x:auto;margin-top:16px;border:1px solid var(--border);border-radius:8px}
+.taxtable{width:100%;border-collapse:collapse;font-size:14px}.taxtable th,.taxtable td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--border)}.taxtable code{overflow-wrap:anywhere}.taxk{display:inline-block;min-width:64px;color:var(--text-2)}
+.taxtable tr:last-child th,.taxtable tr:last-child td{border-bottom:0}
+.taxbar input,#tax-ex{min-height:44px}

@@ -11,7 +11,7 @@ const doc = new Proxy({ getElementById: id => id === 'mambo-data' ? { textConten
 const ctx = vm.createContext({ document: doc, localStorage: ls, console, setTimeout, clearTimeout, TextEncoder, URL, Blob, Math, JSON, navigator: stub(), location: { hash: '' }, matchMedia: () => ({ matches: false, addEventListener() { } }), addEventListener() { }, innerWidth: 1280, innerHeight: 900, indexedDB: stub(), IntersectionObserver: stub(), requestAnimationFrame: f => f(), fetch: () => Promise.reject(new Error('no network')) });
 ctx.window = ctx; ctx.self = ctx;
 const src = f => fs.readFileSync(P('site-src', f), 'utf8');
-for (const f of ['tokenmap.js', 'motion.js', 'registry.js', 'core.js', 'store.js', 'browse.js', 'systems.js']) vm.runInContext(src(f), ctx, { filename: f });
+for (const f of ['tokenmap.js', 'motion.js', 'registry.js', 'taxonomy.js', 'core.js', 'store.js', 'browse.js', 'systems.js']) vm.runInContext(src(f), ctx, { filename: f });
 const run = code => vm.runInContext(code, ctx);
 
   return { run, ls, ctx, src, P };

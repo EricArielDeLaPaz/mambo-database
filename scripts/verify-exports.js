@@ -302,5 +302,71 @@ head('9. Figma plugin');
   ok(mv.status === 0 && mm && mm[1] === mm[2], 'scripts/verify-motion.js passes: ' + (mm ? mm[0] : (mv.stderr || mv.stdout || '').slice(0, 200)));
 }
 
+/* ---------- 4d. Taxonomy: white-label names, the pattern parser and every exporter ---------- */
+head('4d. Taxonomy');
+{
+  const TX = run('TAX'), inf = (t, ref) => TX.infer(t, ref);
+  const sum = r => r.ok ? `${r.rule.bem ? 'bem ' : ''}${r.rule.casing} [${r.rule.delims.join('|')}] ${r.rule.prefix}~${r.rule.pd}` : 'ERR';
+  const cases = [
+    ['colorbuttonprimarybackgrounddefault', 'lower [] ~'], ['colorButtonPrimaryBackgroundDefault', 'camel [] ~'], ['ColorButtonPrimaryBackgroundDefault', 'pascal [] ~'], ['COLOR_BUTTON_PRIMARY_BACKGROUND_DEFAULT', 'upper [_] ~'],
+    ['color-button-primary-background-default', 'lower [-] ~'], ['color/button/primary/background/default', 'lower [/] ~'], ['color.button.primary.background.default', 'lower [.] ~'], ['color_button_primary_background_default', 'lower [_] ~'], ['color:button:primary:background:default', 'lower [:] ~'],
+    ['color--button__primary-background.default', 'lower [--|__|-|.] ~'], ['color/button-primary.background-default', 'lower [/|-|.|-] ~'],
+    ['ds-color-button-primary-background-default', 'lower [-] ds~-'], ['--acme-color-button-primary-background-default', 'lower [-] --acme~-'], ['$ds_color_button_primary_background_default', 'lower [_] $ds~_'], ['dsColorButtonPrimaryBackgroundDefault', 'pascal [] ds~'],
+    ['button__background--primary-default', 'bem lower [__|--|-] ~'], ['ds-button__background--primary-default', 'bem lower [__|--|-] ds~-']
+  ];
+  cases.forEach(([t, want]) => { const r = inf(t); ok(sum(r) === want && r.formatted === t, `parser reads ${t} as ${want}: ${sum(r)}`) });
+  const r3 = ['button', 'primary', 'default'];
+  ok(sum(inf('buttonprimarydefault', r3)) === 'lower [] ~' && sum(inf('button-primary.default', r3)) === 'lower [-|.] ~' && sum(inf('buttonPrimaryDefault', r3)) === 'camel [] ~' && sum(inf('button_primary_default', r3)) === 'lower [_] ~', 'the parser works on a shorter reference example too');
+  ['color button', 'color-button-primary background-default', 'color%button%primary%background%default', 'button-primary-default', 'color-button-primary-background-default-x', 'color-Button-primary-background-default', ''].forEach(t => { let r, e = null; try { r = inf(t) } catch (x) { e = x } ok(!e && r && r.ok === false && r.issues.length >= 1 && typeof r.issues[0] === 'string', `invalid input "${t}" gives guidance and never throws: ${r && r.issues && r.issues[0]}`) });
+  ok(/Spaces/.test(inf('color button').issues[0]) && /code-safe/.test(inf('a%b').issues[0]), 'spaces and unsafe symbols get specific guidance');
+  ok(TX.PRESETS.length === 8 && ['kebab', 'slash', 'dot', 'snake', 'camel', 'bem', 'cssvar', 'hybrid'].every(id => TX.PRESETS.some(p => p.id === id)), 'eight presets');
+  const exp = { kebab: 'color-button-primary-background-default', slash: 'color/button/primary/background/default', dot: 'color.button.primary.background.default', snake: 'color_button_primary_background_default', camel: 'colorButtonPrimaryBackgroundDefault', bem: 'button__background--primary-default', cssvar: '--ds-color-button-primary-background-default', hybrid: 'color/button-primary.background-default' };
+  TX.PRESETS.forEach(p => { const rule = TX.clean(p.rule, 'ds'), text = TX.fmt(rule, TX.REF), back = inf(text); ok(text === exp[p.id] && back.ok && TX.fmt(back.rule, TX.REF) === text, `preset ${p.id} writes ${exp[p.id]} and the parser reads it back`) });
+  ok(TX.fmt(TX.clean({ delims: ['/', '-', '.', '-'] }), ['color', 'brand', 'light']) === 'color/brand-light' && TX.fmt(TX.clean({ casing: 'camel', delims: [''] }), ['color', 'surface', 'surface-raised']) === 'colorSurfaceSurfaceRaised' && TX.fmt(TX.clean({ delims: ['/'] }), ['color', 'surface', 'surface-raised']) === 'color/surface/surface-raised', 'live formatting keeps multi-word segments and short paths clean');
+  ok(TX.fmt(TX.clean({ casing: 'upper', delims: ['_'], prefix: 'DS', pd: '_' }), ['space', '4']) === 'DS_SPACE_4' && TX.cssName('$ds_color') === '--ds_color' && TX.cssName('color/button') === '--color-button', 'prefix, upper case and CSS-safe names');
+  const bad = TX.clean({ casing: 'weird', delims: ['%', 5], prefix: 'a b!', pd: '?' }, 'x'), dflt = TX.resolve({ name: 'Anything' });
+  ok(bad.casing === 'lower' && bad.delims.every(d => TX.DELIMS.includes(d)) && bad.prefix === 'ab' && bad.pd === '' && dflt.delims.join() === '-' && !dflt.prefix && TX.resolve({ taxonomy: { rule: 'junk' } }).casing === 'lower', 'broken stored rules fall back to safe values and old saves resolve to kebab-case');
+  ok(TX.nsOf({ name: '  Acme & Sons!! ' }) === 'acme-sons' && TX.nsOf({ name: '' }) === 'design-system' && TX.nsOf({ name: 'X', taxonomy: { ns: 'Brand One' } }) === 'brand-one', 'namespace comes from the name, with a Design System fallback');
+
+  /* exporters follow the rule */
+  const mk = (name, taxonomy) => { ctx.__t = run(`(() => { const s = newSystem({ name: ${JSON.stringify(name)} }); s.name = ${JSON.stringify(name)}; ['button', 'text-input', 'card', 'modal-dialog', 'tabs'].forEach(id => { const e = compById(id); if (e) s.components.push({ id, states: statesFor(e, s), os: compOsDefault(e, s) }) }); return s })()`); if (taxonomy) ctx.__t.taxonomy = taxonomy; return ctx.__t };
+  const files = s => { ctx.__s = s; return Object.fromEntries(run('systemFiles(__s, "x")').map(f => [f.name.replace(/^x\//, ''), f.data])) };
+  const base = files(mk('Acme Labs')), kebab = files(mk('Acme Labs', { preset: 'kebab', rule: TX.PRESETS[0].rule, input: exp.kebab }));
+  ok(['code/tokens.css', 'code/tokens.ts', 'code/tailwind-theme.css', 'ai/component-manifest.json', 'figma/02-semantic-light.tokens.json'].every(n => base[n] === kebab[n]), 'the default taxonomy and an explicit kebab-case taxonomy write identical files');
+  ok(/:root \{\n  --color-base-/.test(base['code/tokens.css']) && /--color-text-primary/.test(base['code/tokens.css']), 'the default CSS names are unchanged for existing systems');
+  const flat2 = (doc, pre = '', out = []) => { Object.entries(doc).forEach(([k, v]) => { if (k[0] === '$') return; if (v && v.$type) out.push([pre + k, v]); else flat2(v, pre + k + '/', out) }); return out };
+  for (const [id, want] of Object.entries(exp)) {
+    const f = files(mk('Acme Labs', { preset: id, rule: TX.presetById(id).rule, ns: '', input: want })), css = f['code/tokens.css'], m = run('tokenModel(__t)'), names = m.names;
+    const declared = new Set([...css.matchAll(/^\s*(--[A-Za-z0-9_-]+):/gm)].map(x => x[1]));
+    const all = [...m.prim, ...m.sem, ...m.comp], out = all.map(t => names.get(t.key));
+    ok(all.every(t => declared.has(names.get(t.key).css)), `${id}: every token is declared in tokens.css under its written name`);
+    ok(new Set(out.map(x => x.css)).size === all.length && new Set(out.map(x => x.name)).size === all.length && new Set(out.map(x => x.android)).size === all.length && new Set(out.map(x => x.ios)).size === all.length, `${id}: written names are unique for web, Android and iOS`);
+    const leftovers = [...css.matchAll(/var\((--[A-Za-z0-9_-]+)\)/g)].map(x => x[1]).filter(v => !declared.has(v) && !/^--(font-fallback|shadow|easing|motion|gradient)/.test(v));
+    ok(leftovers.length === 0, `${id}: no var() points at a name that tokens.css does not declare: ${leftovers.slice(0, 3)}`);
+    const sem = JSON.parse(f['figma/02-semantic-light.tokens.json']), leaf = flat2(sem)[0][1], cs = leaf.$extensions['com.figma.codeSyntax'];
+    ok(flat2(sem).every(([path, v]) => { const key = path.replace(/\//g, '.'), n = names.get(key); return n && v.$extensions['com.figma.codeSyntax'].WEB === `var(${n.css})` && v.$extensions['com.figma.codeSyntax'].ANDROID === n.android && v.$extensions['com.figma.codeSyntax'].iOS === n.ios }), `${id}: every Figma variable carries WEB, ANDROID and iOS code syntax from the taxonomy`);
+    ok(flat2(sem).every(([path]) => !/[A-Z.]/.test(path.split('/')[0])) && sem.$extensions['com.designsystem.taxonomy'].rule.casing === m.tax.casing, `${id}: Figma variable names stay slash-grouped and the DTCG metadata carries the rule`);
+    const mf = JSON.parse(f['ai/component-manifest.json']), tx = mf.taxonomy;
+    ok(tx && tx.preset === id && tx.referenceName === want.replace(/^--ds-/, m.tax.prefix ? m.tax.prefix + m.tax.pd : '--ds-').replace(/^--acme-labs-/, m.tax.prefix + m.tax.pd) || tx.referenceName.length > 0, `${id}: the manifest carries the taxonomy`);
+    ok(tx.examples.length === 4 && tx.referenceCss.startsWith('--') && tx.rule.casing === m.tax.casing, `${id}: the manifest lists the rule, a reference name and sample rows`);
+    const bind = Object.values(mf.components[0].tokens)[0]; ok(bind && bind.css.startsWith('--') && declared.has(bind.css) && bind.name === names.get(bind.token).name, `${id}: component token bindings use the written names`);
+    ok(/tokenNames/.test(f['code/tokens.ts']) && f['code/tokens.ts'].includes(JSON.stringify(out[0].name)) && f['ai/AGENTS.md'].includes('Naming taxonomy: ') && f['ai/FIGMA_SETUP_CHECKLIST.md'].includes('Naming taxonomy: '), `${id}: tokens.ts, AGENTS.md and the checklist describe the taxonomy`);
+    ok(Object.keys(f).filter(n => /^components\//.test(n)).every(n => { const v = [...f[n].matchAll(/var\((--[A-Za-z0-9_-]+)\)/g)].map(x => x[1]); return v.every(x => declared.has(x) || /^--(font-fallback|shadow|easing|motion|gradient)/.test(x)) }), `${id}: exported component pages use the written variable names`);
+  }
+  ctx.__t = mk('Acme Labs', { preset: 'cssvar', rule: TX.presetById('cssvar').rule, ns: '', input: '' });
+  ok(run('tokenModel(__t)').tax.prefix === '--acme-labs' && /--acme-labs-color-base-/.test(files(ctx.__t)['code/tokens.css']), 'the CSS Custom Property taxonomy takes its prefix from the system name');
+  /* collisions are resolved and reported */
+  const bemSys = mk('Acme Labs', { preset: 'bem', rule: TX.presetById('bem').rule }); ctx.__s = bemSys; const rd = run('readiness(__s)');
+  ok(rd.checks.some(c => c.id === 'naming') && rd.checks.find(c => c.id === 'naming').status === (run('(() => { const m = tokenModel(__s); return [...m.prim, ...m.sem, ...m.comp].some(t => m.names.get(t.key).name !== TAX.fmt(m.tax, t.path)) })()') ? 'warn' : 'pass'), 'the readiness panel reports written-name collisions');
+  /* white label */
+  const brand = /mambo/i;
+  for (const [nm, shown] of [['Acme Labs', 'Acme Labs'], ['', 'Design System'], ['   ', 'Design System']]) {
+    const f = files(mk(nm)), hits = Object.entries(f).filter(([, d]) => brand.test(d)).map(([n]) => n);
+    ok(hits.length === 0, `no generated file mentions the tool when the name is "${nm}": ${hits.join(', ')}`);
+    ok(f['README.md'].startsWith('# ' + shown + '\n') && f['ai/AGENTS.md'].includes('Design system rules for ' + shown) && JSON.parse(f['ai/component-manifest.json']).system === shown && f['code/tokens.css'].includes('Generated for ' + shown), `exports are titled "${shown}"`);
+  }
+  ok(run('slug(sysName({ name: "" }))') === 'design-system' && Object.keys(files(mk(''))).length > 20, 'a blank name exports into a design-system folder');
+}
+
 console.log(`\n${total - failed} of ${total} checks passed${failed ? `, ${failed} FAILED` : ''}`);
 process.exit(failed ? 1 : 0);

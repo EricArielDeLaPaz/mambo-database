@@ -6,6 +6,11 @@ figma.showUI(__html__, { width: 380, height: 660, themeColors: true });
 
 /* the current step, so an error tells you where it happened */
 let step = 'Starting';
+/* What the user named their system. Every label, frame name and description on the canvas uses it, never the tool's own name. */
+let BRAND = 'Design System';
+const brandOf = pack => String((pack && pack.name) || '').trim() || 'Design System';
+const PD_KEY = 'dsPlugin', tagOf = n => n.getPluginData(PD_KEY) || n.getPluginData('mambo'); /* older runs used a different key, still read so re-runs clean up after them */
+const tagNode = (n, v) => n.setPluginData(PD_KEY, v);
 
 /* ---------- small helpers ---------- */
 const hexToRgb = h => { h = String(h).replace('#', ''); if (h.length === 3) h = h.replace(/(.)/g, '$1$1'); const n = parseInt(h.slice(0, 6), 16); return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 } };
@@ -229,7 +234,7 @@ const motionApiReady = () => typeof figma.createCustomAnimationStyle === 'functi
 function pickDef(defs, kind) { const re = KIND_MATCH[kind]; return defs.find(d => (kind === 'fade' && String(d.styleId || '').toLowerCase() === 'opacity') || re.test(String(d.styleId || '')) || re.test(String(d.name || ''))) || null }
 function styleDescription(sp) {
   const b = sp.bezier;
-  return `Mambo Database motion. Token ${sp.token}. Duration ${sp.durationMs}ms (${sp.durationMs / 1000}s). Easing ${sp.easing} cubic-bezier(${b.join(', ')})${sp.spring ? `. Spring ${sp.spring.preset}: mass ${sp.spring.mass}, stiffness ${sp.spring.stiffness}, damping ${sp.spring.damping}` : ''}. Reduced motion: ${sp.reduced.strategy}, ${sp.reduced.durationMs}ms, no movement.`;
+  return `${BRAND} motion. Token ${sp.token}. Duration ${sp.durationMs}ms (${sp.durationMs / 1000}s). Easing ${sp.easing} cubic-bezier(${b.join(', ')})${sp.spring ? `. Spring ${sp.spring.preset}: mass ${sp.spring.mass}, stiffness ${sp.spring.stiffness}, damping ${sp.spring.damping}` : ''}. Reduced motion: ${sp.reduced.strategy}, ${sp.reduced.durationMs}ms, no movement.`;
 }
 function entryProps(def, sp) {
   const adv = def.props || {}, props = {}, types = adv.easing && Array.isArray(adv.easing.types) ? adv.easing.types : null;
@@ -353,9 +358,9 @@ async function loadIconMap(pack, ctx) {
 }
 async function iconsRoot(ctx) {
   const page = ctx.pages.Icons;
-  let r = ctx.iconsRootNode || page.children.find(n => n.getPluginData('mambo') === 'icons');
+  let r = ctx.iconsRootNode || page.children.find(n => tagOf(n) === 'icons');
   if (!r) {
-    r = figma.createFrame(); r.name = 'Mambo Icons'; r.setPluginData('mambo', 'icons'); auto(r, 'VERTICAL', { cross: 'MIN' }); r.clipsContent = false; r.itemSpacing = 64;
+    r = figma.createFrame(); r.name = BRAND + ' Icons'; tagNode(r, 'icons'); auto(r, 'VERTICAL', { cross: 'MIN' }); r.clipsContent = false; r.itemSpacing = 64;
     ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(f => { r[f] = 64 }); fill(ctx, r, 'color/surface/canvas', { r: 1, g: 1, b: 1 }); modeOn(ctx, r, 'Light'); page.appendChild(r); setWidth(r, 1200);
   }
   ctx.iconsRootNode = r; return r;
@@ -363,7 +368,7 @@ async function iconsRoot(ctx) {
 async function placeholderGrid(ctx) {
   if (ctx.placeholderGrid) return ctx.placeholderGrid;
   const root = await iconsRoot(ctx), old = root.children.find(n => n.name === 'icons-placeholders'); if (old) old.remove();
-  const sec = await section(ctx, root, 'icons-placeholders', 'Placeholders', 'Required icons that are not in this file yet. Add them in Mambo Database and import again, or swap each instance.');
+  const sec = await section(ctx, root, 'icons-placeholders', 'Placeholders', 'Required icons that are not in this file yet. Add them in the design system builder and import again, or swap each instance.');
   ctx.placeholderGrid = wrapRow(ctx, sec, 'placeholder-grid', 16); return ctx.placeholderGrid;
 }
 async function placeholderFor(ctx, slotSpec, cache) {
@@ -375,7 +380,7 @@ async function placeholderFor(ctx, slotSpec, cache) {
   fill(ctx, c, 'color/surface/surface-sunken', { r: 0.93, g: 0.93, b: 0.93 }); stroke(ctx, c, 'color/border/strong', 'border-width/1', 1); c.strokeAlign = 'INSIDE'; c.dashPattern = [3, 2]; radius(ctx, c, 'radius/sm', 2);
   const label = await textNode(ctx, 'Icon Needed', 'caption', 'color/text/primary', 'label'); c.appendChild(label);
   label.fontSize = Math.max(4, Math.floor(size / 4)); label.textAlignHorizontal = 'CENTER'; label.textAlignVertical = 'CENTER'; label.textAutoResize = 'NONE'; rz(label, size - 2, size - 2); label.x = 1; label.y = 1;
-  c.description = `Missing required icon '${slotSpec.slot}' (${size}px). Add an icon in Mambo Database and re-import, or swap this instance.`;
+  c.description = `Missing required icon '${slotSpec.slot}' (${size}px). Add an icon to your design system and re-import, or swap this instance.`;
   tile.appendChild(c); await put(ctx, tile, `${slotSpec.slot} ${size}px`, 'caption', 'color/text/secondary', 'placeholder-name');
   cache.set(key, c); return c;
 }
@@ -569,13 +574,13 @@ async function setupPages(ctx) {
 /* removes the earlier generated section, and loose variant components left behind by an interrupted run */
 function sweepPage(page, tag, ctx, orphans) {
   page.children.slice().forEach(n => {
-    const tagged = n.getPluginData('mambo') === tag, orphan = orphans && n.type === 'COMPONENT' && VARIANT_NAME.test(n.name);
+    const tagged = tagOf(n) === tag, orphan = orphans && n.type === 'COMPONENT' && VARIANT_NAME.test(n.name);
     if (tagged || orphan) { n.remove(); ctx.stats.replaced++; if (orphan && !tagged) ctx.stats.orphans++ }
   });
 }
 async function pageRoot(ctx, page, tag, name, width) {
   await figma.setCurrentPageAsync(page); sweepPage(page, tag, ctx, tag === 'components');
-  const r = figma.createFrame(); r.name = name; r.setPluginData('mambo', tag); auto(r, 'VERTICAL', { cross: 'MIN' }); r.clipsContent = false;
+  const r = figma.createFrame(); r.name = name; tagNode(r, tag); auto(r, 'VERTICAL', { cross: 'MIN' }); r.clipsContent = false;
   r.itemSpacing = 64; ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].forEach(f => { r[f] = 64 });
   fill(ctx, r, 'color/surface/canvas', { r: 1, g: 1, b: 1 }); modeOn(ctx, r, 'Light'); page.appendChild(r); setWidth(r, width || 1440); return r;
 }
@@ -695,7 +700,7 @@ async function wirePrototype(pack, ctx) {
 async function buildDoc(pack, ctx) {
   step = 'Design System page';
   const d = pack.data, man = d.manifest || {}, page = ctx.pages['Design System'];
-  const root = await pageRoot(ctx, page, 'doc', 'Mambo Design System', 1200);
+  const root = await pageRoot(ctx, page, 'doc', /design system/i.test(BRAND) ? BRAND : BRAND + ' Design System', 1200);
   const varCount = Object.values(ctx.maps).reduce((a, m) => a + m.size, 0), tx = (await figma.getLocalTextStylesAsync()).filter(s => /^typography\//.test(s.name)).length, fx = (await figma.getLocalEffectStylesAsync()).filter(s => /^shadow\//.test(s.name)).length;
   const compPage = ctx.pages.Components, iconPage = ctx.pages.Icons;
   const sets = compPage.findAll(n => n.type === 'COMPONENT_SET').length, icons = iconPage.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length;
@@ -743,7 +748,7 @@ async function swatchSide(ctx, parent, mode, name, hex, rgb) {
 }
 async function buildOverview(pack, ctx) {
   step = 'Overview: colors';
-  const d = pack.data, page = ctx.pages.Overview, root = await pageRoot(ctx, page, 'overview', 'Mambo Overview', 1440);
+  const d = pack.data, page = ctx.pages.Overview, root = await pageRoot(ctx, page, 'overview', BRAND + ' Overview', 1440);
   await put(ctx, root, (pack.name || 'Design system') + ' foundations', 'display', 'color/text/primary', 'overview-title', true);
   const dark = ctx.modes.Semantic && ctx.modes.Semantic.Dark;
   /* colors: one card per token, Light and Dark side by side */
@@ -866,7 +871,7 @@ async function buildResponsivePreview(pack, ctx, root) {
   if (!col || !ctx.sets || !ctx.sets.Navbar || !page) return;
   step = 'Overview: responsive preview';
   const issues = [], nameVar = bpVar(ctx, 'breakpoint/name'), wrap = figma.createFrame();
-  wrap.name = 'responsive-preview'; wrap.setPluginData('mambo', 'overview'); auto(wrap, 'VERTICAL', { cross: 'MIN' }); noFill(wrap); wrap.itemSpacing = 24; page.appendChild(wrap);
+  wrap.name = 'responsive-preview'; tagNode(wrap, 'overview'); auto(wrap, 'VERTICAL', { cross: 'MIN' }); noFill(wrap); wrap.itemSpacing = 24; page.appendChild(wrap);
   wrap.x = root.x; wrap.y = root.y + root.height + 96;
   await put(ctx, wrap, 'Responsive preview', 'heading', 'color/text/primary', 'title', true);
   await put(ctx, wrap, 'Each frame pins one Breakpoint mode. Select a frame and change its Breakpoint mode to see the Navbar switch between the menu icon and the full link row.', 'body-small', 'color/text/secondary', 'description', true);
@@ -924,7 +929,7 @@ async function buildMotionPreview(pack, ctx, mo, root) {
     const open = timingFor(pack, ms, 'Dialog', 'enter'), page = ctx.pages.Overview;
     let ov = null, btn = null, cell = null;
     try {
-      ov = figma.createFrame(); ov.name = 'dialog-overlay'; ov.setPluginData('mambo', 'overview'); auto(ov, 'VERTICAL', { cross: 'MIN' }); noFill(ov); page.appendChild(ov); ov.appendChild(dlg);
+      ov = figma.createFrame(); ov.name = 'dialog-overlay'; tagNode(ov, 'overview'); auto(ov, 'VERTICAL', { cross: 'MIN' }); noFill(ov); page.appendChild(ov); ov.appendChild(dlg);
       ov.x = root.x + root.width + 96; ov.y = root.y;
     } catch (e) { fail(ov || { name: 'dialog-overlay' }, 'createFrame/appendChild', e); ov = null }
     if (ov) {
@@ -979,7 +984,7 @@ async function iconComponent(ctx, i, size) {
 }
 async function buildIcons(pack, ctx) {
   step = 'Icons';
-  const page = ctx.pages.Icons, size = ctx.iconSize, root = await pageRoot(ctx, page, 'icons', 'Mambo Icons', 1200);
+  const page = ctx.pages.Icons, size = ctx.iconSize, root = await pageRoot(ctx, page, 'icons', BRAND + ' Icons', 1200);
   ctx.iconsRootNode = root; ctx.iconMap = new Map(); ctx.placeholderGrid = null;
   const manifestSets = (pack.data && pack.data.manifest && pack.data.manifest.iconSets) || [];
   await put(ctx, root, `Icons (${size}px)`, 'display', 'color/text/primary', 'icons-title', true);
@@ -1033,7 +1038,7 @@ async function buildComponents(pack, ctx) {
   const manifest = pack.data.manifest || {}, byFigma = new Map((manifest.components || []).map(c => [c.figma, c])), page = ctx.pages.Components;
   ctx.textStyles = await figma.getLocalTextStylesAsync(); ctx.effectStyles = await figma.getLocalEffectStylesAsync();
   if (!ctx.iconMap) await loadIconMap(pack, ctx);
-  const root = await pageRoot(ctx, page, 'components', 'Mambo Components', 1440);
+  const root = await pageRoot(ctx, page, 'components', BRAND + ' Components', 1440);
   await put(ctx, root, (pack.name || 'Design system') + ' components', 'display', 'color/text/primary', 'components-title', true);
   ctx.sets = {}; ctx.instance = (setName, vname) => { const s = ctx.sets[setName], c = s && s.children.find(x => x.name === vname); return c ? c.createInstance() : null };
   const previews = await section(ctx, root, 'theme-previews', 'Theme previews', 'The same live instances in Light and Dark, side by side.'), prevRow = box(ctx, previews, 'theme-preview-row', 'HORIZONTAL', 32);
@@ -1053,7 +1058,7 @@ async function buildComponents(pack, ctx) {
     const gap = 24, p0 = 24, cw = Math.max(...comps.map(c => c.width)), ch = Math.max(...comps.map(c => c.height)), nr = Math.ceil(comps.length / cols);
     comps.forEach((c, i) => { c.x = p0 + (i % cols) * (cw + gap); c.y = p0 + Math.floor(i / cols) * (ch + gap) });
     rz(set, p0 * 2 + cols * cw + (cols - 1) * gap, p0 * 2 + nr * ch + (nr - 1) * gap);
-    set.description = `${figmaName} for ${pack.name || 'this system'}. ${mc ? 'Code component ' + mc.code + (mc.libraryId ? ' (library entry ' + mc.libraryId + ')' : '') + '. ' : ''}Variants: ${keys.map(k => k + ' ' + props[k].join(', ')).join('; ')}. Bound to the Component variables ${prefix}/* and the Semantic variables behind them. Generated by Mambo Database Importer.`;
+    set.description = `${figmaName} for ${pack.name || 'this system'}. ${mc ? 'Code component ' + mc.code + (mc.libraryId ? ' (library entry ' + mc.libraryId + ')' : '') + '. ' : ''}Variants: ${keys.map(k => k + ' ' + props[k].join(', ')).join('; ')}. Bound to the Component variables ${prefix}/* and the Semantic variables behind them. Built for ${BRAND}.`;
     ctx.stats.sets++; ctx.stats.variants += comps.length;
     if (figmaName === 'Tabs') {
       const bar = frame(ctx, 'Tab Bar', 'HORIZONTAL', { cross: 'MAX' }); section_.appendChild(bar); num(ctx, bar, 'itemSpacing', 'tabs/gap', 8); stroke(ctx, bar, 'tabs/border', 'border-width/1', 1);
@@ -1077,7 +1082,7 @@ async function buildComponents(pack, ctx) {
 /* ---------- older zips: one tokens.json ---------- */
 async function runLegacy(pack, ctx) {
   step = 'Older export';
-  const t = pack.legacy, name = pack.name || 'Mambo Database';
+  const t = pack.legacy, name = brandOf(pack);
   const col = await findOrCreateCollection(name, ctx), existing = (await figma.variables.getLocalVariablesAsync()).filter(v => v.variableCollectionId === col.id), mode = col.modes[0].modeId, entries = [];
   Object.entries(t.color || {}).forEach(([k, v]) => entries.push(['color/' + k, 'COLOR', Object.assign(hexToRgb(v.$value), { a: 1 })]));
   if (t.spacing && t.spacing.base) entries.push(['spacing/base', 'FLOAT', px(t.spacing.base.$value)]);
@@ -1109,7 +1114,8 @@ function reportIconNeeds(ctx) {
 /* ---------- run ---------- */
 async function run(msg) {
   step = 'Reading the zip';
-  const pack = msg.pack, o = Object.assign({ variables: true, styles: true, components: true, icons: true, overview: true, wire: true }, msg.options);
+  const pack = msg.pack; BRAND = brandOf(pack);
+  const o = Object.assign({ variables: true, styles: true, components: true, icons: true, overview: true, wire: true }, msg.options);
   const ctx = { issues: [], iconSize: Number(o.iconSize) === 16 ? 16 : 24, wire: !!o.wire, pack, bpIssues: [], iconSlots: [], iconNeeded: new Map(), placeholders: new Map(), iconIssues: [], stats: { orphans: 0, iconsSkipped: 0, renamedPage: 0, doc: 0, varsAdded: 0, varsUpdated: 0, aliases: 0, unlinked: 0, textStyles: 0, effectStyles: 0, shadowUses: 0, sets: 0, variants: 0, previews: 0, icons: 0, binds: 0, replaced: 0, overview: 0 }, notes: new Set(), fonts: new Set(), missing: new Set(), reused: [], created: [], cols: {}, maps: {}, modes: {}, pages: {}, type: {}, textStyles: [], effectStyles: [], darkBlocked: false };
   const report = [];
   if (pack.legacy) {

@@ -133,7 +133,7 @@ const ui = makeUi();
     ok(s.children.every(c => c.layoutMode !== 'NONE'), `${s.name}: every variant uses Auto Layout`);
     const bound = x => { let n = 0; walk(x, y => { n += Object.keys(y.boundVariables).length; [].concat(y.fills, y.strokes).forEach(p => { if (p && p.boundVariables) n++ }) }); return n };
     ok(s.children.every(c => bound(c) > 3), `${s.name}: every variant has variable bindings (${Math.min(...s.children.map(bound))} at least)`);
-    ok(s.description.length > 40 && /Mambo Database Importer/.test(s.description), `${s.name}: has a description`);
+    ok(s.description.length > 40 && /Built for Plugin Test/.test(s.description), `${s.name}: has a description`);
     ok(s.children.every(c => c.x >= 0 && c.y >= 0) && new Set(s.children.map(c => c.x + ',' + c.y)).size === s.children.length, `${s.name}: variants are laid out on distinct grid cells`);
     ok(compPage && s.children.every(c => !c.removed), `${s.name}: not removed`);
   }
@@ -181,7 +181,7 @@ const ui = makeUi();
   for (const s of st.sets) { const hdr = s.parent.findOne(n => n.name === 'spec-header'); ok(hdr && s.parent.children.indexOf(hdr) < s.parent.children.indexOf(s) && hdr.findAll(n => n.type === 'TEXT').some(t => t.characters.includes('tokens: ' + s.name.toLowerCase() + '/*')), `${s.name}: spec header sits above the set and names the token prefix`) }
   const catOf = { Actions: ['Button', 'Tabs', 'Navbar'], Forms: ['Input', 'Select', 'Checkbox'], Surfaces: ['Card', 'Badge', 'Alert', 'Dialog'] };
   ok(['Button', 'Tabs', 'Navbar'].every(n => st.sets.find(s => s.name === n).parent.parent.name === 'section-actions-and-navigation') && ['Input', 'Select', 'Checkbox'].every(n => st.sets.find(s => s.name === n).parent.parent.name === 'section-form-controls') && ['Card', 'Badge', 'Alert', 'Dialog'].every(n => st.sets.find(s => s.name === n).parent.parent.name === 'section-surfaces-and-feedback'), 'every set is in its category section');
-  const ov = pageOf('Overview'), ovr = ov.findOne(n => n.name === 'Mambo Overview');
+  const ov = pageOf('Overview'), ovr = ov.findOne(n => n.name === 'Plugin Test Overview');
   ok(ovr && ['overview-colors', 'overview-typography', 'overview-effects', 'overview-spacing', 'overview-radii', 'overview-motion'].every(n => ovr.findOne(x => x.name === n)), 'Overview has Colors, Typography, Shadows and effects, Spacing, Radii and Motion sections');
   const cards = ovr.findAll(n => n.name === 'swatch-card');
   ok(cards.length > 40 && cards.every(c => { const sm = c.findOne(n => n.name === 'samples'); return sm && sm.children.map(x => x.name).join() === 'light,dark' }), `every color card shows Light and Dark samples (${cards.length} cards)`);
@@ -198,7 +198,7 @@ const ui = makeUi();
   ok(ovr.findOne(n => n.name === 'target-min-aa') && ovr.findOne(n => n.name === 'target-recommended') && ovr.findAll(n => n.name === 'target-box').map(n => n.width).join() === '24,44', '24px and 44px touch target boxes');
   ok(ovr.findAll(n => /^radius-/.test(n.name)).length >= 7 && ovr.findAll(n => /^border-\d/.test(n.name)).length === 3, 'radii (7) and border widths (3)');
   ok(ovr.findAll(n => /^duration-/.test(n.name)).length >= 3 && ovr.findAll(n => /^easing-/.test(n.name)).length === 3, 'motion: durations and three easing cards');
-  const ds = pageOf('Design System'), dsr = ds.children.find(n => n.getPluginData('mambo') === 'doc');
+  const ds = pageOf('Design System'), dsr = ds.children.find(n => n.getPluginData('dsPlugin') === 'doc');
   ok(dsr && ['doc-header', 'doc-page-index', 'doc-section-rules', 'doc-component-index'].every(n => dsr.findOne(x => x.name === n)), 'Design System page has doc-header, doc-page-index, doc-section-rules, doc-component-index');
   const dtext = dsr.findAll(n => n.type === 'TEXT').map(t => t.characters).join('\n');
   ok(['01 Design System', '02 Overview', '03 Icons', '04 Components'].every(t => dtext.includes(t)), 'page index lists the four pages');
@@ -210,7 +210,7 @@ const ui = makeUi();
   ok(icons.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).every(c => c.width === 24 && c.height === 24 && c.targetAspectRatio), 'icons are 24x24 components');
 
   head('7. Second run reuses everything');
-  const countObj = f => ({ cols: f.__collections.length, vars: f.__variables.length, tx: f.__textStyles.length, fx: f.__effectStyles.length, sets: stats(f).sets.length, icons: f.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length, frames: f.root.findAll(n => n.name === 'Mambo Components').length, ov: f.root.findAll(n => n.name === 'Mambo Overview').length, doc: f.root.findAll(n => n.name === 'Mambo Design System').length });
+  const countObj = f => ({ cols: f.__collections.length, vars: f.__variables.length, tx: f.__textStyles.length, fx: f.__effectStyles.length, sets: stats(f).sets.length, icons: f.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length, frames: f.root.findAll(n => n.name === 'Mambo Components').length, ov: f.root.findAll(n => n.name === 'Plugin Test Overview').length, doc: f.root.findAll(n => n.name === 'Mambo Design System').length });
   const before = countObj(f1);
   /* run again in the same file: reuse the same figma object, reload the plugin code */
   const again = async f => { const c = vm.createContext({ figma: f, __html__: '', console: figmaConsole, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, c); f.__messages.length = 0; await f.ui.onmessage(sent); return last(f) };
@@ -374,7 +374,7 @@ const ui = makeUi();
     ok(mb.notes.some(n => /broken was skipped/.test(n)) && mb.notes.some(n => /zero was skipped/.test(n)), 'skipped icons are named in the notices');
     ok(comps.every(c => c.width === size && c.height === size), `${size}px: every icon component is ${size}x${size}`);
     ok(['wide', 'tall', 'square', 'subpixel', 'huge'].every(nm => { const c = comps.find(x => x.name === 'icons/odd-' + nm); return c && c.children[0].width <= size + 0.001 && c.children[0].height <= size + 0.001 && Math.max(c.children[0].width, c.children[0].height) > size - 0.001 && Math.abs(c.children[0].x + c.children[0].width / 2 - size / 2) < 0.01 && Math.abs(c.children[0].y + c.children[0].height / 2 - size / 2) < 0.01 }), `${size}px: wide, tall, square, sub-pixel and huge viewBoxes are scaled proportionally and centered`);
-    const secs = fb.root.children.find(p => p.name === 'Icons').findAll(n => /^icons-/.test(n.name) && n.type === 'FRAME' && n.parent.name === 'Mambo Icons' && n.name !== 'icons-title' && n.name !== 'icons-placeholders');
+    const secs = fb.root.children.find(p => p.name === 'Icons').findAll(n => /^icons-/.test(n.name) && n.type === 'FRAME' && / Icons$/.test(n.parent.name) && n.name !== 'icons-title' && n.name !== 'icons-placeholders');
     ok(secs.length >= 10 && secs.every(sc => /\(\d+\)$/.test(sc.findOne(n => n.name === 'title').characters)), `${size}px: icons are grouped into labeled sections with counts (${secs.length})`);
     ok(fb.root.findAll(n => n.name === 'icon-tile').length === comps.length && fb.root.findAll(n => n.name === 'icon-tile').every(t => t.findOne(n => n.name === 'icon-name')), `${size}px: every tile has its name underneath`);
     audit(fb, `${size}px icon stress`);
@@ -410,7 +410,7 @@ const ui = makeUi();
     if (o2.components && !o2.variables) { ok(m.type === 'error' && /Semantic and Component variables/.test(m.message), `${label}: components need variables in an empty file, with a clear message`); continue }
     combosRun++;
     const sets = stats(fx2).sets.length, icn = fx2.root.findAll(n => n.type === 'COMPONENT' && /^icons\//.test(n.name)).length;
-    ok(m.type === 'done' && (sets === 10) === o2.components && (icn === 2) === o2.icons && (fx2.__textStyles.length === 7) === o2.styles && (fx2.__collections.length === 4) === o2.variables && (fx2.root.findAll(n => n.name === 'Mambo Overview').length === 1) === o2.overview, `${label}: ${m.type === 'done' ? 'only the ticked items were built' : m.message}`);
+    ok(m.type === 'done' && (sets === 10) === o2.components && (icn === 2) === o2.icons && (fx2.__textStyles.length === 7) === o2.styles && (fx2.__collections.length === 4) === o2.variables && (fx2.root.findAll(n => n.name === 'Plugin Test Overview').length === 1) === o2.overview, `${label}: ${m.type === 'done' ? 'only the ticked items were built' : m.message}`);
   }
   ok(combosRun >= 23, 'all combinations that can run were run (' + combosRun + ')');
   {
@@ -418,7 +418,7 @@ const ui = makeUi();
     const c2 = vm.createContext({ figma: fv, __html__: '', console: figmaConsole, Map, Set, Promise, Math, JSON, Object, Array, Number, String, parseInt, parseFloat, Error }); vm.runInContext(codeSrc, c2); fv.__messages.length = 0;
     await fv.ui.onmessage({ type: 'import', pack: sent.pack, options: { variables: false, styles: false, components: true, icons: false, overview: false } });
     ok(last(fv).type === 'done' && stats(fv).sets.length === 10, 'components alone work when the variables already exist in the file');
-    await fv.ui.onmessage({ type: 'import', pack: sent.pack, options: { variables: false, styles: false, components: false, icons: false, overview: true } }); ok(last(fv).type === 'done' && fv.root.findAll(n => n.name === 'Mambo Overview').length === 1, 'overview alone works on top of existing variables');
+    await fv.ui.onmessage({ type: 'import', pack: sent.pack, options: { variables: false, styles: false, components: false, icons: false, overview: true } }); ok(last(fv).type === 'done' && fv.root.findAll(n => n.name === 'Plugin Test Overview').length === 1, 'overview alone works on top of existing variables');
   }
 
   head('17. Starter plan with everything ticked');
@@ -449,7 +449,7 @@ const ui = makeUi();
   head('9. Motion and prototype spec, Smart Animate wiring');
   {
     const man = sent.pack.data.manifest.motion, fast = man.durationsMs[man.roles.interactive.duration], sec = fast / 1000;
-    const ovr9 = f1.root.children.find(p => p.name === 'Overview').findOne(n => n.name === 'Mambo Overview'), mo9 = ovr9.findOne(n => n.name === 'overview-motion');
+    const ovr9 = f1.root.children.find(p => p.name === 'Overview').findOne(n => n.name === 'Plugin Test Overview'), mo9 = ovr9.findOne(n => n.name === 'overview-motion');
     ok(ui.byId['o-wire'] && ui.byId['o-wire'].checked, 'UI has the Wire Smart Animate prototype interactions checkbox, checked by default');
     ok(uiSent.options.wire === true, 'Add button posts wire: true when the box is ticked');
     ui.byId['o-wire'].checked = false; ui.posted.length = 0; ui.els['#go'].onclick(); ok(ui.posted[0].pluginMessage.options.wire === false, 'Add button posts wire: false when the box is cleared'); ui.byId['o-wire'].checked = true;
@@ -491,13 +491,13 @@ const ui = makeUi();
     const off = JSON.parse(JSON.stringify(sent)); off.options.wire = false;
     const fo = await runPlugin({}, off), mo = last(fo), offWired = []; walk(fo.root, n => { if (n.reactions && n.reactions.length) offWired.push(n) });
     ok(mo.type === 'done' && offWired.length === 0 && !fo.__calls.setReactionsAsync, 'wire off: no reactions and no setReactionsAsync calls');
-    const ovo = fo.root.children.find(p => p.name === 'Overview').findOne(n => n.name === 'Mambo Overview');
+    const ovo = fo.root.children.find(p => p.name === 'Overview').findOne(n => n.name === 'Plugin Test Overview');
     ok(ovo.findOne(n => n.name === 'duration-scale') && ovo.findOne(n => n.name === 'smart-animate-checklist') && !ovo.findOne(n => n.name === 'motion-preview'), 'wire off: spec is still there, the Motion preview is omitted');
     ok(!mo.report.some(x => /Prototype:/.test(x)), 'wire off: no Prototype report line');
 
     /* older manifest with no motion block still builds */
     const oldM = JSON.parse(JSON.stringify(sent)); delete oldM.pack.data.manifest.motion;
-    const fm = await runPlugin({}, oldM), mm = last(fm), ovm = fm.root.children.find(p => p.name === 'Overview').findOne(n => n.name === 'Mambo Overview');
+    const fm = await runPlugin({}, oldM), mm = last(fm), ovm = fm.root.children.find(p => p.name === 'Overview').findOne(n => n.name === 'Plugin Test Overview');
     ok(mm.type === 'done' && ovm.findAll(n => /^bar-/.test(n.name)).length >= 3 && ovm.findOne(n => n.name === 'reduced-motion-policy'), 'a manifest without motion falls back to the primitive durations');
     let fmw = 0; walk(fm.root, n => { if (n.reactions && n.reactions.length) fmw++ }); ok(fmw === 31, 'fallback wiring still wires every interactive layer with the default timing: ' + fmw);
 
@@ -611,12 +611,12 @@ const ui = makeUi();
     /* nothing present: exact-size placeholders, once per slot and size */
     const [fe, logsE] = await quiet(() => runPlugin({}, mk([]))), me = last(fe);
     const ph = fe.root.findAll(n => n.type === 'COMPONENT' && /^Icon Needed \//.test(n.name));
-    ok(me.type === 'done' && ph.length === 7 && ph.every(c => { let n = c.parent; while (n && n.name !== 'icons-placeholders') n = n.parent; return !!n && n.parent.name === 'Mambo Icons' }), 'seven placeholder components on the Icons page, one per slot and size: ' + ph.map(c => c.name + ' ' + c.width));
+    ok(me.type === 'done' && ph.length === 7 && ph.every(c => { let n = c.parent; while (n && n.name !== 'icons-placeholders') n = n.parent; return !!n && n.parent.name === 'Plugin Test Icons' }), 'seven placeholder components on the Icons page, one per slot and size: ' + ph.map(c => c.name + ' ' + c.width));
     const want = { 'Icon Needed / menu': 24, 'Icon Needed / close': 24, 'Icon Needed / chevron-down': 16, 'Icon Needed / check': 16, 'Icon Needed / close 20': 20, 'Icon Needed / info': 20, 'Icon Needed / alert': 20 };
     ok(Object.entries(want).every(([n, z]) => { const c = ph.find(x => x.name === n); return c && c.width === z && c.height === z }), 'placeholders are exactly the slot size, and a slot used at two sizes gets one per size');
     const p0 = ph.find(x => x.name === 'Icon Needed / menu');
     ok(p0.dashPattern.length > 0 && p0.strokes.length === 1 && p0.fills.length === 1 && p0.clipsContent === true && p0.findOne(t => t.type === 'TEXT' && t.characters === 'Icon Needed'), 'placeholder has a dashed border, a tint, clipping and an Icon Needed label');
-    ok(p0.description === "Missing required icon 'menu' (24px). Add an icon in Mambo Database and re-import, or swap this instance.", 'placeholder description: ' + p0.description);
+    ok(p0.description === "Missing required icon 'menu' (24px). Add an icon to your design system and re-import, or swap this instance.", 'placeholder description: ' + p0.description);
     ok(inst(fe, 'Select', 'chevron').length === 4 && inst(fe, 'Select', 'chevron').every(i => mcOf(i) === ph.find(x => x.name === 'Icon Needed / chevron-down') && i.width === 16), 'all four Select variants share one 16px placeholder');
     ok(logsE.filter(x => /icon placeholder\(s\) in use/.test(x)).length === 1 && me.notes.filter(x => /Icon Needed placeholders are in use for: /.test(x)).length === 1 && /menu 24px \(Navbar\)/.test(me.notes.join(' ')), 'missing icons are reported once in the summary and once in the console');
     ok(/7 Icon Needed placeholders/.test(me.report.join(' ')), 'report line counts placeholders: ' + me.report.filter(x => /Component icons/.test(x)));
@@ -827,6 +827,22 @@ const ui = makeUi();
     const closeR = ovf2[0].findAll(n => (n.reactions || []).some(r => r.actions.some(a => a.type === 'CLOSE')));
     ok(closeR.length === 3 && closeR.some(n => n.name.startsWith('close')) , 'the close icon and both action buttons close the overlay: ' + closeR.map(n => n.name));
     ok(fclean.root.findAll(n => n.name === 'preview-caption-note' || (n.characters && /Prototype panel/.test(n.characters))).length >= 1, 'the Overview tells designers where to set backdrop dimming and outside-click close');
+  }
+
+  head('12f. White label: the canvas shows the user\'s name, never the tool');
+  {
+    const brandRe = /mambo/i, texts = f => { const out = []; f.root.findAll(() => true).forEach(n => { out.push(['name', n.name]); if (n.characters) out.push(['text', n.characters]); if (n.description) out.push(['description', n.description]); const pd = n.__own && n.__own.pluginData; if (pd) Object.keys(pd).forEach(k => out.push(['pluginData key', k])) }); f.__variables.forEach(v => { out.push(['variable', v.name]); if (v.description) out.push(['variable description', v.description]) }); f.__textStyles.concat(f.__effectStyles).forEach(x => { out.push(['style', x.name]); if (x.description) out.push(['style description', x.description]) }); f.__collections.forEach(c => out.push(['collection', c.name])); return out };
+    const hits = texts(f1).filter(([, v]) => brandRe.test(v));
+    ok(hits.length === 0, 'no node, text, description, variable, style or pluginData key on the canvas mentions the tool: ' + hits.slice(0, 3).map(h => h.join('=')).join('; '));
+    const sh = texts(f1).filter(([k, v]) => k === 'text' && /Plugin Test/.test(v)).length; ok(sh >= 3, 'the user\'s system name appears in the page titles and headers: ' + sh);
+    const blank = JSON.parse(JSON.stringify(sent)); blank.pack.name = '   ';
+    const fb2 = await runPlugin({}, blank), hb = texts(fb2).filter(([, v]) => brandRe.test(v));
+    ok(last(fb2).type === 'done' && hb.length === 0 && texts(fb2).some(([k, v]) => k === 'text' && /Design System/.test(v)), 'a blank system name falls back to Design System without any tool name: ' + hb.slice(0, 2).map(h => h.join('=')));
+    ok(f1.root.findAll(n => n.__own && n.__own.pluginData && Object.keys(n.__own.pluginData).length).every(n => Object.keys(n.__own.pluginData).every(k => k === 'dsPlugin')), 'plugin bookkeeping uses a neutral pluginData key');
+    /* a file from an earlier run that used the old key is cleaned up and not duplicated */
+    const fold = await runPlugin({}, JSON.parse(JSON.stringify(sent))); fold.root.findAll(n => n.__own && n.__own.pluginData && n.__own.pluginData.dsPlugin).forEach(n => { n.__own.pluginData.mambo = n.__own.pluginData.dsPlugin; delete n.__own.pluginData.dsPlugin });
+    const again2 = await runPlugin(fold, JSON.parse(JSON.stringify(sent))), docs = again2.root.findAll(n => n.name === 'doc' || /Design System$/.test(n.name) && n.parent && n.parent.name === 'Design System');
+    ok(last(again2).type === 'done' && again2.root.findAll(n => n.name === 'Plugin Test Icons').length === 1, 'a file built with the old pluginData key re-runs without duplicating the Icons page content');
   }
   ok(!f1.__messages.some(m => m.type === 'error'), 'zero runtime errors reported');
   finish();

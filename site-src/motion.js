@@ -125,12 +125,12 @@ const MOTION_LIB = (() => {
     const g = { duration: {}, easing: {}, transition: {} };
     KEYS.forEach(k => { g.duration[k] = { $type: 'duration', $value: dur(t.durations[k]) } });
     Object.keys(EASINGS).forEach(k => { g.easing[k] = { $type: 'cubicBezier', $value: t.easings[k].slice(), $description: EASINGS[k].use } });
-    ROLES.forEach(r => { g.transition[r] = { $type: 'transition', $value: { duration: `{motion.duration.${t.roles[r].duration}}`, delay: dur(0), timingFunction: `{motion.easing.${t.roles[r].easing}}` }, $extensions: { 'com.mambo.motion': { reducedMotion: { strategy: t.reduced.strategy, durationMs: t.reduced.durationMs, fallback: { timingFunction: `{motion.easing.${t.reduced.curve}}`, rule: 'Replace movement and scale with an opacity change' } } } } } });
+    ROLES.forEach(r => { g.transition[r] = { $type: 'transition', $value: { duration: `{motion.duration.${t.roles[r].duration}}`, delay: dur(0), timingFunction: `{motion.easing.${t.roles[r].easing}}` }, $extensions: { 'com.designsystem.motion': { reducedMotion: { strategy: t.reduced.strategy, durationMs: t.reduced.durationMs, fallback: { timingFunction: `{motion.easing.${t.reduced.curve}}`, rule: 'Replace movement and scale with an opacity change' } } } } } });
     return { motion: g };
   }
   function dtcgPreset(p, t) {
     const m = timing(p, t);
-    return { motion: { transition: { [p.id]: { $type: 'transition', $description: p.summary, $value: { duration: { value: m.ms, unit: 'ms' }, delay: dur(m.delay), timingFunction: m.bezier.slice() }, $extensions: { 'com.mambo.motion': { role: p.role, properties: p.props, smartAnimate: figmaSpec(p, t).spring ? { preset: p.spring.preset, mass: p.spring.mass, stiffness: p.spring.stiffness, damping: p.spring.damping } : null, reducedMotion: { strategy: (p.reduced || {}).strategy || 'opacity', durationMs: t.reduced.durationMs, fallback: { timingFunction: `{motion.easing.${t.reduced.curve}}`, rule: 'Replace movement and scale with an opacity change' } } } } } } } };
+    return { motion: { transition: { [p.id]: { $type: 'transition', $description: p.summary, $value: { duration: { value: m.ms, unit: 'ms' }, delay: dur(m.delay), timingFunction: m.bezier.slice() }, $extensions: { 'com.designsystem.motion': { role: p.role, properties: p.props, smartAnimate: figmaSpec(p, t).spring ? { preset: p.spring.preset, mass: p.spring.mass, stiffness: p.spring.stiffness, damping: p.spring.damping } : null, reducedMotion: { strategy: (p.reduced || {}).strategy || 'opacity', durationMs: t.reduced.durationMs, fallback: { timingFunction: `{motion.easing.${t.reduced.curve}}`, rule: 'Replace movement and scale with an opacity change' } } } } } } } };
   }
   /* The Figma transition: durations in milliseconds here, seconds when the plugin writes a reaction. */
   function figmaSpec(p, t) {
@@ -159,7 +159,7 @@ const MOTION_LIB = (() => {
         if (typeof x.duration === 'string') alias(x.duration, where + '.duration'); else if (!isDur(x.duration)) bad.push(where + ': transition.duration invalid');
         if (!isDur(x.delay)) bad.push(where + ': transition.delay invalid');
         if (typeof x.timingFunction === 'string') alias(x.timingFunction, where + '.timingFunction'); else if (!(Array.isArray(x.timingFunction) && x.timingFunction.length === 4 && x.timingFunction.every(isFinite) && x.timingFunction[0] >= 0 && x.timingFunction[0] <= 1 && x.timingFunction[2] >= 0 && x.timingFunction[2] <= 1)) bad.push(where + ': transition.timingFunction invalid');
-        const mm = v.$extensions && v.$extensions['com.mambo.motion']; if (!mm || !mm.reducedMotion || !mm.reducedMotion.strategy || !isDur(dur(mm.reducedMotion.durationMs))) bad.push(where + ': missing com.mambo.motion reducedMotion') }
+        const mm = v.$extensions && v.$extensions['com.designsystem.motion']; if (!mm || !mm.reducedMotion || !mm.reducedMotion.strategy || !isDur(dur(mm.reducedMotion.durationMs))) bad.push(where + ': missing com.designsystem.motion reducedMotion') }
       if (/^\d+(\.\d+)?m?s$/.test(JSON.stringify(v.$value))) bad.push(where + ': bare duration string');
     };
     walk(doc, ''); return bad;

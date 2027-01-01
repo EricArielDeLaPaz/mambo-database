@@ -62,7 +62,7 @@ const figmaZip = s => makeZip(figmaFiles(s).map(f => ({ name: slug(s.name) + '/'
 /* One page with every component: the system's tokens, each component's device variants and its script. */
 function componentsDoc(s) {
   const parts = s.components.map(c => { const e = compById(c.id); return e ? `<section><h2 class="c-title">${esc(e.name)}</h2><style>${tokenizeCss(compCss(e, c.states, c.os))}</style>${compBody(e, c.os)}${e.code.js ? '<script>{\n' + e.code.js.replace(/<\/script/gi, '<\\/script') + '\n}<\/script>' : ''}</section>` : '' }).join('\n');
-  return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(s.name)} components</title>\n<style>\n${tokensCss(s)}\nbody{margin:0;padding:32px;font-family:system-ui,sans-serif;background:var(--color-surface-canvas);color:var(--color-text-primary)}section{margin-bottom:48px}.c-title{font:700 14px ui-monospace,monospace;text-transform:uppercase;color:var(--color-text-secondary, #525252)}.os-block{margin-bottom:32px}\n</style>\n</head>\n<body>\n${parts}\n${THEME_SCRIPT}</body>\n</html>\n`;
+  return TAX.rewriteCss(`<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(s.name)} components</title>\n<style>\n${tokensCss(s, { canonical: true })}\nbody{margin:0;padding:32px;font-family:system-ui,sans-serif;background:var(--color-surface-canvas);color:var(--color-text-primary)}section{margin-bottom:48px}.c-title{font:700 14px ui-monospace,monospace;text-transform:uppercase;color:var(--color-text-secondary, #525252)}.os-block{margin-bottom:32px}\n</style>\n</head>\n<body>\n${parts}\n${THEME_SCRIPT}</body>\n</html>\n`, tokenModel(s).cssMap);
 }
 function exportMenu(s, x, y) {
   ctxMenu(x, y, [
@@ -296,6 +296,55 @@ function pickFont(s, f, fam) {
 }
 const WHERE = '<p class="note" style="margin-top:6px">Guidance drawn from published design-system writing, not a single study: <a href="https://eightshapes.com/articles/color-in-design-systems/">EightShapes</a> (one to a few brand colors, a few neutrals, four feedback colors, roughly 10 to 14 base colors) and <a href="https://www.uxpin.com/studio/blog/choose-color-pallete/">UXPin</a> (1 to 2 primary, 1 accent, a neutral scale, four feedback colors, 5 to 7 base hues). Treat them as sensible limits, not rules.</p>';
 
+/* ---------- Taxonomy: how token and code names are written ---------- */
+const TAX_NOTE = 'Ask your developers if your codebase already uses a specific naming taxonomy so design tokens, Figma Dev Mode, and production code stay consistent.';
+const taxInput = s => { const t = s.taxonomy || {}; return typeof t.input === 'string' && t.input ? t.input : TAX.fmt(TAX.resolve(s), TAX.REF) };
+function taxTable(s) {
+  const m = tokenModel(s), all = [...m.prim, ...m.sem, ...m.comp], rows = TAX.sampleRows(m.tax, all), by = l => rows.find(r => r.label === l) || rows[0];
+  const sem = by('Semantic text'), comp = by('Component state');
+  const line = (k, v) => `<div><span class="taxk">${k}</span> <code>${esc(v)}</code></div>`;
+  const out = [...rows.map(r => [r.label, r.path, r.name]), ['CSS variable', comp.path, comp.css], ['Figma Dev Mode code syntax', sem.path, line('Web', sem.web) + line('Android', sem.android) + line('iOS', sem.ios)]];
+  return `<table class="taxtable"><caption class="sr">Live preview of written token names</caption><thead><tr><th scope="col">Item</th><th scope="col">Figma variable</th><th scope="col">Written as</th></tr></thead><tbody>${out.map(([a, b, c], i) => `<tr><th scope="row">${esc(a)}</th><td><code>${esc(b)}</code></td><td>${i === 5 ? c : `<code>${esc(c)}</code>`}</td></tr>`).join('')}</tbody></table>`;
+}
+function taxPanel(s) {
+  const t = s.taxonomy || {}, cur = t.preset || 'kebab', ns = TAX.nsOf(s), rule = id => TAX.clean(TAX.presetById(id).rule, ns);
+  return `<h2>10. Taxonomy (token and code naming)</h2>
+  <div class="taxnote" role="note"><b>Developer consistency.</b> ${TAX_NOTE}</div>
+  <div class="taxbar"><label class="f"><span class="f-t">Common taxonomies</span><select id="tax-preset">${TAX.PRESETS.map(p => `<option value="${p.id}" ${p.id === cur ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}${cur === 'custom' ? '<option value="custom" selected>Custom (from your example)</option>' : ''}</select></label><button class="btn" id="tax-apply" type="button">Apply taxonomy</button>
+   <label class="f"><span class="f-t">Namespace for prefixes</span><input type="text" id="tax-ns" value="${esc(t.ns || '')}" placeholder="${esc(ns)}" maxlength="24" autocomplete="off" spellcheck="false" aria-describedby="tax-nsh"></label></div>
+  <p class="note" id="tax-nsh" style="margin-top:0">The namespace is used by the CSS Custom Property taxonomy. Leave it blank to use ${esc(ns)}, taken from your system name. <span id="tax-pex">Example: <code>${esc(TAX.fmt(rule(cur === 'custom' ? 'kebab' : cur), TAX.REF))}</code></span></p>
+  <p class="f-t" id="tax-ref-l">Reference example (five levels)</p><p class="taxref" aria-labelledby="tax-ref-l"><code>${TAX.REF.join('  ')}</code></p>
+  <label class="f"><span class="f-t">Write that example the way you want it named</span><input type="text" id="tax-ex" value="${esc(taxInput(s))}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="tax-msg tax-style"></label>
+  <p class="note taxmsg" id="tax-msg" role="status" aria-live="polite"></p>
+  <p class="note" id="tax-style">Detected: ${esc(TAX.describe(TAX.resolve(s)))}</p>
+  <div class="taxwrap" tabindex="0" role="region" aria-label="Live preview of written names" id="tax-prev">${taxTable(s)}</div>`;
+}
+function wireTax(s, live) {
+  const m = $('#main'), ex = $('#tax-ex', m), pre = $('#tax-preset', m), msg = $('#tax-msg', m); if (!ex) return;
+  const save = (o) => { s.taxonomy = Object.assign({ preset: 'kebab' }, s.taxonomy || {}, o); saveStore() };
+  const paint = () => { $('#tax-prev', m).innerHTML = taxTable(s); $('#tax-style', m).textContent = 'Detected: ' + TAX.describe(TAX.resolve(s)); live() };
+  const presetOf = rule => (TAX.PRESETS.find(p => JSON.stringify(TAX.clean(p.rule, TAX.nsOf(s))) === JSON.stringify(rule)) || {}).id || 'custom';
+  const showPex = () => { const id = pre.value, p = TAX.presetById(id === 'custom' ? 'kebab' : id); $('#tax-pex', m).innerHTML = 'Example: <code>' + esc(TAX.fmt(TAX.clean(p.rule, TAX.nsOf(s)), TAX.REF)) + '</code>' };
+  pre.onchange = showPex;
+  $('#tax-apply', m).onclick = () => {
+    const p = TAX.presetById(pre.value === 'custom' ? 'kebab' : pre.value), txt = TAX.fmt(TAX.clean(p.rule, TAX.nsOf(s)), TAX.REF);
+    save({ preset: p.id, rule: p.rule, input: txt }); ex.value = txt; ex.removeAttribute('aria-invalid'); msg.textContent = 'Applied ' + p.label + '. Every export uses this naming now.'; paint(); toast('Taxonomy set to ' + p.label);
+  };
+  ex.oninput = () => {
+    const r = TAX.infer(ex.value);
+    if (!r.ok) { ex.setAttribute('aria-invalid', 'true'); msg.textContent = r.issues.join(' ') + ' The preview keeps the last valid pattern.'; return }
+    ex.removeAttribute('aria-invalid');
+    const id = presetOf(r.rule);
+    save({ preset: id, rule: id === 'custom' ? r.rule : TAX.presetById(id).rule, input: ex.value.trim() });
+    msg.textContent = r.exact ? 'Pattern recognized: ' + r.style + '.' : 'Pattern recognized and written as ' + r.formatted + '.';
+    paint();
+  };
+  $('#tax-ns', m).oninput = e => {
+    const v = slug(e.target.value); save({ ns: e.target.value.trim() ? v : '' }); $('#tax-ns', m).placeholder = TAX.nsOf(s);
+    if ((s.taxonomy.rule || {}).prefixNs) { ex.value = TAX.fmt(TAX.resolve(s), TAX.REF); save({ input: ex.value }) }
+    showPex(); paint();
+  };
+}
 function renderEditor() {
   const main = $('#main'); const s = cur(); curSys = s; tip.hidden = true;
   if (S.checked.size > 1) { main.innerHTML = `<p class="eyebrow">Selection</p><h1>${S.checked.size} systems selected</h1><p>Use the actions at the bottom of the left panel to move, download or delete them. Click a system name to open and edit one.</p><ul class="plain">${S.systems.filter(x => S.checked.has(x.id)).map(x => `<li>${esc(x.name)} <span class="tag">${esc(x.folder)}</span></li>`).join('')}</ul>`; return }
@@ -326,7 +375,7 @@ function renderEditor() {
    <div id="colorlist">${colorGroups(s)}</div>
    <div class="row"><button class="btn solid sm" id="addcolor">+ Add color</button></div>
    ${suggestColors(s)}</div>
-  <div class="panel" id="p-preview"><div class="h2row"><h2>Live preview</h2><span data-modeseg>${modeSeg()}</span></div><p class="note" style="margin-top:0">Built from this system's own tokens.css variables. Edit a color and it updates here.</p><style id="pv-style">${pvScope(tokensCss(s))}</style><div class="sysprev" id="pv" data-pv="${SYS_MODE}">${PV_HTML}</div></div>
+  <div class="panel" id="p-preview"><div class="h2row"><h2>Live preview</h2><span data-modeseg>${modeSeg()}</span></div><p class="note" style="margin-top:0">Built from this system's own tokens.css variables. Edit a color and it updates here.</p><style id="pv-style">${pvScope(tokensCss(s, { canonical: true }))}</style><div class="sysprev" id="pv" data-pv="${SYS_MODE}">${PV_HTML}</div></div>
   <div class="panel"><h2>3. Typography</h2>
    ${fams === 0 ? advice(false, 'No typeface yet', 'Add at least a Body typeface.', { k: 'addfont', l: 'Add a Body typeface' }, 'fonts') : advice(fams <= LIMITS.families, fams + ' typeface' + (fams === 1 ? '' : 's'), fams <= LIMITS.families ? `We advise ${LIMITS.families} or fewer, plus one mono if you show code.` : `We advise ${LIMITS.families} or fewer. More slows loading and looks busy.`, null, 'fonts')}
    ${s.fonts.map(f => { const custom = !FONT_ROLES.includes(f.role), g = FONTMAP.get(f.family); return `<div class="fontrow" data-fid="${f.id}"><div class="f"><label class="f"><span class="f-t">Role</span><select data-ff="rolesel">${FONT_ROLES.map(r => `<option ${f.role === r ? 'selected' : ''}>${r}</option>`).join('')}<option value="__custom" ${custom ? 'selected' : ''}>Custom</option></select></label>${custom ? `<input type="text" data-ff="rolecustom" aria-label="Custom role name" value="${esc(f.role === 'Custom' ? '' : f.role)}" placeholder="Role name" style="margin-top:6px">` : ''}</div>
@@ -354,6 +403,7 @@ function renderEditor() {
   <div class="panel" id="p-icons"><h2>9. Icons</h2><p class="note" style="margin-top:0">Icons added from Browse. They are exported as SVG files in an icons folder. Pick one style and one library for a product when you can.</p>
    ${iconWarn(s)}${iconBar()}
    ${(s.icons || []).length ? `<ul class="sysicons">${s.icons.map(i => `<li><span class="si" aria-hidden="true">${i.svg.replace('<svg ', '<svg width="24" height="24" ')}</span><span><b>${esc(i.name)}</b><br><span class="note">${esc(i.set)} · ${esc(i.style)}</span></span><button class="btn sm" data-rmicon="${esc(i.id)}" aria-label="Remove ${esc(i.name)} icon from ${esc(s.name)}">Remove</button></li>`).join('')}</ul>` : '<p class="empty">No icons yet. In Browse, choose Icons, tick the ones you want and use Export, then Add to design system.</p>'}</div>
+  <div class="panel" id="p-tax">${taxPanel(s)}</div>
   <div class="panel" id="p-insp">${inspPanel(s)}</div>
   <div class="row"><button class="btn danger" id="x-del">Delete this system</button></div>`;
   upgradeSelects(main); wireEditor(s);
@@ -375,7 +425,7 @@ function wireEditor(s) {
   const bindReady = () => { $$('[data-rjump]', m).forEach(b => b.onclick = () => jump(b.dataset.rjump)); $$('[data-readyfix]', m).forEach(b => b.onclick = () => { const c = s.colors.find(x => x.id === b.dataset.readyfix); if (!c) return; const hex = fixFg(b.dataset.fg, b.dataset.bg, +b.dataset.need); applyFix(c, b.dataset.mode, hex); saveStore(); rerender(); toast(c.name + ' (' + b.dataset.mode + ') updated to ' + hex) }) };
   bindReady();
   const updReady = () => { const box = $('#ready-box', m); if (box) { box.innerHTML = readyPanel(READY); bindReady() } };
-  const updPreview = () => { const st = $('#pv-style', m), pv = $('#pv', m); if (st) st.textContent = pvScope(tokensCss(s)); if (pv) pv.dataset.pv = SYS_MODE; $$('[data-modeseg]', m).forEach(x => x.innerHTML = modeSeg()) };
+  const updPreview = () => { const st = $('#pv-style', m), pv = $('#pv', m); if (st) st.textContent = pvScope(tokensCss(s, { canonical: true })); if (pv) pv.dataset.pv = SYS_MODE; $$('[data-modeseg]', m).forEach(x => x.innerHTML = modeSeg()) };
   const wireInsp = () => {
     const p = $('#p-insp', m); if (!p) return; let cur = null;
     const draw = () => { p.innerHTML = inspPanel(s); cur = inspBody(s).cur; wire() };
@@ -414,6 +464,7 @@ function wireEditor(s) {
   $$('[data-rmicon]', m).forEach(b => b.onclick = () => { s.iconsRemoved = (s.iconsRemoved || []).concat(b.dataset.rmicon); s.icons = (s.icons || []).filter(i => i.id !== b.dataset.rmicon); saveStore(); rerender() });
   $$('[data-rjump]', m).forEach(b => b.onclick = () => jump(b.dataset.rjump));
   const icAdd = $('#ic-add', m); if (icAdd) { const sel = $('#ic-set', m); sel.onchange = () => { IC_SET = sel.value }; icAdd.onclick = () => { IC_SET = sel.value; const set = ICON_SETS.find(x => x.id === IC_SET); if (!set) return; const r = SYSREG.addSet(s, IC_SET, DATA), msg = SYSREG.addMessage(r, set.name); saveStore(); rerender(); const el = $('#ic-msg'); if (el) el.textContent = msg; toast(msg) } }
+  wireTax(s, live);
   $('#addshadow').onclick = () => { const l = s.shadows[s.shadows.length - 1]; s.shadows.push(l ? mkSh('level ' + (s.shadows.length + 1), 0, l.y + 8, l.blur + 12, l.spread - 2, Math.min(40, l.opacity + 4)) : mkSh('sm', 0, 1, 2, 0, 8)); saveStore(); rerender() };
   $('#shpreset').addEventListener('change', e => { const f = SHADOW_PRESETS[e.target.value]; if (f) { s.shadows = f(); saveStore(); rerender(); toast('Shadows set to ' + e.target.value.split(' (')[0]) } });
   /* Motion */

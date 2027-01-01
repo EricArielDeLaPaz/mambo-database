@@ -74,6 +74,7 @@ if (fs.existsSync(lib)) {
   ok(bp.modes.join() === 'Mobile,Tablet,Desktop' && Object.keys(bp.floats).length === 4 && Object.keys(bp.booleans).length === 5 && bp.strings['breakpoint/name'].join() === 'Mobile,Tablet,Desktop', 'the breakpoint registry has 3 modes, 1 string, 4 floats and 5 booleans');
   ok(bp.floats['breakpoint/width'].values.join() === '390,768,1440' && Object.values(bp.floats).every(f => f.values.length === 3 && ['WIDTH_HEIGHT', 'GAP'].includes(f.scope)), 'breakpoint floats have a value per mode and a valid scope');
   ok(Object.values(bp.booleans).every(v => Array.isArray(v) && v.length === 3 && !('scope' in v) && !('scopes' in v)), 'the registry defines no scopes for BOOLEAN variables');
+  ok(!/mambo/i.test(JSON.stringify(M.dtcgTokens(M.resolve({})))) && !/mambo/i.test(M.tokensCss(M.resolve({}))), 'motion tokens carry no tool name in keys, extensions or CSS');
   ok(bp.floats['breakpoint/padding-x'].values.concat(bp.floats['breakpoint/gap'].values).every(v => v % 4 === 0), 'padding and gap values sit on the 4-point scale');
 
 }
