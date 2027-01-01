@@ -152,9 +152,9 @@ function logPluginIssues(title, rows, max) {
   const list = Array.isArray(rows) ? rows : [], cap = max || 25;
   const fmt = r => { try { return Object.keys(r || {}).map(k => k + '=' + (typeof r[k] === 'string' ? r[k] : JSON.stringify(r[k]))).join(' ').slice(0, 300) } catch (e) { return String(r).slice(0, 300) } };
   try {
-    console.warn('[plugin] ' + title);
-    list.slice(0, cap).forEach((r, i) => console.warn('[plugin]   ' + (i + 1) + '. ' + fmt(r)));
-    if (list.length > cap) console.warn('[plugin]   ... and ' + (list.length - cap) + ' more');
+    console.log('[plugin] ' + title);
+    list.slice(0, cap).forEach((r, i) => console.log('[plugin]   ' + (i + 1) + '. ' + fmt(r)));
+    if (list.length > cap) console.log('[plugin]   ... and ' + (list.length - cap) + ' more');
   } catch (e) { /* logging must never stop a run */ }
 }
 const DEFAULT_BREAKPOINTS = {
@@ -928,12 +928,13 @@ async function buildMotionPreview(pack, ctx, mo, root) {
       ov.x = root.x + root.width + 96; ov.y = root.y;
     } catch (e) { fail(ov || { name: 'dialog-overlay' }, 'createFrame/appendChild', e); ov = null }
     if (ov) {
-      try { ov.overlayPositionType = 'CENTER'; ov.overlayBackground = { type: 'SOLID_COLOR', color: { r: 0, g: 0, b: 0, a: 0.4 } }; ov.overlayBackgroundInteraction = 'CLOSE_ON_CLICK_OUTSIDE' } catch (e) { fail(ov, 'overlay settings', e) }
+      /* overlayPositionType, overlayBackground and overlayBackgroundInteraction are read-only for plugins. The overlay opens centered with the
+         default backdrop. Designers can add a dimmed backdrop or close-on-outside-click in the Prototype panel. */
       const det = await guard(trigBtn, 'detachInstance', () => trigBtn.detachInstance());
       btn = det && det.v;
       if (btn) {
         try { btn.name = 'open-dialog'; const l = btn.findOne(x => x.type === 'TEXT' && x.name === 'label'); if (l) l.characters = 'Open dialog' } catch (e) { fail(btn, 'label', e) }
-        try { cell = box(ctx, prow, 'preview-cell-Dialog', 'VERTICAL', 8, 12); cell.appendChild(btn); await put(ctx, cell, 'Dialog: click to open, click Cancel, the close icon or outside to close', 'caption', 'color/text/secondary', 'preview-caption') } catch (e) { fail(btn, 'cell', e) }
+        try { cell = box(ctx, prow, 'preview-cell-Dialog', 'VERTICAL', 8, 12); cell.appendChild(btn); await put(ctx, cell, 'Dialog: click to open, then close it with the close icon, Cancel or the confirm button', 'caption', 'color/text/secondary', 'preview-caption'); await put(ctx, cell, 'Backdrop dimming and close on outside click can be set in the Prototype panel.', 'caption', 'color/text/secondary', 'preview-caption-note') } catch (e) { fail(btn, 'cell', e) }
         const r = await guard(btn, 'setReactionsAsync', () => btn.setReactionsAsync([{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: ov.id, navigation: 'OVERLAY', transition: { type: 'DISSOLVE', easing: { type: 'CUSTOM_CUBIC_BEZIER', easingFunctionCubicBezier: { x1: open.bezier[0], y1: open.bezier[1], x2: open.bezier[2], y2: open.bezier[3] } }, duration: open.seconds }, preserveScrollPosition: false }] }]));
         if (r) { ctx.stats.overlays = 1; ctx.stats.reactions = (ctx.stats.reactions || 0) + 1 }
       }

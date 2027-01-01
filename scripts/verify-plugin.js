@@ -672,7 +672,7 @@ const ui = makeUi();
 
     /* the dialog overlay and the preview */
     const ovp = f1.root.children.find(p => p.name === 'Overview'), ovf = ovp.children.find(n => n.name === 'dialog-overlay');
-    ok(ovf && ovf.parent === ovp && ovf.overlayPositionType === 'CENTER' && ovf.overlayBackground.type === 'SOLID_COLOR' && ovf.overlayBackgroundInteraction === 'CLOSE_ON_CLICK_OUTSIDE', 'a top-level dialog-overlay frame has centered overlay settings');
+    ok(ovf && ovf.parent === ovp && ovf.overlayPositionType === 'CENTER' && ovf.overlayBackground.type === 'NONE' && ovf.overlayBackgroundInteraction === 'NONE', 'a top-level dialog-overlay frame is a plain frame that keeps the default overlay settings (plugins cannot set them)');
     const opener = ovp.findOne(n => n.name === 'open-dialog'), oa = opener.reactions[0].actions[0], mod = man.motion.presets.find(p => p.id === 'modal-enter-exit');
     ok(oa.navigation === 'OVERLAY' && oa.destinationId === ovf.id && oa.transition.type === 'DISSOLVE' && oa.transition.duration === mod.durationMs / 1000, 'the Open dialog button opens the overlay on the modal preset timing');
     const closers = ovf.findAll(n => n.reactions && n.reactions.length);
@@ -809,6 +809,24 @@ const ui = makeUi();
     await fr2.ui.onmessage({});
     ok(rootErr && /loadAllPagesAsync/.test(rootErr.message) && afterLoad === 'ok', 'mock traps figma.root.findAll inside the plugin until loadAllPagesAsync has run');
     ok(!fd.root.findAll || fd.root.findAll(() => true).length >= 0, 'tests outside the plugin handler can still search the root');
+  }
+
+  head('12e. Read-only overlay properties and a clean dialog preview');
+  {
+    const src3 = fs.readFileSync(P('figma-plugin', 'code.js'), 'utf8'), bare3 = src3.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    ok(!/\.overlay(PositionType|Background|BackgroundInteraction)\s*=[^=]/.test(bare3), 'code.js never assigns the read-only overlay properties');
+    ok(!/console\.warn/.test(bare3), 'code.js logs with console.log only, so DevTools shows no WASM stack per line');
+    const fo = createFigma(), frm = fo.createFrame();
+    ok(frm.overlayPositionType === 'CENTER' && frm.overlayBackground.type === 'NONE' && frm.overlayBackgroundInteraction === 'NONE', 'the mock frame reports Figma defaults CENTER, NONE and NONE');
+    ['overlayPositionType', 'overlayBackground', 'overlayBackgroundInteraction'].forEach(k => { let e = null; try { frm[k] = k === 'overlayBackground' ? { type: 'SOLID_COLOR', color: { r: 0, g: 0, b: 0, a: 0.4 } } : 'MANUAL' } catch (x) { e = x } ok(e instanceof TypeError && e.message === 'no setter for property', 'writing ' + k + ' throws "no setter for property"') });
+    const logs = []; const oldLog = console.log; console.log = (...a) => { logs.push(a.join(' ')) };
+    let fclean; try { fclean = await runPlugin({}, sent) } finally { console.log = oldLog }
+    ok(last(fclean).type === 'done' && !logs.some(x => /motion preview item/.test(x)) && !last(fclean).notes.some(n => /motion preview|skipped/.test(n)), 'a clean import has zero skipped motion preview items and no skip notices: ' + last(fclean).notes.filter(n => /skipped/.test(n)));
+    const ovf2 = fclean.root.findAll(n => n.name === 'dialog-overlay'), openBtn = fclean.root.findOne(n => n.name === 'open-dialog'), ro = openBtn && openBtn.reactions[0];
+    ok(ovf2.length === 1 && ro && ro.actions[0].navigation === 'OVERLAY' && ro.actions[0].destinationId === ovf2[0].id && ro.trigger.type === 'ON_CLICK', 'the Open dialog button opens the overlay on click');
+    const closeR = ovf2[0].findAll(n => (n.reactions || []).some(r => r.actions.some(a => a.type === 'CLOSE')));
+    ok(closeR.length === 3 && closeR.some(n => n.name.startsWith('close')) , 'the close icon and both action buttons close the overlay: ' + closeR.map(n => n.name));
+    ok(fclean.root.findAll(n => n.name === 'preview-caption-note' || (n.characters && /Prototype panel/.test(n.characters))).length >= 1, 'the Overview tells designers where to set backdrop dimming and outside-click close');
   }
   ok(!f1.__messages.some(m => m.type === 'error'), 'zero runtime errors reported');
   finish();
